@@ -11,13 +11,15 @@ name: Test pack
 # sees them (installs via `Install-MtPack chadmcox/maester-ai-governance-pack/pack` don't either),
 # while Invoke-Pester ./unit-tests still runs them here.
 #
-# PROVISIONAL: Test-MtPack, New-MtPack and the rest of the Maester Packs tooling are not in a
-# published Maester release yet (Maester 3.0 is unreleased). Until Maester 3.0 ships to the
-# PowerShell Gallery, this workflow builds Maester from a pinned commit on main
-# (512a076de7bb173045a2ebe62b0493d613ddd0b5) instead of `Install-Module Maester`, so CI doesn't
-# silently pick up unrelated upstream changes. Switch this step to
-# `Install-Module Maester -RequiredVersion <pinned 3.x>` once that version is published, and
-# remove the pinned-commit checkout. Bump the pin deliberately if a newer Maester commit is needed.
+# Maester: Test-MtPack and the rest of the Packs tooling ship in Maester 3.0.0 on the PowerShell
+# Gallery, so this workflow installs that exact release (MAESTER_VERSION below) rather than
+# building from a commit. The version is pinned so CI doesn't silently pick up unrelated upstream
+# changes. Bump MAESTER_VERSION deliberately. Maester 3.0 requires PowerShell 7.4 or later, which
+# the pwsh on ubuntu-latest provides.
+#
+# History: before 3.0.0 was published, this workflow built Maester from commit
+# 512a076de7bb173045a2ebe62b0493d613ddd0b5 on main. docs/ still cite that commit and
+# 616559854634e5150dbde69850c4224191635bb1 as the baselines the checks were validated against.
 
 on:
   pull_request:
@@ -28,6 +30,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MAESTER_VERSION: '3.0.0'
+
 jobs:
   test-pack:
     runs-on: ubuntu-latest
@@ -37,17 +42,17 @@ jobs:
         with:
           path: repo
 
-      - name: "Checkout Maester (provisional: Packs tooling is unreleased, pinned for reproducibility)"
-        uses: actions/checkout@v4
-        with:
-          repository: maester365/maester
-          ref: 512a076de7bb173045a2ebe62b0493d613ddd0b5
-          path: maester-src
+      - name: Install Maester from the PowerShell Gallery
+        shell: pwsh
+        run: |
+          Install-Module Maester -RequiredVersion $env:MAESTER_VERSION -Force -SkipPublisherCheck -Scope CurrentUser
+          Import-Module Maester -RequiredVersion $env:MAESTER_VERSION -Force
+          Get-Module Maester | Format-List Name, Version, Path
 
       - name: Validate the pack with Test-MtPack
         shell: pwsh
         run: |
-          Import-Module "$env:GITHUB_WORKSPACE/maester-src/powershell/Maester.psd1" -Force
+          Import-Module Maester -RequiredVersion $env:MAESTER_VERSION -Force
           $result = Test-MtPack -Path "$env:GITHUB_WORKSPACE/repo/pack"
           $result | Format-List
           if (-not $result.IsValid) {
@@ -62,7 +67,7 @@ jobs:
           Import-Module Pester -RequiredVersion 6.2.0 -Force
           # The [MaesterTest(...)] attribute used on every pack test function requires the Maester
           # module type to be loaded before Pester dot-sources any pack/tests/*.ps1 file.
-          Import-Module "$env:GITHUB_WORKSPACE/maester-src/powershell/Maester.psd1" -Force
+          Import-Module Maester -RequiredVersion $env:MAESTER_VERSION -Force
           $config = New-PesterConfiguration
           $config.Run.Path = "$env:GITHUB_WORKSPACE/repo/unit-tests"
           $config.Run.PassThru = $true
