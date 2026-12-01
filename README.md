@@ -82,6 +82,8 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1065 | Published Copilot Studio agents should not use public web search unless approved | Preview | Fail branch validated (live), Azure |
 | MP.AIGOV.1066 | Copilot governance settings should match your baseline in every environment | Preview | Fail branch validated (live), Azure |
 | MP.AIGOV.1067 | Published Copilot Studio agents should have an active Microsoft Entra agent identity | Preview | Pass branch validated (live), Azure + Graph |
+| MP.AIGOV.1068 | Teams apps with a bot in the organization catalog should be reviewed | Preview | Pass branch validated (live), Graph |
+| MP.AIGOV.1069 | Teams apps in the organization catalog should not request application resource-specific permissions | Preview | Pass branch validated (live), Graph |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 

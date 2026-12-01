@@ -1701,3 +1701,17 @@ Looks up each published agent's `entraAgentId` (preview) as a service principal 
 
 > [!NOTE]
 > Validated live Dec 1, 2026: passed (2 agents, both identities active).
+
+## MP.AIGOV.1068: Teams apps with a bot in the organization catalog should be reviewed
+
+Reads `GET appCatalogs/teamsApps?$filter=distributionMethod eq 'organization'` with `appDefinitions` (and `bot`) expanded, and lists apps whose **published** definition contains a bot. It is a Low review list, not proof of a misconfiguration. Needs `AppCatalog.Read.All`. Microsoft's [List teamsApp](https://learn.microsoft.com/graph/api/appcatalogs-list-teamsapps) reference says the API is supported in user context and not in the admin view, yet lists `AppCatalog.Read.All` as the application permission. **Service principal behavior hasn't been tested**; a refused call skips the test. The API only returns apps that comply with the admin's app management policies, and it can take 24-48 hours for a newly published app to appear.
+
+> [!NOTE]
+> Validated live Dec 1, 2026 as a user: passed (3 organization apps, no bots). In that tenant `createdBy` and `lastModifiedDateTime` came back empty, so the owner columns may be blank. The Fail branch is covered by unit tests only.
+
+## MP.AIGOV.1069: Teams apps in the organization catalog should not request application resource-specific permissions
+
+Same catalog read. Fails for each app whose published definition lists a resource-specific permission (RSC) with `permissionType` `application` in `authorization.requiredPermissionSet.resourceSpecificPermissions`. See [resource-specific consent](https://learn.microsoft.com/microsoftteams/platform/graph-api/rsc/resource-specific-consent). Same service principal caveat as 1068.
+
+> [!NOTE]
+> Validated live Dec 1, 2026 as a user: passed (3 apps, no application permissions). The Fail branch is covered by unit tests only.

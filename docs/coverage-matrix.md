@@ -334,6 +334,8 @@ values in R5-2 and R5-6 are recommendations, not Microsoft defaults; both are se
 | R5-5 | Published agent with public web search as knowledge | `MP.AIGOV.1065` | `properties.isWebSearchEnabledForKnowledge` (preview) | NIST 800-53 SC-7; OWASP ASI01 |
 | R5-6 | Copilot setting differs from `AIGOV.CopilotSettingBaseline` | `MP.AIGOV.1066` | Copilot Settings API (`2024-10-01`) | NIST 800-53 CM-6; OWASP ASI02 (computer use) |
 | R5-7 | Published agent with no active Entra agent identity | `MP.AIGOV.1067` | `properties.entraAgentId` (preview) + Graph `servicePrincipals/{id}` | NIST 800-53 IA-4; OWASP ASI03; CISA/NSA per-agent identity; NIST agent identity tenets |
+| R5-8 | Teams app with a bot in the organization catalog (review list) | `MP.AIGOV.1068` | Graph `appCatalogs/teamsApps` `appDefinitions/bot` | NIST 800-53 CM-8 |
+| R5-9 | Teams app requesting application resource-specific permissions | `MP.AIGOV.1069` | Graph `appCatalogs/teamsApps` `appDefinitions/authorization` | NIST 800-53 AC-6; OWASP ASI03 |
 
 #### OWASP Top 10 for Agentic Applications 2026 (ASI01–ASI10)
 
