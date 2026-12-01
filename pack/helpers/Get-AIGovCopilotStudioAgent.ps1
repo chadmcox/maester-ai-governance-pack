@@ -25,7 +25,7 @@ PowerPlatformResources
 | where type =~ 'microsoft.powerplatform/environments'
 | extend p = parse_json(properties)
 | project environmentId = name, environmentName = tostring(p.displayName), environmentType = tostring(p.environmentType),
-    isManaged = tobool(p.isManaged), environmentGroup = tostring(p.environmentGroup)
+    isManaged = tobool(p.isManaged), environmentGroup = tostring(p.environmentGroup), environmentGroupId = tostring(p.environmentGroupId)
 '@
     $Environments = @(Invoke-MtAzureResourceGraphRequest -Query $EnvironmentQuery | Where-Object { $null -ne $_ })
     if ($Environments.Count -eq 0) { return $null }
@@ -38,7 +38,8 @@ PowerPlatformResources
     ownerId = tostring(p.ownerId), createdIn = tostring(p.createdIn), authentication = tostring(p.authentication),
     lastPublishedAt = tostring(p.lastPublishedAt), channels = p.channels,
     entireTenant = tobool(p.sharedWithViewers.entireTenant), connectors = p.powerPlatformConnectors,
-    isQuarantined = tobool(p.isQuarantined)
+    isQuarantined = tobool(p.isQuarantined), managedSolution = tobool(p.isManaged),
+    webSearchKnowledge = tobool(p.isWebSearchEnabledForKnowledge)
 '@
     $Agents = @(Invoke-MtAzureResourceGraphRequest -Query $AgentQuery | Where-Object { $null -ne $_ })
 

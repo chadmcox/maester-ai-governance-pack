@@ -92,6 +92,23 @@
         "AgentRiskEvents"
       ],
       "Description": "Microsoft Entra log categories that a diagnostic setting must export (MP.AIGOV.1054)."
+    },
+    "AIGOV.ApprovedAgentChannels": {
+      "Type": "string[]",
+      "Default": [
+        "Teams",
+        "SharePoint",
+        "Microsoft 365 Copilot"
+      ],
+      "Description": "Channels a published Copilot Studio agent may use, matched by name with wildcards allowed; empty skips the test (MP.AIGOV.1062). Names come from the Power Platform inventory `channels` field."
+    },
+    "AIGOV.CopilotSettingBaseline": {
+      "Type": "string[]",
+      "Default": [
+        "CopilotStudio_CUAEnabled=false",
+        "__CrossGeoDataMovement__=false"
+      ],
+      "Description": "Copilot governance settings that must have this value in every environment, as settingName=value (MP.AIGOV.1066). Empty skips the test."
     }
   },
   "Uses": {
