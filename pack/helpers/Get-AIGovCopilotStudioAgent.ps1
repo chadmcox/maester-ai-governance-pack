@@ -39,7 +39,7 @@ PowerPlatformResources
     lastPublishedAt = tostring(p.lastPublishedAt), channels = p.channels,
     entireTenant = tobool(p.sharedWithViewers.entireTenant), connectors = p.powerPlatformConnectors,
     isQuarantined = tobool(p.isQuarantined), managedSolution = tobool(p.isManaged),
-    webSearchKnowledge = tobool(p.isWebSearchEnabledForKnowledge)
+    webSearchKnowledge = tobool(p.isWebSearchEnabledForKnowledge), entraAgentId = tostring(p.entraAgentId)
 '@
     $Agents = @(Invoke-MtAzureResourceGraphRequest -Query $AgentQuery | Where-Object { $null -ne $_ })
 

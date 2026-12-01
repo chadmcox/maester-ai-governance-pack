@@ -75,6 +75,15 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1058 | Published Copilot Studio agents should not be shared with the entire tenant | Preview | Pass branch validated (live), Azure |
 | MP.AIGOV.1059 | Published Copilot Studio agents should not run connector operations on the maker's credentials | Preview | Pass branch validated (live), Azure |
 | MP.AIGOV.1060 | Published Copilot Studio agents should run in managed environments, not the default environment | Preview | Fail branch validated (live), Azure |
+| MP.AIGOV.1061 | Published Copilot Studio agents should have an active owner | Preview | Pass branch validated (live), Azure + Graph |
+| MP.AIGOV.1062 | Published Copilot Studio agents should only use approved channels | Preview | Fail branch validated (live), Azure |
+| MP.AIGOV.1063 | Published Copilot Studio agents in Production should be deployed as managed solutions | Preview | Pass branch validated (live), Azure |
+| MP.AIGOV.1064 | Environments that host published Copilot Studio agents should belong to an environment group | Preview | Fail branch validated (live), Azure |
+| MP.AIGOV.1065 | Published Copilot Studio agents should not use public web search unless approved | Preview | Fail branch validated (live), Azure |
+| MP.AIGOV.1066 | Copilot governance settings should match your baseline in every environment | Preview | Fail branch validated (live), Azure |
+| MP.AIGOV.1067 | Published Copilot Studio agents should have an active Microsoft Entra agent identity | Preview | Pass branch validated (live), Azure + Graph |
+
+**Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
 **Scope of the connector checks.** MP.AIGOV.1007, 1008, 1010, 1011, 1016, 1038 and 1039 only report on catalog
 packages users can reach: a package that is blocked (`isBlocked`) or allowed for no one
@@ -82,7 +91,7 @@ packages users can reach: a package that is blocked (`isBlocked`) or allowed for
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 
-**Connections.** Tests 1001–1042 need only Microsoft Graph. Fifteen tests reach other services Maester already
+**Connections.** Tests 1001–1042 need only Microsoft Graph. Twenty-two tests reach other services Maester already
 connects to; they skip when that service isn't connected:
 
 ```powershell
@@ -96,7 +105,7 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 | MP.AIGOV.1045 | Azure | Azure OpenAI and AI Services accounts and Defender plans |
 | MP.AIGOV.1046–1048 | Azure | Model deployments, content filters (RAI policies) and diagnostic settings of those accounts. Reader on the subscriptions is enough |
 | MP.AIGOV.1056 | Azure | Hosted agent egress rules on the same accounts' RAI policies (api-version `2026-09-01`). Reader is enough |
-| MP.AIGOV.1057–1060 | Azure | Copilot Studio agents and environments from the `PowerPlatformResources` table in Azure Resource Graph. The Power Platform inventory API refuses service principals, so these tests don't use it. Whether a service principal with Azure read access can see the table is **not yet confirmed**; the tests skip (not pass) when no environment is visible |
+| MP.AIGOV.1057–1067 | Azure (1061 and 1067 also Microsoft Graph; 1066 also the Power Platform API with the Azure sign-in) | Copilot Studio agents and environments from the `PowerPlatformResources` table in Azure Resource Graph. The Power Platform inventory API refuses service principals, so these tests don't use it. Whether a service principal with Azure read access can see the table is **not yet confirmed**; the tests skip (not pass) when no environment is visible |
 | MP.AIGOV.1054 | Azure | Microsoft Entra diagnostic settings (`microsoft.aadiam`), read the same way as Maester core's CISA MS.AAD.4.1 |
 | MP.AIGOV.1049–1051 | SharePoint Online | Tenant settings for agents and oversharing controls aren't in Graph. Uses Maester's PnP connection; some settings are preview and newer than older PnP.PowerShell versions |
 

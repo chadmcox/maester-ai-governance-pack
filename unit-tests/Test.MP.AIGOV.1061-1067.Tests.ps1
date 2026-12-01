@@ -5,7 +5,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPowerPlatformSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCopilotStudioAgent.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCopilotSetting.ps1"
-    foreach ($Id in 1061..1066) { . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.$Id.ps1" }
+    foreach ($Id in 1061..1067) { . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.$Id.ps1" }
 
     # Az.Accounts may not be installed where these tests run, so Mock needs a command to replace.
     if (-not (Get-Command Get-AzAccessToken -ErrorAction SilentlyContinue)) { function Get-AzAccessToken { param($ResourceUrl) } }
@@ -22,9 +22,9 @@ BeforeAll {
     function New-Env([string]$Id, [string]$Type = 'Production', $Managed = $true, [string]$Group = 'g1') {
         @{ environmentId = $Id; environmentName = "Env $Id"; environmentType = $Type; isManaged = $Managed; environmentGroup = ''; environmentGroupId = $Group }
     }
-    function New-Agent([string]$Name, [string]$EnvId = 'e1', [string]$Owner = 'o1', [string]$Published = '2026-11-01T00:00:00Z', $Channels = @('Teams'), $ManagedSolution = $true, $WebSearch = $false) {
+    function New-Agent([string]$Name, [string]$EnvId = 'e1', [string]$Owner = 'o1', [string]$Published = '2026-11-01T00:00:00Z', $Channels = @('Teams'), $ManagedSolution = $true, $WebSearch = $false, [string]$Identity = 'i1') {
         @{ id = "/x/$Name"; agentId = $Name; displayName = $Name; environmentId = $EnvId; ownerId = $Owner; authentication = 'Microsoft Entra'
-           lastPublishedAt = $Published; channels = $Channels; entireTenant = $false; connectors = $null; managedSolution = $ManagedSolution; webSearchKnowledge = $WebSearch }
+           lastPublishedAt = $Published; channels = $Channels; entireTenant = $false; connectors = $null; managedSolution = $ManagedSolution; webSearchKnowledge = $WebSearch; entraAgentId = $Identity }
     }
 }
 
@@ -32,7 +32,8 @@ Describe 'Get-AIGovCopilotSetting' {
     It 'returns the settings from the API' {
         Mock Get-AzAccessToken { [pscustomobject]@{ Token = 'tok' } }
         Mock Invoke-RestMethod { @{ results = @(@{ settingName = 'A'; value = $true }, @{ settingName = 'B'; value = $false }) } }
-        @(Get-AIGovCopilotSetting -EnvironmentId 'e1').Count | Should -Be 2
+        $Settings = Get-AIGovCopilotSetting -EnvironmentId 'e1'
+        $Settings.Count | Should -Be 2
         Should -Invoke Invoke-RestMethod -Times 1 -ParameterFilter { $Uri -match 'copilotgovernance/environments/e1/settings\?api-version=2024-10-01' }
     }
     It 'returns $null for 403 and 404' {
@@ -190,5 +191,37 @@ Describe 'Test-MPAIGOV1066' {
         Mock Get-AIGovCopilotSetting { $null }
         Test-MPAIGOV1066 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+}
+
+Describe 'Test-MPAIGOV1067' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'passes when every agent identity is active' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $true } }
+        Test-MPAIGOV1067 | Should -Be $true
+    }
+    It 'fails Low for an agent with no identity' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Identity ''), (New-Agent 'b'))
+        Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $true } }
+        Test-MPAIGOV1067 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'No identity' }
+    }
+    It 'fails for a disabled or deleted identity' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $false } }
+        Test-MPAIGOV1067 | Should -Be $false
+        Mock Invoke-MtGraphRequest { throw 'Request_ResourceNotFound: 404' }
+        Test-MPAIGOV1067 | Should -Be $false
+    }
+    It 'skips when no identity can be read' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { throw 'Forbidden 403' }
+        Test-MPAIGOV1067 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+    It 'ignores drafts' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -Identity '')
+        Test-MPAIGOV1067 | Should -Be $true
     }
 }

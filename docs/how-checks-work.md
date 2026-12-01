@@ -1652,3 +1652,52 @@ environment isn't in the inventory is flagged as unknown.
 
 > [!NOTE]
 > Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
+
+## MP.AIGOV.1061: Published Copilot Studio agents should have an active owner
+
+Looks up each distinct `ownerId` of published agents in Microsoft Graph (`users/{id}`, `accountEnabled`). Fails for an owner that is disabled, deleted (404) or missing from the inventory. Owners Graph can't be read for are listed for information; if none can be read the test skips. Needs `User.Read.All`. Microsoft documents a Power Platform API call to [reassign ownership of orphaned agents](https://learn.microsoft.com/microsoft-copilot-studio/admin-api-reassign-ownership-orphaned-agent).
+
+> [!NOTE]
+> Validated live Dec 1, 2026: passed (2 agents, both owners active). The Fail branches are covered by unit tests only.
+
+## MP.AIGOV.1062: Published Copilot Studio agents should only use approved channels
+
+Compares each published agent's `channels` (preview field, display names) with `AIGOV.ApprovedAgentChannels` (default: Teams, SharePoint, Microsoft 365 Copilot; wildcards allowed). The default list is my recommendation, not a Microsoft baseline. Channel names other than Teams, SharePoint and `Direct Line Channels` haven't been seen live, so an unexpected name needs a decision from you. An empty list skips.
+
+> [!NOTE]
+> Validated live Dec 1, 2026: failed for one agent published to `Direct Line Channels`.
+
+## MP.AIGOV.1063: Published Copilot Studio agents in Production should be deployed as managed solutions
+
+Flags published agents in `Production` environments whose `isManaged` (preview) is false, following Microsoft's [ALM guidance](https://learn.microsoft.com/microsoft-copilot-studio/guidance/manage-checklist) of managed solutions in production. Agents with no value, and agents outside Production, aren't flagged.
+
+> [!NOTE]
+> Validated live Dec 1, 2026: passed, but the test tenant has no Production environment, so nothing was evaluated (0 agents). The Fail branch is covered by unit tests only.
+
+## MP.AIGOV.1064: Environments that host published Copilot Studio agents should belong to an environment group
+
+Flags environments with at least one published agent and an empty `environmentGroupId`. Environment groups apply rules (sharing limits, connector policies) to many environments at once. See [environment groups](https://learn.microsoft.com/power-platform/admin/environment-groups).
+
+> [!NOTE]
+> Validated live Dec 1, 2026: failed for the Default and one Developer environment (no groups in the tenant).
+
+## MP.AIGOV.1065: Published Copilot Studio agents should not use public web search unless approved
+
+A review list of published agents with `isWebSearchEnabledForKnowledge` (preview) true. Web search is sometimes intended, so this is Low severity.
+
+> [!NOTE]
+> Validated live Dec 1, 2026: failed for one agent (`TestEntraID`).
+
+## MP.AIGOV.1066: Copilot governance settings should match your baseline in every environment
+
+Reads each environment's settings from the [Copilot Settings API](https://learn.microsoft.com/rest/api/power-platform/copilotgovernance/copilot-settings/list-copilot-settings) with the Azure sign-in and compares them with `AIGOV.CopilotSettingBaseline` (`settingName=value`). The default baseline (computer use off, cross-geography data movement off) is my recommendation, not a Microsoft default; change it to fit your policy. Environments that return 401, 403 or 404 are listed; if none can be read the test skips. A baseline name the API doesn't return is listed, not failed.
+
+> [!NOTE]
+> Validated live Dec 1, 2026 as a user: failed for 2 environments (4 settings, both `True`). **Open:** the Power Platform API permission name a service principal needs to read these settings isn't documented; confirm it before relying on this test in an unattended run.
+
+## MP.AIGOV.1067: Published Copilot Studio agents should have an active Microsoft Entra agent identity
+
+Looks up each published agent's `entraAgentId` (preview) as a service principal in Microsoft Graph (`servicePrincipals/{id}`, `accountEnabled`). Fails when it is empty, deleted or disabled. In the test tenant `entraAgentId` resolved to an `agentIdentity` object. Needs `Application.Read.All` or `Directory.Read.All`. Broad Graph write permissions and blueprint secrets on agent identities are already covered by the existing agent identity checks (broad Graph write permissions, blueprint client secrets, credential expiry), so they are not repeated here.
+
+> [!NOTE]
+> Validated live Dec 1, 2026: passed (2 agents, both identities active).

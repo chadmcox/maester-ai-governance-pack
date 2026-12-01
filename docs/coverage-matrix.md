@@ -320,6 +320,50 @@ Not built: tool-call and tool-response guardrail controls (`contentFilters` with
 `PostToolCall`), until a live sample confirms their filter names, and the `HITL` content filter action, which Microsoft
 lists without describing.
 
+### Round 5 (2026-12-01): Copilot Studio governance and industry frameworks
+
+Built from the same `PowerPlatformResources` table (plus Microsoft Graph and the Copilot Settings API). The baseline
+values in R5-2 and R5-6 are recommendations, not Microsoft defaults; both are settings you can change.
+
+| # | Finding | Test | Data source | Framework mapping (Supporting) |
+|---|---|---|---|---|
+| R5-1 | Published agent whose owner is disabled, deleted or missing | `MP.AIGOV.1061` | agent `ownerId` + Graph `users/{id}` | NIST 800-53 AC-2; NIST rogue-agent practices (accountability) |
+| R5-2 | Published agent on a channel outside `AIGOV.ApprovedAgentChannels` | `MP.AIGOV.1062` | `properties.channels` (preview) | NIST 800-53 CM-7 |
+| R5-3 | Unmanaged agent in a Production environment | `MP.AIGOV.1063` | `properties.isManaged` (preview) + environment type | NIST 800-53 CM-3 |
+| R5-4 | Environment hosting published agents with no environment group | `MP.AIGOV.1064` | environment `environmentGroupId` | NIST 800-53 CM-2 |
+| R5-5 | Published agent with public web search as knowledge | `MP.AIGOV.1065` | `properties.isWebSearchEnabledForKnowledge` (preview) | NIST 800-53 SC-7; OWASP ASI01 |
+| R5-6 | Copilot setting differs from `AIGOV.CopilotSettingBaseline` | `MP.AIGOV.1066` | Copilot Settings API (`2024-10-01`) | NIST 800-53 CM-6; OWASP ASI02 (computer use) |
+| R5-7 | Published agent with no active Entra agent identity | `MP.AIGOV.1067` | `properties.entraAgentId` (preview) + Graph `servicePrincipals/{id}` | NIST 800-53 IA-4; OWASP ASI03; CISA/NSA per-agent identity; NIST agent identity tenets |
+
+#### OWASP Top 10 for Agentic Applications 2026 (ASI01–ASI10)
+
+Source: [OWASP GenAI Security Project](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications/).
+ASI05–ASI08 names are from the published list as I know it; confirm against the source before quoting.
+
+| ID | Risk | Status here | Notes |
+|---|---|---|---|
+| ASI01 | Agent goal hijack | Partly covered | Web search (1065), MCP tool steering text (1039); prompt content itself can't be read from configuration |
+| ASI02 | Tool misuse and exploitation | Covered | Connector credentials (1059), MCP checks (1038, 1053), computer use baseline (1066), local agents (1055) |
+| ASI03 | Identity and privilege abuse | Covered | Agent identity checks (broad Graph write, delegated consent, sponsors, blueprint secrets, Conditional Access) plus 1067 and 1061 |
+| ASI04 | Agentic supply chain | Covered | Catalog, blueprint publisher and MCP checks |
+| ASI05 | Unexpected code execution | Partly covered | Code interpreter and computer use are Copilot settings; add `CopilotStudio_CodeInterpreter=false` to `AIGOV.CopilotSettingBaseline` if you want it enforced |
+| ASI06 | Memory and context poisoning | Manual | Not visible in configuration; see [manual-controls.md](manual-controls.md) |
+| ASI07 | Insecure inter-agent communication | Manual | Connected agents setting is readable (`CopilotStudio_ConnectedAgents`); trust between agents is not |
+| ASI08 | Cascading failures | Manual | Needs design review and monitoring |
+| ASI09 | Human-agent trust exploitation | Covered | Sharing disclaimer (1051) |
+| ASI10 | Rogue agents | Partly covered | Inventory, owners, identities and Defender checks; response practices are manual |
+
+#### Government guidance (CISA/NSA/Five Eyes, NIST)
+
+| Practice | Status | Where |
+|---|---|---|
+| Agent inventory | Covered by reading the inventory in every Copilot Studio test; agents Defender finds with no Entra identity are covered by an existing Defender check | 1057–1067 |
+| Verified identity per agent | Covered | 1067 and the agent identity checks |
+| Short-lived credentials | Covered for blueprints (client secrets, expiry) | existing blueprint checks |
+| Least privilege | Covered for Graph permissions and connector credentials | 1059 and agent identity checks |
+| Kill switch and incident response | Manual | [manual-controls.md](manual-controls.md) |
+| Human oversight | Partly covered (local agents that act without asking, sharing) | 1055 |
+
 ### Live review (Nov 18, 2026)
 
 The local pack was run with the pinned Maester source and delegated connections, with raw evidence kept
