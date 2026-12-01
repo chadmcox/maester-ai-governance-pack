@@ -288,6 +288,34 @@ uses the same Azure connection as 1045–1048. Maester core has no check for it 
 |---|---|---|---|---|
 | R3-1 | Hosted agent egress rules in `Audit` mode, default `Allow`, or an `Allow` rule for every host | `MP.AIGOV.1056` | ARM `accounts/raiPolicies` api-version `2026-09-01` (`egressPolicy.mode`, `defaultAction`, `rules`) | MCSB v2 AI-4; OWASP ASI02; SC-7 |
 
+### Round 4 (2026-12-01): Copilot Studio agents from the Power Platform inventory
+
+The Power Platform inventory API (`POST /resourcequery/resources/query`) supports delegated user sign-in only and
+returns 403 for service principals and managed identities (Microsoft Learn, *Power Platform inventory API*). The
+same inventory is exposed in Azure Resource Graph as the `PowerPlatformResources` table, so these tests read it
+through `Invoke-MtAzureResourceGraphRequest`, the connection 1045–1048 already use. Not yet confirmed: whether a
+service principal with Azure read access sees the table. Each test skips when no environment comes back.
+
+| # | Finding | Test | Data source | Framework mapping (Supporting) |
+|---|---|---|---|---|
+| R4-1 | Published agent with authentication `None` | `MP.AIGOV.1057` | `microsoft.copilotstudio/agents` `properties.authentication`, `lastPublishedAt` | NIST 800-53 IA-2 |
+| R4-2 | Published agent shared with the entire tenant | `MP.AIGOV.1058` | `properties.sharedWithViewers.entireTenant` (preview field) | NIST 800-53 AC-6 |
+| R4-3 | Connector operation on a maker-supplied connection | `MP.AIGOV.1059` | `properties.powerPlatformConnectors[].operations[].connectionProvider` (preview field) | NIST 800-53 AC-6 |
+| R4-4 | Agent in the default or an unmanaged environment | `MP.AIGOV.1060` | agent `environmentId` joined to `microsoft.powerplatform/environments` `environmentType`, `isManaged` | NIST 800-53 CM-7 |
+
+Copilot Settings API (`api.powerplatform.com/copilotgovernance`, version 2024-10-01), discovery run Dec 1, 2026 as a
+user with `tools/Get-CopilotGovernanceSetting.ps1`: the tenant summary returned 46 settings (10 `CopilotStudio`, 13
+`PowerPlatform`, 14 `PowerApps`, the rest Power Automate, Dynamics 365 and managed apps), and each readable environment
+returned the same 46 with `value`, `defaultValue` and `isDisabled`. One environment returned 404. The summary's
+`enabledStatus` was empty and `enabledPercentage` 0 in this tenant, so per-environment values are the usable data.
+Copilot Studio setting names: `CopilotStudio_AgentUser`, `_CodeInterpreter`, `_ConnectedAgents`, `_CUAEnabled` (computer
+use), `_CUAByoMachines`, `_CUADedicatedVMs`, `_CUASharedVMs`, `_CUASharedVMsTenantSetting`, `_CUAAppAllowList`,
+`_CUAWebAllowList`. Related `PowerPlatform` names: `__BingSearch__`, `__CrossGeoDataMovement__`,
+`__CrossBoundaryCopilotDataMovement__`, `PowerPlatform_Anthropic`, `_OpenAI`, `_Mistral`, `_XAI`. Not built yet: which
+values are the desired baseline is a policy decision (computer use, code interpreter and connected agents were all on by
+default here), so the tests wait for that choice. The service principal case is untested. The inventory's `channels` field (preview) lists the
+channels an agent is published to; an allowlist test needs a settings design first.
+
 Not built: tool-call and tool-response guardrail controls (`contentFilters` with `source` `PreToolCall` or
 `PostToolCall`), until a live sample confirms their filter names, and the `HITL` content filter action, which Microsoft
 lists without describing.
@@ -377,7 +405,7 @@ catalog agents for information, and the 1038/1039 skip reasons name the packages
 | Agent identity with Graph app permissions and no expiring access package | Access package assignment target shape for agent identities not verified |
 | Restricted Content Discovery on unreviewed sites | Needs a per-site business decision; README manual check |
 | Retention for Enterprise AI apps / Other AI apps; Communication Compliance for AI | App identifiers and location values not documented; README manual checks |
-| Copilot Studio public publishing, channels, knowledge protection, threat detection error behavior; Power Platform DLP and tenant isolation; PAYG billing | No Maester connection packs can use (Dataverse reader is internal; no Power Platform admin connection); README manual checks |
+| Copilot Studio public publishing, channels, knowledge protection, threat detection error behavior; Power Platform DLP and tenant isolation; PAYG billing | No Maester connection packs can use (Dataverse reader is internal; no Power Platform admin connection); README manual checks. Agent authentication, sharing, connections and environment are now covered from the inventory (`MP.AIGOV.1057`–`1060`). The Copilot Settings API may cover some settings; not yet checked against a tenant |
 
 ### Mapping caveat
 

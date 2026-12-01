@@ -1596,3 +1596,59 @@ ASI02 (tool misuse and exploitation); NIST 800-53 SC-7 (boundary protection).
 > **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data), and the RAI policy shape follows
 > Microsoft's reference, not a live sample. Validate with a hosted agent whose guardrail has egress rules: run once in
 > `Audit` (expect Fail), then `Enforced` with default `Deny` (expect Pass).
+
+## MP.AIGOV.1057: Published Copilot Studio agents should require authentication
+
+Checks Copilot Studio agents that have been published (`lastPublishedAt` is set) and whose `authentication` is `None`.
+Reads the `PowerPlatformResources` table in Azure Resource Graph (type `microsoft.copilotstudio/agents`) because the
+Power Platform inventory API returns 403 for service principals and managed identities. Agents with no authentication
+value, such as Microsoft 365 Copilot Agent Builder agents, are not flagged. No agents is a pass.
+
+Every test in 1057–1060 first reads the environments (`microsoft.powerplatform/environments`). A tenant always has
+the default environment, so zero environments means the identity can't see the table and the test skips instead of
+passing on an empty inventory. The inventory shows the published version, refreshes within about 20 minutes and leaves
+out V1 (Power Virtual Agents) agents.
+
+Data source facts are from Microsoft Learn: [Copilot Studio agent inventory](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory)
+and [Power Platform inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api).
+
+> [!NOTE]
+> **Validated live** Dec 1, 2026, signed in as a **user**, in a test tenant with 3 environments and 5 Copilot Studio agents
+> (2 published, 3 drafts, all `Microsoft Entra` authentication). Pester 6.2.0: 27 of 27 unit tests pass. End-to-end run of
+> the real functions through Maester 3.0.0's `Invoke-MtAzureResourceGraphRequest`: **1057, 1058 and 1059 passed** (2
+> published agents checked); **1060 failed** for both published agents (one in the unmanaged Default environment, one in an
+> unmanaged Developer environment), which matches the environment records. No Fail case was seen for 1057-1059 because no
+> agent in the tenant has authentication None, tenant-wide sharing or a maker connection. Field shapes: `isManaged`,
+> `entireTenant` and `isQuarantined` come back as 0 or 1, not true or false (PowerShell's `-eq $true` and `-eq $false`
+> handle both); `lastPublishedAt` is an empty string for drafts; `channels` and `connectors` are arrays; the end-user
+> `connectionProvider` value is `End user`.
+> **Still open:** whether a **service principal** with Azure read access sees `PowerPlatformResources`. Validate by
+> running `PowerPlatformResources | where type =~ 'microsoft.powerplatform/environments' | count` as the identity
+> Maester uses; expect at least 1.
+
+## MP.AIGOV.1058: Published Copilot Studio agents should not be shared with the entire tenant
+
+Flags published agents whose `sharedWithViewers.entireTenant` is true. Microsoft notes the flag is set when a maker
+shared the agent with the whole tenant, even if an admin didn't approve it. The field is preview in the schema.
+
+> [!NOTE]
+> Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
+
+## MP.AIGOV.1059: Published Copilot Studio agents should not run connector operations on the maker's credentials
+
+Flags published agents with an enabled connector operation whose `connectionProvider` is `Maker` (the maker set the
+connection at authoring time, so every user acts with the maker's access). Operations where the end user supplies the connection pass (`connectionProvider` is `End user` in a live tenant; Microsoft's
+reference says `User`). The result is a review list, not proof of a misconfiguration: a shared service account can be intended. The
+per-operation fields are preview, and an agent with more than 200 operations of one type shows a random 200.
+
+> [!NOTE]
+> Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
+
+## MP.AIGOV.1060: Published Copilot Studio agents should run in managed environments, not the default environment
+
+Joins each published agent's `environmentId` to its environment record and flags `environmentType` `Default` or
+`isManaged` false. An environment with no `isManaged` value isn't flagged on that ground, and an agent whose
+environment isn't in the inventory is flagged as unknown.
+
+> [!NOTE]
+> Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.

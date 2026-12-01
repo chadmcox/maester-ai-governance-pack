@@ -1,0 +1,80 @@
+function Test-MPAIGOV1060 {
+    <#
+    .SYNOPSIS
+    Finds published Copilot Studio agents that run in the default environment or in an environment that isn't managed.
+    .DESCRIPTION
+    Reads the Power Platform inventory through Azure Resource Graph and matches each published agent's
+    environmentId to the environment record. An agent fails when its environment is the Default one, or
+    when isManaged is false. Managed environments are where Power Platform governance (sharing limits,
+    data policies per environment group, usage insights) is enforced, and the default environment is open
+    to every licensed user. An environment with no isManaged value is not flagged on that ground. No
+    Copilot Studio agents is a pass; an inventory that can't be read is a skip.
+    .EXAMPLE
+    Test-MPAIGOV1060
+    .LINK
+    https://learn.microsoft.com/power-platform/admin/managed-environment-overview
+    .LINK
+    https://learn.microsoft.com/power-platform/admin/inventory-schema#environments
+    #>
+    [MaesterTest(
+        Id           = 'MP.AIGOV.1060',
+        Title        = 'Published Copilot Studio agents should run in managed environments, not the default environment',
+        Product      = 'azure',
+        Feature      = 'environments',
+        Area         = 'ai',
+        ResourceType = 'Agent',
+        Severity     = 'Medium',
+        Control      = 'nist-800-53-r5:CM-7',
+        Service      = 'Azure',
+        Lifecycle    = 'Preview'
+    )]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    try {
+        $Inventory = Get-AIGovCopilotStudioAgent
+    } catch {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't query Azure Resource Graph for the Power Platform inventory." -SkippedError $_
+        return $null
+    }
+    if ($null -eq $Inventory) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (Get-AIGovPowerPlatformSkipMessage)
+        return $null
+    }
+
+    $EnvironmentById = @{}
+    foreach ($Environment in $Inventory.Environments) { $EnvironmentById[[string]$Environment.environmentId] = $Environment }
+
+    $Published = @($Inventory.Agents | Where-Object { [string]$_.lastPublishedAt })
+    $Findings = @(
+        foreach ($Agent in $Published) {
+            $Environment = $EnvironmentById[[string]$Agent.environmentId]
+            $Reasons = @(
+                if ($null -eq $Environment) { 'environment not in the inventory' }
+                elseif ([string]$Environment.environmentType -eq 'Default') { 'default environment' }
+                if ($null -ne $Environment -and $Environment.isManaged -eq $false) { 'environment is not managed' }
+            )
+            if ($Reasons.Count -gt 0) {
+                $Agent | Select-Object `
+                    @{ n = 'Agent'; e = { $_.displayName } },
+                    @{ n = 'Environment'; e = { if ($Environment) { $Environment.environmentName } else { $_.environmentId } } },
+                    @{ n = 'Type'; e = { if ($Environment) { $Environment.environmentType } } },
+                    @{ n = 'Owner'; e = { $_.ownerId } },
+                    @{ n = 'Reason'; e = { $Reasons -join '; ' } }
+            }
+        }
+    )
+
+    if ($Findings.Count -eq 0) {
+        Add-MtTestResultDetail -Result "Well done. All $($Published.Count) published Copilot Studio agent(s) run in a managed environment other than the default one."
+        return $true
+    }
+
+    $Result = @(
+        "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) in the default environment or an unmanaged environment."
+        $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Type', 'Owner', 'Reason'
+    ) -join "`n`n"
+    Add-MtTestResultDetail -Result $Result -Severity 'Medium'
+    return $false
+}
