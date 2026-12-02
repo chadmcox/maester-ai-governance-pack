@@ -140,7 +140,9 @@
       "SensitivityLabel.Read",
       "CopilotPolicySettings.Read"
     ],
-    "Network": [],
+    "Network": [
+      "api.powerplatform.com"
+    ],
     "Modules": []
   }
 }
