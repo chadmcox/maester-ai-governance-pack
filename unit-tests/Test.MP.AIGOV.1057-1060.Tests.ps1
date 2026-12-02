@@ -1,0 +1,147 @@
+BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownTable.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovPowerPlatformSkipMessage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCopilotStudioAgent.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1057.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1058.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1059.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1060.ps1"
+
+    # Mocks Azure Resource Graph: one list for the environments query, one for the agents query.
+    function Set-Inventory([object[]]$Environments, [object[]]$Agents) {
+        $script:Envs = $Environments
+        $script:Bots = $Agents
+        Mock Invoke-MtAzureResourceGraphRequest {
+            if ($Query -match 'powerplatform/environments') { return $script:Envs }
+            if ($Query -match 'copilotstudio/agents') { return $script:Bots }
+            throw "Unexpected query in test: $Query"
+        }
+    }
+    function New-Env([string]$Id, [string]$Type = 'Production', $Managed = $true) {
+        @{ environmentId = $Id; environmentName = "Env $Id"; environmentType = $Type; isManaged = $Managed; environmentGroup = '' }
+    }
+    function New-Agent([string]$Name, [string]$EnvId = 'e1', [string]$Auth = 'Microsoft Entra', [string]$Published = '2026-11-01T00:00:00Z', [bool]$Tenant = $false, $Connectors = $null) {
+        @{ id = "/x/$Name"; agentId = $Name; displayName = $Name; environmentId = $EnvId; ownerId = 'owner1'; createdIn = 'Copilot Studio'
+           authentication = $Auth; lastPublishedAt = $Published; channels = @('Teams'); entireTenant = $Tenant; connectors = $Connectors; isQuarantined = $false }
+    }
+    function New-Connector([string]$Provider, [bool]$Enabled = $true) {
+        @(@{ connectorId = 'shared_sharepointonline'; operations = @(@{ operationId = 'GetItems'; isEnabled = $Enabled; connectionProvider = $Provider; usedAs = 'Tool' }) })
+    }
+}
+
+Describe 'Get-AIGovCopilotStudioAgent' {
+    It 'returns $null when no environment is visible' {
+        Set-Inventory -Environments @() -Agents @()
+        $null -eq (Get-AIGovCopilotStudioAgent) | Should -Be $true
+    }
+    It 'returns agents and environments when visible' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a1')
+        $Inventory = Get-AIGovCopilotStudioAgent
+        $Inventory.Agents.Count | Should -Be 1
+        $Inventory.Environments.Count | Should -Be 1
+    }
+}
+
+Describe 'Shared skip behavior (1057-1060)' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'skips <Name> when the inventory is not visible' -ForEach @(
+        @{ Name = '1057'; Run = { Test-MPAIGOV1057 } }, @{ Name = '1058'; Run = { Test-MPAIGOV1058 } },
+        @{ Name = '1059'; Run = { Test-MPAIGOV1059 } }, @{ Name = '1060'; Run = { Test-MPAIGOV1060 } }
+    ) {
+        Set-Inventory -Environments @() -Agents @()
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+
+    It 'skips <Name> when Resource Graph fails' -ForEach @(
+        @{ Name = '1057'; Run = { Test-MPAIGOV1057 } }, @{ Name = '1058'; Run = { Test-MPAIGOV1058 } },
+        @{ Name = '1059'; Run = { Test-MPAIGOV1059 } }, @{ Name = '1060'; Run = { Test-MPAIGOV1060 } }
+    ) {
+        Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+
+    It 'passes <Name> when there are no agents' -ForEach @(
+        @{ Name = '1057'; Run = { Test-MPAIGOV1057 } }, @{ Name = '1058'; Run = { Test-MPAIGOV1058 } },
+        @{ Name = '1059'; Run = { Test-MPAIGOV1059 } }, @{ Name = '1060'; Run = { Test-MPAIGOV1060 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @()
+        & $Run | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1057' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'fails High for a published agent with no authentication' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'open' -Auth 'None'), (New-Agent 'ok'))
+        Test-MPAIGOV1057 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'High' -and $Result -match 'open' -and $Result -notmatch '\| ok ' }
+    }
+    It 'ignores an unpublished draft with no authentication' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Auth 'None' -Published '')
+        Test-MPAIGOV1057 | Should -Be $true
+    }
+    It 'does not flag an agent with no authentication value' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'builder' -Auth '')
+        Test-MPAIGOV1057 | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1058' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'fails Medium for a published agent shared with the whole tenant' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'wide' -Tenant $true), (New-Agent 'narrow'))
+        Test-MPAIGOV1058 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'wide' }
+    }
+    It 'ignores an unpublished agent shared with the whole tenant' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'wide' -Tenant $true -Published '')
+        Test-MPAIGOV1058 | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1059' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'fails for an enabled operation on a maker connection' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'maker' -Connectors (New-Connector 'Maker'))
+        Test-MPAIGOV1059 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'shared_sharepointonline' }
+    }
+    It 'passes when the end user provides the connection' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'user' -Connectors (New-Connector 'User'))
+        Test-MPAIGOV1059 | Should -Be $true
+    }
+    It 'ignores a disabled maker operation' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'off' -Connectors (New-Connector 'Maker' -Enabled $false))
+        Test-MPAIGOV1059 | Should -Be $true
+    }
+    It 'passes for an agent with no connectors' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'none')
+        Test-MPAIGOV1059 | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1060' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'fails for the default environment' {
+        Set-Inventory -Environments @(New-Env 'd1' -Type 'Default' -Managed $true) -Agents @(New-Agent 'a' -EnvId 'd1')
+        Test-MPAIGOV1060 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'default environment' }
+    }
+    It 'fails for an unmanaged environment' {
+        Set-Inventory -Environments @(New-Env 'e1' -Managed $false) -Agents @(New-Agent 'a')
+        Test-MPAIGOV1060 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'not managed' }
+    }
+    It 'passes for a managed non-default environment' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Test-MPAIGOV1060 | Should -Be $true
+    }
+    It 'does not flag an environment with no isManaged value' {
+        Set-Inventory -Environments @(New-Env 'e1' -Managed $null) -Agents @(New-Agent 'a')
+        Test-MPAIGOV1060 | Should -Be $true
+    }
+}

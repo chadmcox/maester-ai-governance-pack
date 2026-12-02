@@ -1,0 +1,227 @@
+BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownTable.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovPowerPlatformSkipMessage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCopilotStudioAgent.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCopilotSetting.ps1"
+    foreach ($Id in 1061..1067) { . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.$Id.ps1" }
+
+    # Az.Accounts may not be installed where these tests run, so Mock needs a command to replace.
+    if (-not (Get-Command Get-AzAccessToken -ErrorAction SilentlyContinue)) { function Get-AzAccessToken { param($ResourceUrl) } }
+
+    function Set-Inventory([object[]]$Environments, [object[]]$Agents) {
+        $script:Envs = $Environments
+        $script:Bots = $Agents
+        Mock Invoke-MtAzureResourceGraphRequest {
+            if ($Query -match 'powerplatform/environments') { return $script:Envs }
+            if ($Query -match 'copilotstudio/agents') { return $script:Bots }
+            throw "Unexpected query in test: $Query"
+        }
+    }
+    function New-Env([string]$Id, [string]$Type = 'Production', $Managed = $true, [string]$Group = 'g1') {
+        @{ environmentId = $Id; environmentName = "Env $Id"; environmentType = $Type; isManaged = $Managed; environmentGroup = ''; environmentGroupId = $Group }
+    }
+    function New-Agent([string]$Name, [string]$EnvId = 'e1', [string]$Owner = 'o1', [string]$Published = '2026-11-01T00:00:00Z', $Channels = @('Teams'), $ManagedSolution = $true, $WebSearch = $false, [string]$Identity = 'i1') {
+        @{ id = "/x/$Name"; agentId = $Name; displayName = $Name; environmentId = $EnvId; ownerId = $Owner; authentication = 'Microsoft Entra'
+           lastPublishedAt = $Published; channels = $Channels; entireTenant = $false; connectors = $null; managedSolution = $ManagedSolution; webSearchKnowledge = $WebSearch; entraAgentId = $Identity }
+    }
+}
+
+Describe 'Get-AIGovCopilotSetting' {
+    It 'returns the settings from the API' {
+        Mock Get-AzAccessToken { [pscustomobject]@{ Token = 'tok' } }
+        Mock Invoke-RestMethod { @{ results = @(@{ settingName = 'A'; value = $true }, @{ settingName = 'B'; value = $false }) } }
+        $Settings = Get-AIGovCopilotSetting -EnvironmentId 'e1'
+        $Settings.Count | Should -Be 2
+        Should -Invoke Invoke-RestMethod -Times 1 -ParameterFilter { $Uri -match 'copilotgovernance/environments/e1/settings\?api-version=2024-10-01' }
+    }
+    It 'returns $null for 403 and 404' {
+        Mock Get-AzAccessToken { [pscustomobject]@{ Token = 'tok' } }
+        Mock Invoke-RestMethod { throw 'Response status code does not indicate success: 403 (Forbidden).' }
+        $null -eq (Get-AIGovCopilotSetting -EnvironmentId 'e1') | Should -Be $true
+        Mock Invoke-RestMethod { throw 'Response status code does not indicate success: 404 (Not Found).' }
+        $null -eq (Get-AIGovCopilotSetting -EnvironmentId 'e1') | Should -Be $true
+    }
+    It 'rethrows other errors' {
+        Mock Get-AzAccessToken { [pscustomobject]@{ Token = 'tok' } }
+        Mock Invoke-RestMethod { throw 'boom' }
+        { Get-AIGovCopilotSetting -EnvironmentId 'e1' } | Should -Throw
+    }
+}
+
+Describe 'Test-MPAIGOV1061' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'passes when every owner is active' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { @{ id = 'o1'; accountEnabled = $true } }
+        Test-MPAIGOV1061 | Should -Be $true
+    }
+    It 'fails for a disabled owner' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { @{ id = 'o1'; accountEnabled = $false } }
+        Test-MPAIGOV1061 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Disabled' }
+    }
+    It 'fails for a deleted owner (404)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { throw 'Request_ResourceNotFound: 404' }
+        Test-MPAIGOV1061 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Missing' }
+    }
+    It 'fails for an agent with no owner' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a' -Owner '')
+        Mock Invoke-MtGraphRequest { @{ accountEnabled = $true } }
+        Test-MPAIGOV1061 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No owner' }
+    }
+    It 'skips when no owner can be read' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { throw 'Forbidden 403' }
+        Test-MPAIGOV1061 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+    It 'passes when there are no published agents' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '')
+        Test-MPAIGOV1061 | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1062' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'passes for approved channels' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a' -Channels @('Teams', 'SharePoint'))
+        Test-MPAIGOV1062 | Should -Be $true
+    }
+    It 'fails for a channel that is not approved' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a' -Channels @('Teams', 'Direct Line Channels'))
+        Test-MPAIGOV1062 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Direct Line Channels' -and $Result -notmatch '\| Teams ' }
+    }
+    It 'accepts a channel added to the approved list, with wildcards' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a' -Channels @('Direct Line Channels'))
+        Test-MPAIGOV1062 -ApprovedChannels @('Direct*') | Should -Be $true
+    }
+    It 'skips with an empty approved list' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Test-MPAIGOV1062 -ApprovedChannels @() | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+    It 'ignores draft agents and agents with no channels' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'draft' -Published '' -Channels @('Facebook')), (New-Agent 'none' -Channels @()))
+        Test-MPAIGOV1062 | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1063' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'fails Low for an unmanaged agent in Production' {
+        Set-Inventory -Environments @(New-Env 'e1' -Type 'Production') -Agents @(New-Agent 'a' -ManagedSolution $false)
+        Test-MPAIGOV1063 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' }
+    }
+    It 'passes for a managed agent in Production' {
+        Set-Inventory -Environments @(New-Env 'e1' -Type 'Production') -Agents @(New-Agent 'a' -ManagedSolution $true)
+        Test-MPAIGOV1063 | Should -Be $true
+    }
+    It 'ignores unmanaged agents outside Production and agents with no value' {
+        Set-Inventory -Environments @((New-Env 'e1' -Type 'Developer'), (New-Env 'e2' -Type 'Production')) -Agents @((New-Agent 'dev' -EnvId 'e1' -ManagedSolution $false), (New-Agent 'builder' -EnvId 'e2' -ManagedSolution $null))
+        Test-MPAIGOV1063 | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1064' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'fails for an environment with published agents and no group' {
+        Set-Inventory -Environments @(New-Env 'e1' -Group '') -Agents @(New-Agent 'a')
+        Test-MPAIGOV1064 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Env e1' }
+    }
+    It 'passes when the environment is in a group' {
+        Set-Inventory -Environments @(New-Env 'e1' -Group 'g1') -Agents @(New-Agent 'a')
+        Test-MPAIGOV1064 | Should -Be $true
+    }
+    It 'ignores an ungrouped environment with no published agents' {
+        Set-Inventory -Environments @(New-Env 'e1' -Group '') -Agents @(New-Agent 'draft' -Published '')
+        Test-MPAIGOV1064 | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1065' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'fails Low when a published agent uses web search' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'web' -WebSearch $true), (New-Agent 'plain'))
+        Test-MPAIGOV1065 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'web' }
+    }
+    It 'ignores a draft with web search' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -WebSearch $true)
+        Test-MPAIGOV1065 | Should -Be $true
+    }
+}
+
+Describe 'Test-MPAIGOV1066' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        Set-Inventory -Environments @(New-Env 'e1'), @(New-Env 'e2') -Agents @()
+    }
+    It 'passes when settings match the baseline' {
+        Mock Get-AIGovCopilotSetting { @(@{ settingName = 'CopilotStudio_CUAEnabled'; displayName = 'Computer use'; value = $false }, @{ settingName = '__CrossGeoDataMovement__'; displayName = 'Geo'; value = $false }) }
+        Test-MPAIGOV1066 | Should -Be $true
+    }
+    It 'fails for a setting that differs, naming the environment' {
+        Mock Get-AIGovCopilotSetting { @(@{ settingName = 'CopilotStudio_CUAEnabled'; displayName = 'Computer use'; value = $true }, @{ settingName = '__CrossGeoDataMovement__'; displayName = 'Geo'; value = $false }) }
+        Test-MPAIGOV1066 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'CopilotStudio_CUAEnabled' -and $Result -match 'True' }
+    }
+    It 'uses a custom baseline' {
+        Mock Get-AIGovCopilotSetting { @(@{ settingName = 'CopilotStudio_CodeInterpreter'; displayName = 'Code'; value = $true }) }
+        Test-MPAIGOV1066 -Baseline @('CopilotStudio_CodeInterpreter=true') | Should -Be $true
+    }
+    It 'lists a setting the API did not return instead of failing' {
+        Mock Get-AIGovCopilotSetting { @(@{ settingName = 'Other'; value = $true }) }
+        Test-MPAIGOV1066 -Baseline @('Nope=false') | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Not returned by the API' }
+    }
+    It 'skips with an empty baseline' {
+        Test-MPAIGOV1066 -Baseline @() | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+    It 'skips when no environment can be read' {
+        Mock Get-AIGovCopilotSetting { $null }
+        Test-MPAIGOV1066 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+}
+
+Describe 'Test-MPAIGOV1067' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'passes when every agent identity is active' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $true } }
+        Test-MPAIGOV1067 | Should -Be $true
+    }
+    It 'fails Low for an agent with no identity' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Identity ''), (New-Agent 'b'))
+        Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $true } }
+        Test-MPAIGOV1067 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'No identity' }
+    }
+    It 'fails for a disabled or deleted identity' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $false } }
+        Test-MPAIGOV1067 | Should -Be $false
+        Mock Invoke-MtGraphRequest { throw 'Request_ResourceNotFound: 404' }
+        Test-MPAIGOV1067 | Should -Be $false
+    }
+    It 'skips when no identity can be read' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest { throw 'Forbidden 403' }
+        Test-MPAIGOV1067 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+    It 'ignores drafts' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -Identity '')
+        Test-MPAIGOV1067 | Should -Be $true
+    }
+}

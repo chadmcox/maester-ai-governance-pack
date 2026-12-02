@@ -288,9 +288,83 @@ uses the same Azure connection as 1045–1048. Maester core has no check for it 
 |---|---|---|---|---|
 | R3-1 | Hosted agent egress rules in `Audit` mode, default `Allow`, or an `Allow` rule for every host | `MP.AIGOV.1056` | ARM `accounts/raiPolicies` api-version `2026-09-01` (`egressPolicy.mode`, `defaultAction`, `rules`) | MCSB v2 AI-4; OWASP ASI02; SC-7 |
 
+### Round 4 (2026-12-01): Copilot Studio agents from the Power Platform inventory
+
+The Power Platform inventory API (`POST /resourcequery/resources/query`) supports delegated user sign-in only and
+returns 403 for service principals and managed identities (Microsoft Learn, *Power Platform inventory API*). The
+same inventory is exposed in Azure Resource Graph as the `PowerPlatformResources` table, so these tests read it
+through `Invoke-MtAzureResourceGraphRequest`, the connection 1045–1048 already use. Not yet confirmed: whether a
+service principal with Azure read access sees the table. Each test skips when no environment comes back.
+
+| # | Finding | Test | Data source | Framework mapping (Supporting) |
+|---|---|---|---|---|
+| R4-1 | Published agent with authentication `None` | `MP.AIGOV.1057` | `microsoft.copilotstudio/agents` `properties.authentication`, `lastPublishedAt` | NIST 800-53 IA-2 |
+| R4-2 | Published agent shared with the entire tenant | `MP.AIGOV.1058` | `properties.sharedWithViewers.entireTenant` (preview field) | NIST 800-53 AC-6 |
+| R4-3 | Connector operation on a maker-supplied connection | `MP.AIGOV.1059` | `properties.powerPlatformConnectors[].operations[].connectionProvider` (preview field) | NIST 800-53 AC-6 |
+| R4-4 | Agent in the default or an unmanaged environment | `MP.AIGOV.1060` | agent `environmentId` joined to `microsoft.powerplatform/environments` `environmentType`, `isManaged` | NIST 800-53 CM-7 |
+
+Copilot Settings API (`api.powerplatform.com/copilotgovernance`, version 2024-10-01), discovery run Dec 1, 2026 as a
+user with `tools/Get-CopilotGovernanceSetting.ps1`: the tenant summary returned 46 settings (10 `CopilotStudio`, 13
+`PowerPlatform`, 14 `PowerApps`, the rest Power Automate, Dynamics 365 and managed apps), and each readable environment
+returned the same 46 with `value`, `defaultValue` and `isDisabled`. One environment returned 404. The summary's
+`enabledStatus` was empty and `enabledPercentage` 0 in this tenant, so per-environment values are the usable data.
+Copilot Studio setting names: `CopilotStudio_AgentUser`, `_CodeInterpreter`, `_ConnectedAgents`, `_CUAEnabled` (computer
+use), `_CUAByoMachines`, `_CUADedicatedVMs`, `_CUASharedVMs`, `_CUASharedVMsTenantSetting`, `_CUAAppAllowList`,
+`_CUAWebAllowList`. Related `PowerPlatform` names: `__BingSearch__`, `__CrossGeoDataMovement__`,
+`__CrossBoundaryCopilotDataMovement__`, `PowerPlatform_Anthropic`, `_OpenAI`, `_Mistral`, `_XAI`. Not built yet: which
+values are the desired baseline is a policy decision (computer use, code interpreter and connected agents were all on by
+default here), so the tests wait for that choice. The service principal case is untested. The inventory's `channels` field (preview) lists the
+channels an agent is published to; an allowlist test needs a settings design first.
+
 Not built: tool-call and tool-response guardrail controls (`contentFilters` with `source` `PreToolCall` or
 `PostToolCall`), until a live sample confirms their filter names, and the `HITL` content filter action, which Microsoft
 lists without describing.
+
+### Round 5 (2026-12-01): Copilot Studio governance and industry frameworks
+
+Built from the same `PowerPlatformResources` table (plus Microsoft Graph and the Copilot Settings API). The baseline
+values in R5-2 and R5-6 are recommendations, not Microsoft defaults; both are settings you can change.
+
+| # | Finding | Test | Data source | Framework mapping (Supporting) |
+|---|---|---|---|---|
+| R5-1 | Published agent whose owner is disabled, deleted or missing | `MP.AIGOV.1061` | agent `ownerId` + Graph `users/{id}` | NIST 800-53 AC-2; NIST rogue-agent practices (accountability) |
+| R5-2 | Published agent on a channel outside `AIGOV.ApprovedAgentChannels` | `MP.AIGOV.1062` | `properties.channels` (preview) | NIST 800-53 CM-7 |
+| R5-3 | Unmanaged agent in a Production environment | `MP.AIGOV.1063` | `properties.isManaged` (preview) + environment type | NIST 800-53 CM-3 |
+| R5-4 | Environment hosting published agents with no environment group | `MP.AIGOV.1064` | environment `environmentGroupId` | NIST 800-53 CM-2 |
+| R5-5 | Published agent with public web search as knowledge | `MP.AIGOV.1065` | `properties.isWebSearchEnabledForKnowledge` (preview) | NIST 800-53 SC-7; OWASP ASI01 |
+| R5-6 | Copilot setting differs from `AIGOV.CopilotSettingBaseline` | `MP.AIGOV.1066` | Copilot Settings API (`2024-10-01`) | NIST 800-53 CM-6; OWASP ASI02 (computer use) |
+| R5-7 | Published agent with no active Entra agent identity | `MP.AIGOV.1067` | `properties.entraAgentId` (preview) + Graph `servicePrincipals/{id}` | NIST 800-53 IA-4; OWASP ASI03; CISA/NSA per-agent identity; NIST agent identity tenets |
+| R5-8 | Teams app with a bot in the organization catalog (review list) | `MP.AIGOV.1068` | Graph `appCatalogs/teamsApps` `appDefinitions/bot` | NIST 800-53 CM-8 |
+| R5-9 | Teams app requesting application resource-specific permissions | `MP.AIGOV.1069` | Graph `appCatalogs/teamsApps` `appDefinitions/authorization` | NIST 800-53 AC-6; OWASP ASI03 |
+
+#### OWASP Top 10 for Agentic Applications 2026 (ASI01–ASI10)
+
+Source: [OWASP GenAI Security Project](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications/).
+ASI05–ASI08 names are from the published list as I know it; confirm against the source before quoting.
+
+| ID | Risk | Status here | Notes |
+|---|---|---|---|
+| ASI01 | Agent goal hijack | Partly covered | Web search (1065), MCP tool steering text (1039); prompt content itself can't be read from configuration |
+| ASI02 | Tool misuse and exploitation | Covered | Connector credentials (1059), MCP checks (1038, 1053), computer use baseline (1066), local agents (1055) |
+| ASI03 | Identity and privilege abuse | Covered | Agent identity checks (broad Graph write, delegated consent, sponsors, blueprint secrets, Conditional Access) plus 1067 and 1061 |
+| ASI04 | Agentic supply chain | Covered | Catalog, blueprint publisher and MCP checks |
+| ASI05 | Unexpected code execution | Partly covered | Code interpreter and computer use are Copilot settings; add `CopilotStudio_CodeInterpreter=false` to `AIGOV.CopilotSettingBaseline` if you want it enforced |
+| ASI06 | Memory and context poisoning | Manual | Not visible in configuration; see [manual-controls.md](manual-controls.md) |
+| ASI07 | Insecure inter-agent communication | Manual | Connected agents setting is readable (`CopilotStudio_ConnectedAgents`); trust between agents is not |
+| ASI08 | Cascading failures | Manual | Needs design review and monitoring |
+| ASI09 | Human-agent trust exploitation | Covered | Sharing disclaimer (1051) |
+| ASI10 | Rogue agents | Partly covered | Inventory, owners, identities and Defender checks; response practices are manual |
+
+#### Government guidance (CISA/NSA/Five Eyes, NIST)
+
+| Practice | Status | Where |
+|---|---|---|
+| Agent inventory | Covered by reading the inventory in every Copilot Studio test; agents Defender finds with no Entra identity are covered by an existing Defender check | 1057–1067 |
+| Verified identity per agent | Covered | 1067 and the agent identity checks |
+| Short-lived credentials | Covered for blueprints (client secrets, expiry) | existing blueprint checks |
+| Least privilege | Covered for Graph permissions and connector credentials | 1059 and agent identity checks |
+| Kill switch and incident response | Manual | [manual-controls.md](manual-controls.md) |
+| Human oversight | Partly covered (local agents that act without asking, sharing) | 1055 |
 
 ### Live review (Nov 18, 2026)
 
@@ -377,7 +451,7 @@ catalog agents for information, and the 1038/1039 skip reasons name the packages
 | Agent identity with Graph app permissions and no expiring access package | Access package assignment target shape for agent identities not verified |
 | Restricted Content Discovery on unreviewed sites | Needs a per-site business decision; README manual check |
 | Retention for Enterprise AI apps / Other AI apps; Communication Compliance for AI | App identifiers and location values not documented; README manual checks |
-| Copilot Studio public publishing, channels, knowledge protection, threat detection error behavior; Power Platform DLP and tenant isolation; PAYG billing | No Maester connection packs can use (Dataverse reader is internal; no Power Platform admin connection); README manual checks |
+| Copilot Studio public publishing, channels, knowledge protection, threat detection error behavior; Power Platform DLP and tenant isolation; PAYG billing | No Maester connection packs can use (Dataverse reader is internal; no Power Platform admin connection); README manual checks. Agent authentication, sharing, connections and environment are now covered from the inventory (`MP.AIGOV.1057`–`1060`). The Copilot Settings API may cover some settings; not yet checked against a tenant |
 
 ### Mapping caveat
 
