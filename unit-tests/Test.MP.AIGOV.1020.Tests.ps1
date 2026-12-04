@@ -52,7 +52,8 @@ Describe 'Test-MPAIGOV1020' {
                     (New-Package 'none' -AvailableTo 'allowedForNone')))
         )
         Test-MPAIGOV1020 | Should -BeTrue
-        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
+        # Two list calls (unfiltered and tool types), no detail reads.
+        Should -Invoke Invoke-MtGraphRequest -Times 2 -Exactly
     }
 
     It 'honours StaleDays' {
