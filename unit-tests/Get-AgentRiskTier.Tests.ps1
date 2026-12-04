@@ -18,7 +18,8 @@ Describe 'Get-AgentRiskTier' {
         Mock Connect-MgGraph {}
         Mock Write-Warning {}
         Mock Invoke-MtAzureResourceGraphRequest {
-            [pscustomobject]@{ entraAgentId = 'id-high'; orchestration = 'Generative'; connectors = $null; webSearch = $false }
+            [pscustomobject]@{ entraAgentId = 'id-high'; orchestration = 'Generative'; connectors = $null; webSearch = $true }
+            [pscustomobject]@{ entraAgentId = 'id-gen'; orchestration = 'Generative'; connectors = $null; webSearch = $false }
             [pscustomobject]@{ entraAgentId = 'id-low'; orchestration = 'Classic'; connectors = $null; webSearch = $false }
             [pscustomobject]@{ entraAgentId = 'id-data'; orchestration = 'Classic'; webSearch = $false
                 connectors = @([pscustomobject]@{ connectorId = 'c'; operations = @([pscustomobject]@{ isEnabled = $true; connectionProvider = 'Maker' }) }) }
@@ -29,19 +30,21 @@ Describe 'Get-AgentRiskTier' {
                 return [pscustomobject]@{ elementDetails = @([pscustomobject]@{ elementType = 'AgentConnectors'; elements = @([pscustomobject]@{ definition = $Definition }) }) }
             }
             if ($Uri -match '/packages/broken$') { throw 'Forbidden' }
-            if ($Uri -match '/packages/(high|low|data|blocked)$') {
+            if ($Uri -match '/packages/(high|low|data|blocked|gen)$') {
                 $Id = if ($Matches[1] -eq 'blocked') { 'low' } else { $Matches[1] }
                 return [pscustomobject]@{ agentIdentityId = "id-$Id" }
             }
             [pscustomobject]@{ value = @(
-                    (New-Package 'high' -AvailableTo 'allowedForAll'), (New-Package 'low'), (New-Package 'data'), (New-Package 'tool'),
+                    (New-Package 'high' -AvailableTo 'allowedForAll'), (New-Package 'gen' -AvailableTo 'allowedForAll'), (New-Package 'low'), (New-Package 'data'), (New-Package 'tool'),
                     (New-Package 'broken'), (New-Package 'blocked' -AvailableTo 'allowedForAll' -Blocked $true), (New-Package 'ms' -Type 'firstParty')) }
         }
     }
 
     It 'suggests High, Medium, Low and Unknown from the signals, for tenant-built agents only' {
         $Rows = @(& $Tool) | Group-Object PackageId -AsHashTable
-        $Rows.Keys.Count | Should -Be 6
+        $Rows.Keys.Count | Should -Be 7
+        $Rows['gen'].SuggestedTier | Should -Be 'Medium'
+        $Rows['gen'].Autonomy | Should -Be 'generative orchestration'
         $Rows['high'].SuggestedTier | Should -Be 'High'
         $Rows['low'].SuggestedTier | Should -Be 'Low'
         $Rows['data'].SuggestedTier | Should -Be 'Medium'

@@ -1882,8 +1882,8 @@ The tier rule is this pack's own, written in the script help. It is not a Micros
 
 Live, Dec 4, 2026 (one test tenant, read-only):
 
-- Risk tiers: 4 tenant-built agents, all available to everyone; 3 High, 1 Medium. 2 joined to the inventory.
-- 1 High rests on generative orchestration alone.
+- Risk tiers: 4 tenant-built agents, all available to everyone; 2 High, 2 Medium. 2 joined to the inventory.
+- Generative orchestration alone gives Medium, not High (changed after the first run).
 - No joined agent had connectors, so connector and maker-credential signals are unit-tested only.
 - Local agents: 4, none auto-approving or in an untrusted process.
 - Usage: 4 rows, all details read; 2 agents used. 21 enabled group spending policies, no all-users policy.

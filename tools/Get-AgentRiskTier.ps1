@@ -13,7 +13,7 @@ One object per tenant-built agent package, with these signals:
   (inventory; preview fields).
 
 Tier (this pack's suggestion, not a Microsoft rating):
-- High: Reach, and Autonomy or Data.
+- High: Reach, and Data or a destructive or open-world tool. Generative orchestration alone doesn't make High.
 - Medium: any one of Reach, Autonomy or Data.
 - Low: none, and every signal was readable.
 - Unknown: no signal found, but something couldn't be read (see NotRead).
@@ -129,7 +129,8 @@ Get-GraphPage $Base |
         $Reach = -not $Package.isBlocked -and $Package.availableTo -ne 'allowedForNone' -and
             ($Package.availableTo -eq 'allowedForAll' -or $Package.deployedTo -eq 'acquiredForAll')
 
-        $Tier = if ($Reach -and ($Autonomy.Count -or $Data.Count)) { 'High' }
+        $HighSignal = $Data.Count -or @($Autonomy | Where-Object { $_ -ne 'generative orchestration' }).Count
+        $Tier = if ($Reach -and $HighSignal) { 'High' }
         elseif ($Reach -or $Autonomy.Count -or $Data.Count) { 'Medium' }
         elseif ($NotRead.Count) { 'Unknown' }
         else { 'Low' }
