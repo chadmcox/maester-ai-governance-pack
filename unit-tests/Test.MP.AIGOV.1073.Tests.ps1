@@ -41,7 +41,7 @@ Describe 'Test-MPAIGOV1073' {
         Set-PackageRoute -Agents @($Wider) -Tools @($Tool)
         Test-MPAIGOV1073 -Baseline @($Approved[0]) | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $Result -match "HR agent \| p1 \| Changed \| AvailableTo: 'allowedForSome' to 'allowedForAll'" -and
+            $Result -match "HR agent \| p1 \| Changed \| AvailableTo from allowedForSome to allowedForAll" -and
             $Result -match 'Stock server \| p2 \| New'
         }
     }

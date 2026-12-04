@@ -116,7 +116,10 @@ function Test-MPAIGOV1073 {
             $Changes = @(
                 foreach ($Property in $Properties) {
                     $Was = if ($Property -eq 'ElementTypes') { & $JoinTypes $Entry.$Property } else { [string]$Entry.$Property }
-                    if ($Was -ne $Package.$Property) { "${Property}: '$Was' to '$($Package.$Property)'" }
+                    if ($Was -ne $Package.$Property) {
+                        # No quotes: the markdown cell helper would show them as HTML entities.
+                        "$Property from $(if ($Was) { $Was } else { '(empty)' }) to $(if ($Package.$Property) { $Package.$Property } else { '(empty)' })"
+                    }
                 }
             )
             if ($Changes.Count -gt 0) {
