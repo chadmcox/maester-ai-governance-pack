@@ -1770,3 +1770,39 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Maester core has no test for access reviews of these roles or groups.
 
 **Licensing note:** Microsoft says access reviews need Entra ID Governance or Entra Suite, and some capabilities work with Entra ID P2.
+
+<a id="mp-aigov-1071"></a>
+
+## MP.AIGOV.1071: Blocked or disabled agents should not keep access
+
+> [!NOTE]
+> **Not yet validated.** Built from Microsoft Learn and covered by unit tests only. No live run.
+
+**Reads** (all `v1.0`)
+
+| What | Call | Documentation |
+|---|---|---|
+| `isBlocked`, `availableTo`, `deployedTo` | `GET copilot/admin/catalog/packages` | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
+| Agent identities and blueprint principals, `accountEnabled` | `servicePrincipals/microsoft.graph.agentIdentity`, `.../agentIdentityBlueprintPrincipal` | [Agent identity](https://learn.microsoft.com/graph/api/resources/agentidentity?view=graph-rest-1.0) |
+| Agent users | `users/microsoft.graph.agentUser` | [List agentUser objects](https://learn.microsoft.com/graph/api/agentuser-list?view=graph-rest-1.0) |
+| Access of service principals | `servicePrincipals/{id}/appRoleAssignments`, `/oauth2PermissionGrants` | [List appRoleAssignments](https://learn.microsoft.com/graph/api/serviceprincipal-list-approleassignments?view=graph-rest-1.0) |
+| App roles of agent users | `users/{id}/appRoleAssignments` | [List a user's appRoleAssignments](https://learn.microsoft.com/graph/api/user-list-approleassignments?view=graph-rest-1.0) |
+| Delegated grants of agent users | `oauth2PermissionGrants?$filter=principalId eq '{id}'` (the per-user endpoint has no application permission) | [List oauth2PermissionGrants](https://learn.microsoft.com/graph/api/oauth2permissiongrant-list?view=graph-rest-1.0) |
+| Blueprint credentials | `applications/microsoft.graph.agentIdentityBlueprint`, `applications/{id}/federatedIdentityCredentials` | [Agent identity blueprints](https://learn.microsoft.com/entra/agent-id/identity-platform/agent-blueprint) |
+
+**Rules**
+
+- **Low:** a package with `isBlocked` true that is still `allowedForSome`/`allowedForAll` or `acquiredForSome`/`acquiredForAll`. Blocking already stops use, which is why this is rated lower.
+- **Medium:** an agent identity, blueprint principal or agent user with `accountEnabled` false that has any app role assignment or delegated permission grant (all consent types), or a disabled blueprint principal whose blueprint has an unexpired secret or certificate, or a federated credential.
+- Skips when nothing can be read, or when nothing is found but a source couldn't be read.
+
+**Permissions** (all needed): `CopilotPackages.Read.All`, `Application.Read.All`, `Directory.Read.All`, `User.Read.All`.
+
+**Limits**
+
+- Inherited permissions of agent identities aren't read (broad Graph permissions, including inherited ones, are `MP.AIGOV.1022`).
+- Directory roles, Azure roles, group memberships and SharePoint or Teams permissions aren't read.
+- Whether admins' normal blocking leaves `availableTo` set hasn't been checked live. If it does, expect many Low rows.
+- Whether blueprint credentials remain usable while the principal is disabled isn't claimed; they're reported as access left behind.
+- Maester core's agent identity tests (`MT.1204`–`MT.1206`) check owners, sponsors and sign-in activity, not what a disabled object still holds.
+

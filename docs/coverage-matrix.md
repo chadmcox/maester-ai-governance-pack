@@ -486,7 +486,7 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Environments | Managed environments and maker access | 1060, 1064, 1066 | Partial | Who can make agents in each environment, and sharing limits, aren't read |
 | Lifecycle | Intake, approval and go-live | 1002, 1006†, 1012, 1023†, 1041†, 1048, 1062, 1068 | Partial | Go-live approval is a process |
 | Lifecycle | Change and version control | 1038, 1048, 1063, 1066 | Partial | No baseline of agent package versions yet |
-| Lifecycle | Retirement | 1020, 1024 | Partial | Access left behind by blocked or disabled agents isn't checked yet |
+| Lifecycle | Retirement | 1020, 1024, 1071 | Partial | Directory, Azure and group access of retired agents isn't checked |
 | ComplianceAudit | Responsible AI review | none | Gap | Process control |
 | ComplianceAudit | Audit logs captured and retained | 1044, 1047, 1054 | Covered | |
 | Monitoring | Usage, quality and adoption | 1001, 1018, 1020, 1052, 1054 | Partial | Answer quality isn't measured |
@@ -499,6 +499,7 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Condition | Test | Data source | Existing Maester test | Status |
 |---|---|---|---|---|
 | No active access review for an AI administration role with assignments, an agent or tool assignment group, or a spending policy group | `MP.AIGOV.1070` | Graph v1.0 access review definitions and role schedules; package catalog; beta spending policy groups | none found | Built, not yet validated |
+| Blocked package still available or deployed; disabled agent identity, blueprint principal or agent user that keeps assignments, grants or credentials | `MP.AIGOV.1071` | Graph v1.0 package catalog, agent objects, app role assignments, permission grants, blueprint credentials | `MT.1204`–`MT.1206` check owners, sponsors and activity only | Built, not yet validated |
 
 G8, G10 and G11 near the top of this file name the "Power Platform API" as their data source. That was not
 borne out for classic data policies: see the [design note](design-power-platform-connection.md).
