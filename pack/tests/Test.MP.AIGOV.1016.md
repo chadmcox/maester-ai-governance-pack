@@ -1,5 +1,7 @@
 An MCP server with no authentication lets anyone who finds it call its tools, and weak authentication can't tell your agent apart from an attacker. Agents then pass user data to a server that can't prove who is calling it.
 
+`ConnectionVault` servers (developer preview) are listed for information and don't fail the test.
+
 #### Remediation action
 
 Reconfigure the MCP server to authenticate with `OAuthPluginVault` or

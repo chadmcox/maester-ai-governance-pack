@@ -12,7 +12,8 @@ function Test-MPAIGOV1039 {
       to send credentials. This is the tool-poisoning pattern. Tune the patterns with the
       AIGOV.McpSteeringPatterns setting.
     - No annotations (Low): the tool sets none of readOnlyHint, destructiveHint, idempotentHint or
-      openWorldHint, so MP.AIGOV.1011 and reviewers can't tell what it does.
+      openWorldHint, so MP.AIGOV.1011 and reviewers can't tell what it does. Only reported for packages
+      Microsoft didn't publish; the count of Microsoft-published tools without annotations is noted.
 
     CISA/NSA "Careful Adoption of Agentic AI Services" says to standardize tool descriptions, avoid
     persuasive language in them, and validate tool selection and responses.
@@ -56,7 +57,7 @@ function Test-MPAIGOV1039 {
     try {
         Write-Verbose 'Reading the Copilot package catalog for packages with MCP servers.'
         $Packages = @(
-            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'isBlocked')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'type', 'publisher', 'elementTypes', 'availableTo', 'isBlocked')
         )
     } catch {
         if ($_.Exception.Message -match '(?i)403|forbidden|authorization') {
@@ -71,6 +72,9 @@ function Test-MPAIGOV1039 {
             ($_.elementTypes -contains 'MCPServers' -or $_.elementTypes -contains 'AgentConnectors') -and
             (Test-AIGovPackageUserAccessible -Package $_)
         })
+    # Only Microsoft can add annotations to its own tools, so their absence isn't a finding.
+    $MicrosoftIds = @{}
+    $McpPackages | Where-Object { -not (Test-AIGovCustomPackage -Package $_) } | ForEach-Object { $MicrosoftIds[[string]$_.id] = $true }
     $ToolRows = @($McpPackages | Get-AIGovMcpTool)
     $NoDefinitions = @($ToolRows | Where-Object { $_.FailureReason -eq 'ToolDefinitionsUnavailable' } | Select-Object -ExpandProperty PackageId -Unique)
     $NoDefinitionNames = @(
@@ -99,6 +103,7 @@ function Test-MPAIGOV1039 {
     }
 
     $HintNames = 'readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'
+    $MicrosoftUnannotated = 0
     $Findings = @(
         foreach ($Tool in $Tools) {
             $Text = "$($Tool.Description) $($Tool.InputSchema | ConvertTo-Json -Depth 20 -Compress)"
@@ -109,9 +114,11 @@ function Test-MPAIGOV1039 {
                 }
             )
             $HasHint = @($HintNames | Where-Object { $null -ne $Tool.Annotations -and $null -ne $Tool.Annotations.$_ }).Count -gt 0
+            $FromMicrosoft = $MicrosoftIds.ContainsKey([string]$Tool.PackageId)
+            if (-not $HasHint -and $FromMicrosoft) { $MicrosoftUnannotated++ }
             $Issue = @(
                 if ($Matched.Count -gt 0) { 'Steering text' }
-                if (-not $HasHint) { 'No annotations' }
+                if (-not $HasHint -and -not $FromMicrosoft) { 'No annotations' }
             ) -join ', '
             if ($Issue) {
                 $Tool | Select-Object @{ n = 'Package'; e = { $_.PackageName } }, @{ n = 'Tool'; e = { $_.ToolName } },
@@ -122,6 +129,7 @@ function Test-MPAIGOV1039 {
     )
 
     $Note = @(
+        if ($MicrosoftUnannotated -gt 0) { "$MicrosoftUnannotated Microsoft-published tool(s) have no behavior annotations. They aren't findings: only the publisher can add them." }
         if ($NoDefinitions.Count -gt 0) { $NoDefinitionsReason }
         if ($FailedCount -gt 0) { "$FailedCount package(s) couldn't be read or parsed and aren't reflected in this result." }
     ) -join ' '
@@ -129,13 +137,13 @@ function Test-MPAIGOV1039 {
 
     if ($Findings.Count -eq 0 -and $NoDefinitions.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "Partial check: all $($Tools.Count) MCP tool(s) that could be read have plain descriptions and annotations, but $NoDefinitionsReason"
+            "Partial check: no findings in the $($Tools.Count) MCP tool(s) that could be read, but $NoDefinitionsReason"
         )
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($Tools.Count) MCP tool(s) in reachable packages have plain descriptions and behavior annotations.$Note"
+        Add-MtTestResultDetail -Result "Well done. No steering text in $($Tools.Count) MCP tool(s) in reachable packages, and none from other publishers is missing behavior annotations.$Note"
         return $true
     }
 

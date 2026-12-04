@@ -31,8 +31,8 @@ function Test-MPAIGOV1016 {
     Medium (a static secret/key rather than a token-issuing identity flow -- AzureKeyVault still
     ultimately authenticates with a stored secret, it is only the secret's storage that differs);
     OAuthPluginVault and DynamicClientRegistration are a pass (an Entra/OAuth identity flow);
-    ConnectionVault (developer preview) is treated as Medium pending broader documentation, the
-    same conservative treatment as AzureKeyVault. An entirely missing or unparseable authorization
+    ConnectionVault (developer preview) is listed for information and isn't a finding: Learn describes it
+    as a connection configuration referenced by ID and doesn't call it weak. An entirely missing or unparseable authorization
     object -- as opposed to a well-formed authorization object whose type is the documented literal
     "None" -- is reported separately as "Unspecified" rather than folded into the "None" bucket,
     because a missing block isn't proof the server is anonymous, and an admin reviewing the observed-values list should be able to tell a deliberately anonymous MCP
@@ -68,8 +68,8 @@ function Test-MPAIGOV1016 {
     param()
 
     # None/missing = no authentication at all. ApiKeyPluginVault/AzureKeyVault = a static secret,
-    # not a token-issuing identity flow. ConnectionVault is developer preview and treated the same
-    # as AzureKeyVault pending broader documentation. OAuthPluginVault/DynamicClientRegistration are
+    # not a token-issuing identity flow. ConnectionVault (developer preview) is listed below but isn't
+    # a finding. OAuthPluginVault/DynamicClientRegistration are
     # not in this map at all -- anything not present here is a pass. "Unspecified" covers an
     # entirely missing/unparseable authorization object, kept distinct from the documented literal
     # "None" value so the observed-values summary doesn't conflate the two.
@@ -78,7 +78,6 @@ function Test-MPAIGOV1016 {
         'Unspecified'       = 'Medium'
         'ApiKeyPluginVault' = 'Medium'
         'AzureKeyVault'     = 'Medium'
-        'ConnectionVault'   = 'Medium'
     }
 
     try {
@@ -113,6 +112,7 @@ function Test-MPAIGOV1016 {
 
     $ObservedAuthTypes = [System.Collections.Generic.HashSet[string]]::new()
     $WeakAuth = [System.Collections.Generic.List[pscustomobject]]::new()
+    $ConnectionVault = [System.Collections.Generic.List[string]]::new()
     $ConfirmedMcpPackageIds = [System.Collections.Generic.HashSet[string]]::new()
     $FailedPackageCount = 0
     foreach ($Package in $CandidatePackages) {
@@ -169,6 +169,12 @@ function Test-MPAIGOV1016 {
                     }
                 }
 
+                if ($AuthType -eq 'ConnectionVault') {
+                    $VaultName = [System.Net.WebUtility]::HtmlEncode([string]$Package.displayName) -replace '\|', '&#124;' -replace "`r?`n", ' '
+                    $VaultHost = [System.Net.WebUtility]::HtmlEncode($(if ($SchemeHost) { $SchemeHost } else { '(unknown)' })) -replace '\|', '&#124;'
+                    $ConnectionVault.Add("| $PackageId | $VaultName | $VaultHost |")
+                }
+
                 # Missing authorization on a Microsoft first-party package is the platform's own
                 # authentication, not an anonymous server, so it isn't a finding.
                 $FirstPartyUnspecified = $AuthType -eq 'Unspecified' -and -not (Test-AIGovCustomPackage -Package $Package)
@@ -201,6 +207,11 @@ function Test-MPAIGOV1016 {
         'No MCP server carried a parseable authorization.type.'
     }
 
+    $VaultNote = if ($ConnectionVault.Count -gt 0) {
+        "`n`nFor information, $($ConnectionVault.Count) server(s) use ``ConnectionVault`` (developer preview). They aren't findings.`n`n" +
+        "| Package ID | Display name | MCP server host |`n| --- | --- | --- |`n" + ($ConnectionVault -join "`n")
+    } else { '' }
+
     if ($WeakAuth.Count -eq 0) {
         $Result = "Well done. No MCP server uses weak or no authentication " +
             "($($ConfirmedMcpPackageIds.Count) package(s) with an MCP server element that users can reach checked).$ScopeNote $ObservedSummary"
@@ -208,7 +219,7 @@ function Test-MPAIGOV1016 {
             $Result += "`n`n$FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
                 'and are not reflected in this result.'
         }
-        Add-MtTestResultDetail -Result $Result
+        Add-MtTestResultDetail -Result ($Result + $VaultNote)
         return $true
     }
 
@@ -232,6 +243,6 @@ function Test-MPAIGOV1016 {
         $Result += "`n| $($Item.PackageId) | $Name | $SchemeHost | $($Item.AuthType) | $($Item.Severity) | $TenantWideText |"
     }
 
-    Add-MtTestResultDetail -Result $Result -Severity $HighestSeverity
+    Add-MtTestResultDetail -Result ($Result + $VaultNote) -Severity $HighestSeverity
     return $false
 }
