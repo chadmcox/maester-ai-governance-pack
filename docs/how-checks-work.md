@@ -1806,3 +1806,32 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Whether blueprint credentials remain usable while the principal is disabled isn't claimed; they're reported as access left behind.
 - Maester core's agent identity tests (`MT.1204`–`MT.1206`) check owners, sponsors and sign-in activity, not what a disabled object still holds.
 
+<a id="mp-aigov-1072"></a>
+
+## MP.AIGOV.1072: Admin consent requests should be decided within the review limit
+
+> [!NOTE]
+> **Not yet validated.** Built from Microsoft Learn and covered by unit tests only. No live run.
+
+**Reads** (all `v1.0`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Apps with a pending request, `pendingScopes` | `GET identityGovernance/appConsent/appConsentRequests?$filter=userConsentRequests/any (u:u/status eq 'InProgress')` | [List appConsentRequests](https://learn.microsoft.com/graph/api/appconsentapprovalroute-list-appconsentrequests?view=graph-rest-1.0) |
+| `createdDateTime` of each waiting user request | `GET .../appConsentRequests/{id}/userConsentRequests?$filter=status eq 'InProgress'` | [List userConsentRequests](https://learn.microsoft.com/graph/api/appconsentrequest-list-userconsentrequests?view=graph-rest-1.0), [userConsentRequest](https://learn.microsoft.com/graph/api/resources/userconsentrequest?view=graph-rest-1.0) |
+| Workflow on or off, expiry in days | `GET policies/adminConsentRequestPolicy` (`isEnabled`, `requestDurationInDays`) | [adminConsentRequestPolicy](https://learn.microsoft.com/graph/api/resources/adminconsentrequestpolicy?view=graph-rest-1.0) |
+
+**Rules**
+
+- **Low:** the oldest `InProgress` user request for an app is more than `AIGOV.MaxPendingRequestDays` days old (default 14, which is this pack's choice, not a Microsoft figure).
+- Skips when requests can't be read; when nothing is overdue and the workflow is off with nothing pending; when nothing is overdue and requests expire at or before the limit; or when nothing is overdue but something couldn't be read.
+
+**Permissions** (all needed): `ConsentRequest.Read.All`, `Policy.Read.All`. A signed-in user also needs a [supported role](https://learn.microsoft.com/graph/api/resources/consentrequests-overview?view=graph-rest-1.0) such as Global Reader.
+
+**Limits**
+
+- Covers consent requests for every app, not only agents.
+- Requests that expired without a decision aren't reported.
+- Agent package requests aren't dated. The `beta` Package API documents [`requestedDateTime`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagerequestinfo), not yet confirmed live. `MP.AIGOV.1002` looks at requests on blocked packages without their age.
+- No Maester core test was found that ages consent requests; core tests check how the consent workflow is configured.
+
