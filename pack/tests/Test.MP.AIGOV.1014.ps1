@@ -16,7 +16,7 @@ function Test-MPAIGOV1014 {
     .EXAMPLE
     Test-MPAIGOV1014 -MinOwnerCount 1
     .LINK
-    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/spendingpolicy-list-assignedgroups
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1014',
