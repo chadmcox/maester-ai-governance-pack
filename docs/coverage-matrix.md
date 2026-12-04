@@ -479,7 +479,7 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | IdentityOwnership | Named owners and sponsors | 1004, 1024, 1036, 1061 | Partial | No record that separates a business owner from an executive sponsor |
 | IdentityOwnership | Agent identities | 1005, 1009, 1035, 1037, 1059, 1067 | Covered | |
 | AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069 | Covered | |
-| AccessControl | Periodic access reviews | none | Gap | No check yet; access review definitions are readable in Microsoft Graph |
+| AccessControl | Periodic access reviews | 1070 | Partial | Reviewers, recurrence and applied decisions aren't judged; MCP and resource-based access isn't covered |
 | DataProtection | Data policies and connectors | 1008, 1010, 1011, 1016, 1033, 1039, 1042, 1043, 1046†, 1053, 1056†, 1059, 1065 | Partial | Power Platform data (DLP) policies and tenant isolation aren't read ([design note](design-power-platform-connection.md)) |
 | DataProtection | Labels and oversharing | 1040, 1043, 1049, 1050, 1051 | Partial | Per-site review is manual |
 | Environments | Environment strategy and promotion | 1063, 1064 | Partial | Pipelines and dev/test stages aren't read; 1063 checks only the result in Production |
@@ -493,6 +493,12 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Monitoring | Incident and support model | none | Gap | Process control; see [manual-controls.md](manual-controls.md) |
 | Cost | Billing, budgets and consumption | 1013, 1014, 1015, 1025, 1026, 1027, 1032 | Partial | Resource-based policies and pay-as-you-go billing are manual |
 | Cost | Business value against a baseline | none | Gap | Needs a baseline your organization defines |
+
+### Added Dec 4, 2026
+
+| Condition | Test | Data source | Existing Maester test | Status |
+|---|---|---|---|---|
+| No active access review for an AI administration role with assignments, an agent or tool assignment group, or a spending policy group | `MP.AIGOV.1070` | Graph v1.0 access review definitions and role schedules; package catalog; beta spending policy groups | none found | Built, not yet validated |
 
 G8, G10 and G11 near the top of this file name the "Power Platform API" as their data source. That was not
 borne out for classic data policies: see the [design note](design-power-platform-connection.md).

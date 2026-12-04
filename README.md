@@ -84,6 +84,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1067 | Published Copilot Studio agents should have an active Microsoft Entra agent identity | Preview | Pass branch validated (live), Azure + Graph |
 | MP.AIGOV.1068 | Teams apps with a bot in the organization catalog should be reviewed | Preview | Pass branch validated (live), Graph |
 | MP.AIGOV.1069 | Teams apps in the organization catalog should not request application resource-specific permissions | Preview | Pass branch validated (live), Graph |
+| MP.AIGOV.1070 | AI administration roles and agent access groups should have an active access review | Preview | Not yet validated, Graph |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
@@ -113,6 +114,7 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 
 MP.AIGOV.1042 reads an API that supports delegated permissions only, so it skips in an app-only run.
 MP.AIGOV.1037 needs Microsoft Defender XDR with Microsoft Agent 365 for the `AgentsInfo` table.
+MP.AIGOV.1070 is Graph only and needs Microsoft Entra ID P2 or ID Governance; it skips without one.
 
 **SharePoint on Maester 3.0.** On Nov 19, 2026 (Maester 3.0.0-rc83, PnP.PowerShell 3.5.0, PowerShell 7.7) `Connect-Maester
 -Service SharePointOnline` failed with `Method not found: ...AuthenticationManager.CreateWithInteractiveWebBrowserLogin`:
