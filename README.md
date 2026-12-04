@@ -153,6 +153,24 @@ See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for t
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)
 for how each one maps to existing Maester tests and framework controls.
 
+## Information-only reports
+
+Two read-only scripts in `tools/`, not part of the installable pack. Nothing passes or fails; the output feeds a manual
+classification. It names agents, so treat exports as internal.
+
+| Script | Output | Lifecycle | Status |
+| --- | --- | --- | --- |
+| `Get-AgentRiskTier.ps1` | Suggested risk tier per tenant-built agent (reach, autonomy, data); `-LocalAgent` lists local agents on devices | Preview | Not yet validated |
+| `Get-AgentUsageReport.ps1` | Usage per tenant-built agent, plus a tenant-level count of spending policies | Preview | Not yet validated |
+
+```powershell
+./tools/Get-AgentRiskTier.ps1 | Export-Csv -NoTypeInformation agent-risk.csv
+./tools/Get-AgentUsageReport.ps1 | Export-Csv -NoTypeInformation agent-usage.csv
+```
+
+Permissions are named in each script's help. `-LocalAgent` was added for local agents because they don't join to catalog
+packages.
+
 ## Manual checks
 
 Conditions that are real governance risks but can't be automated today because the Microsoft 365
@@ -170,6 +188,7 @@ center until Microsoft exposes a resource-scoped type:
 | An agent is covered by more than one enabled resource policy | Overlapping resource policies don't combine — the highest per-agent/per-user limit wins, which can silently grant a higher effective limit than intended. |
 | An identity policy has "Auto-apply new services" turned on without review | Enabled by default tenant-wide (Message Center MC1470425, Sept 2026); newly released UBB services and agents automatically inherit policy coverage unless an admin reviews and disables it per policy. |
 | A synced Copilot connector is rolled out to everyone, or set so every user sees all content | Graph doesn't expose a connection's staged-rollout audience or its item access rules. Review under Copilot > Connectors > Your connections. |
+| A tenant-built agent has no spending cap of its own | No API for resource-based policies. A read API for Power Platform agent limits exists ([resource thresholds](https://learn.microsoft.com/rest/api/power-platform/licensing/resource-threshold/get-all-resource-thresholds)), but its least-privileged permission isn't documented and which agent ID it returns isn't confirmed. A Microsoft 365 policy covering the agent [takes precedence](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-studio-costs#understand-policy-hierarchy) over it. |
 | AI Builder credits | Not covered by resource-based spending policies at all — see [Usage-based billing and cost management for Copilot Credits](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-studio-costs). |
 
 ### Framework controls with no automated check yet
