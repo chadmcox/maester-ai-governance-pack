@@ -269,7 +269,8 @@ Since pack 0.21.0 the description rule applies only to packages Microsoft didn't
 because only the publisher can rewrite a description. Short Microsoft descriptions are counted in the result. The
 exposure rule applies to every package. Live Dec 4, 2026, this changed no rows: 70 of 71 findings were the exposure
 rule (from 10 packages, 9 of them Microsoft-published) and 1 was a short description. The result has one row per
-package, listing its flagged skills.
+package, listing its flagged skills. Rerun the same day: 12 packages (87 skills). The difference from 71 is one
+Microsoft-published package with 16 skills that was modified between the runs; an independent read agreed.
 
 Detail-call and definition-parse failures are counted the same way as `MP.AIGOV.1008`/
 `MP.AIGOV.1010`/`MP.AIGOV.1011`: a partial failure is noted in the result, and a total failure skips
