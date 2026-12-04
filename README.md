@@ -160,16 +160,16 @@ classification. It names agents, so treat exports as internal.
 
 | Script | Output | Lifecycle | Status |
 | --- | --- | --- | --- |
-| `Get-AgentRiskTier.ps1` | Suggested risk tier per tenant-built agent (reach, autonomy, data); `-LocalAgent` lists local agents on devices | Preview | Not yet validated |
-| `Get-AgentUsageReport.ps1` | Usage per tenant-built agent, plus a tenant-level count of spending policies | Preview | Not yet validated |
+| `Get-AgentRiskTier.ps1` | Suggested risk tier per tenant-built agent (reach, autonomy, data); `-LocalAgent` lists local agents on devices | Preview | Validated Dec 4, 2026; connector, maker-credential and MCP tool-annotation signals unit-tested only |
+| `Get-AgentUsageReport.ps1` | Usage per tenant-built agent, plus a tenant-level count of spending policies | Preview | Validated Dec 4, 2026 |
 
 ```powershell
 ./tools/Get-AgentRiskTier.ps1 | Export-Csv -NoTypeInformation agent-risk.csv
 ./tools/Get-AgentUsageReport.ps1 | Export-Csv -NoTypeInformation agent-usage.csv
 ```
 
-Permissions are named in each script's help. `-LocalAgent` was added for local agents because they don't join to catalog
-packages.
+Permissions are named in each script's help. Local agents are listed separately because they don't join to catalog
+packages. The tiers cover agents in the package catalog: an inventory agent with no matching package isn't listed.
 
 ## Manual checks
 

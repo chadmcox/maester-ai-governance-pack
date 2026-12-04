@@ -1880,6 +1880,14 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 The tier rule is this pack's own, written in the script help. It is not a Microsoft rating.
 
+Live, Dec 4, 2026 (one test tenant, read-only):
+
+- Risk tiers: 4 tenant-built agents, all available to everyone; 3 High, 1 Medium. 2 joined to the inventory.
+- 1 High rests on generative orchestration alone.
+- No joined agent had connectors, so connector and maker-credential signals are unit-tested only.
+- Local agents: 4, none auto-approving or in an untrusted process.
+- Usage: 4 rows, all details read; 2 agents used. 21 enabled group spending policies, no all-users policy.
+
 ## How the package catalog is listed
 
 An unfiltered `GET copilot/admin/catalog/packages` returns only titles that contain an agent ([List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list)). On a test tenant (2026-12-04), 481 packages came back only from `?$filter=elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')`, including MCP servers published by the organization.
