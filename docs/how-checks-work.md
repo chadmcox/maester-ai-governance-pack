@@ -1748,7 +1748,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 | `status`, `scope`, `instanceEnumerationScope` | same | v1.0 | [accessReviewScheduleDefinition](https://learn.microsoft.com/graph/api/resources/accessreviewscheduledefinition?view=graph-rest-1.0), [scope query formats](https://learn.microsoft.com/graph/accessreviews-scope-concept) |
 | Active and eligible role assignments | `roleManagement/directory/roleAssignmentScheduleInstances`, `roleEligibilityScheduleInstances` (falls back to `roleAssignments` for active) | v1.0 | [List roleEligibilityScheduleInstances](https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0) |
 | Agent and tool assignment groups | package `allowedUsersAndGroups`, `acquireUsersAndGroups` | v1.0 | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
-| Spending policy groups | `copilot/costManagement/spendingPolicies/{id}/.../assignedGroups` | **beta** | [List assigned groups](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/spendingpolicy-list-assignedgroups) |
+| Spending policy groups | `copilot/costManagement/spendingPolicies/{id}/.../assignedGroups` | **beta** | [List assigned groups](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups) |
 | License | Maester's `Get-MtLicenseInformation EntraID` | | [Access review licensing](https://learn.microsoft.com/entra/id-governance/access-reviews-overview#license-requirements) |
 
 **Rules**

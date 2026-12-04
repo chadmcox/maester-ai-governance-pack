@@ -23,7 +23,7 @@ function Test-MPAIGOV1015 {
     .LINK
     https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-studio-costs#understand-policy-hierarchy
     .LINK
-    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/spendingpolicy-list-assignedgroups
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1015',
