@@ -31,6 +31,7 @@ function Test-MPAIGOV1024 {
         Severity     = 'Medium',
         Permission   = 'Graph:Application:Application.Read.All|Graph:Application:AuditLog.Read.All',
         Service      = 'Graph',
+        Tag          = ('AIGOV.IdentityOwnership', 'AIGOV.Lifecycle'),
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

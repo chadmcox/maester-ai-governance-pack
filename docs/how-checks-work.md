@@ -1612,6 +1612,17 @@ out V1 (Power Virtual Agents) agents.
 Data source facts are from Microsoft Learn: [Copilot Studio agent inventory](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory)
 and [Power Platform inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api).
 
+**Permission (1057–1067).** Microsoft lists [Microsoft Entra roles for viewing the inventory](https://learn.microsoft.com/power-platform/admin/power-platform-inventory);
+AI Reader (agents and environments only) and Global Reader are the read-only ones, and the tests declare those. The page
+doesn't say separately what a Resource Graph query needs, and service principal access hasn't been tested.
+
+**Maester core overlap.** Core's Copilot Studio tests read Dataverse for one environment and only unmanaged agents.
+These tests read every environment in the inventory and only published agents, so both are worth running. MT.1114
+relates to 1057, MT.1113 to 1058, MT.1118 to 1059 and MT.1122 to 1061; each section below says how they differ
+(compared by reading the source of Maester 3.0.0, not by running them side by side).
+
+**Compared with MT.1114:** core also flags agents that have authentication but sign-in set to "As Needed", and includes drafts. This test flags only authentication `None`.
+
 > [!NOTE]
 > **Validated live** Dec 1, 2026, signed in as a **user**, in a test tenant with 3 environments and 5 Copilot Studio agents
 > (2 published, 3 drafts, all `Microsoft Entra` authentication). Pester 6.2.0: 27 of 27 unit tests pass. End-to-end run of
@@ -1631,6 +1642,8 @@ and [Power Platform inventory API](https://learn.microsoft.com/power-platform/ad
 Flags published agents whose `sharedWithViewers.entireTenant` is true. Microsoft notes the flag is set when a maker
 shared the agent with the whole tenant, even if an admin didn't approve it. The field is preview in the schema.
 
+**Compared with MT.1113:** core flags an access control policy of `Any` or `Any multitenant`. This test reads a different field, `sharedWithViewers.entireTenant`. Whether the two agree for the same agent hasn't been checked.
+
 > [!NOTE]
 > Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
 
@@ -1640,6 +1653,8 @@ Flags published agents with an enabled connector operation whose `connectionProv
 connection at authoring time, so every user acts with the maker's access). Operations where the end user supplies the connection pass (`connectionProvider` is `End user` in a live tenant; Microsoft's
 reference says `User`). The result is a review list, not proof of a misconfiguration: a shared service account can be intended. The
 per-operation fields are preview, and an agent with more than 200 operations of one type shows a random 200.
+
+**Compared with MT.1118:** the same finding from a different source. Core flags a connector tool with a `connectionReference` and no `mode: Invoker` in the agent's Dataverse data, drafts included.
 
 > [!NOTE]
 > Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
@@ -1656,6 +1671,8 @@ environment isn't in the inventory is flagged as unknown.
 ## MP.AIGOV.1061: Published Copilot Studio agents should have an active owner
 
 Looks up each distinct `ownerId` of published agents in Microsoft Graph (`users/{id}`, `accountEnabled`). Fails for an owner that is disabled, deleted (404) or missing from the inventory. Owners Graph can't be read for are listed for information; if none can be read the test skips. Needs `User.Read.All`. Microsoft documents a Power Platform API call to [reassign ownership of orphaned agents](https://learn.microsoft.com/microsoft-copilot-studio/admin-api-reassign-ownership-orphaned-agent).
+
+**Compared with MT.1122:** the same finding. Core checks every owner UPN recorded in Dataverse and fails when none is active; this test checks the single `ownerId` in the inventory.
 
 > [!NOTE]
 > Validated live Dec 1, 2026: passed (2 agents, both owners active). The Fail branches are covered by unit tests only.
@@ -1683,17 +1700,17 @@ Flags environments with at least one published agent and an empty `environmentGr
 
 ## MP.AIGOV.1065: Published Copilot Studio agents should not use public web search unless approved
 
-A review list of published agents with `isWebSearchEnabledForKnowledge` (preview) true. Web search is sometimes intended, so this is Low severity.
+Lists published agents with `isWebSearchEnabledForKnowledge` (preview) true whose agent ID isn't in `AIGOV.ApprovedWebSearchAgents`. The setting is empty by default, so every such agent is listed until you approve it. Entries are agent IDs (the inventory item ID, shown in the result), matched without regard to case; the environment isn't part of the match. Web search is sometimes intended, so this is Low severity.
 
 > [!NOTE]
-> Validated live Dec 1, 2026: failed for one agent (`TestEntraID`).
+> Validated live Dec 1, 2026: failed for one agent (`TestEntraID`). The approval list was added Dec 4, 2026 and is covered by unit tests only.
 
 ## MP.AIGOV.1066: Copilot governance settings should match your baseline in every environment
 
 Reads each environment's settings from the [Copilot Settings API](https://learn.microsoft.com/rest/api/power-platform/copilotgovernance/copilot-settings/list-copilot-settings) with the Azure sign-in and compares them with `AIGOV.CopilotSettingBaseline` (`settingName=value`). The default baseline (computer use off, cross-geography data movement off) is my recommendation, not a Microsoft default; change it to fit your policy. Environments that return 401, 403 or 404 are listed; if none can be read the test skips. A baseline name the API doesn't return is listed, not failed.
 
 > [!NOTE]
-> Validated live Dec 1, 2026 as a user: failed for 2 environments (4 settings, both `True`). **Open:** the Power Platform API permission name a service principal needs to read these settings isn't documented; confirm it before relying on this test in an unattended run.
+> Validated live Dec 1, 2026 as a user: failed for 2 environments (4 settings, both `True`). **Permission:** a signed-in user's app needs the delegated permission `CopilotGovernance.Settings.Read` ([permission reference](https://learn.microsoft.com/power-platform/admin/programmability-permission-reference)). The Power Platform API uses delegated permissions only; a service principal is given a [Power Platform RBAC role](https://learn.microsoft.com/power-platform/admin/programmability-authentication-v2) instead. **Open:** which role is enough hasn't been tested.
 
 ## MP.AIGOV.1067: Published Copilot Studio agents should have an active Microsoft Entra agent identity
 

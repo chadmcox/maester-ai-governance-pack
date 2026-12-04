@@ -39,6 +39,7 @@ function Test-MPAIGOV1053 {
         Control        = 'nist-800-53-r5:SC-8',
         Permission     = 'Graph:Application:ThreatHunting.Read.All',
         Service        = 'Graph',
+        Tag            = 'AIGOV.DataProtection',
         Lifecycle      = 'Preview'
     )]
     [CmdletBinding()]

@@ -25,6 +25,7 @@ function Test-MPAIGOV1003 {
         Severity     = 'Low',
         Permission   = 'Graph:Application:CopilotPackages.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',
         LongRunning
     )]

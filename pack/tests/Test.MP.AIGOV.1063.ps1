@@ -24,6 +24,8 @@ function Test-MPAIGOV1063 {
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:CM-3',
         Service      = 'Azure',
+        Permission   = 'Graph:Role:AI Reader | Graph:Role:Global Reader',
+        Tag          = ('AIGOV.Environments', 'AIGOV.Lifecycle'),
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

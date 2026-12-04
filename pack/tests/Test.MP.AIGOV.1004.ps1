@@ -27,6 +27,7 @@ function Test-MPAIGOV1004 {
         Control      = 'nist-800-53-r5:AC-2',
         Permission   = 'Graph:Application:Application.Read.All|Graph:Delegated:Directory.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

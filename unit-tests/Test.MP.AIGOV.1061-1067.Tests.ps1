@@ -158,6 +158,21 @@ Describe 'Test-MPAIGOV1065' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -WebSearch $true)
         Test-MPAIGOV1065 | Should -Be $true
     }
+    It 'passes when every web search agent is approved, ignoring case and spaces' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'web' -WebSearch $true)
+        Test-MPAIGOV1065 -ApprovedAgentIds @(' WEB ') | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'AIGOV.ApprovedWebSearchAgents' }
+    }
+    It 'fails only for the agent that is not approved' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'ok' -WebSearch $true), (New-Agent 'other' -WebSearch $true))
+        Test-MPAIGOV1065 -ApprovedAgentIds @('ok') | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '\| other \|' -and $Result -notmatch '\| ok \|' }
+    }
+    It 'skips when no environment is visible' {
+        Set-Inventory -Environments @() -Agents @()
+        Test-MPAIGOV1065 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
 }
 
 Describe 'Test-MPAIGOV1066' {

@@ -79,7 +79,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1062 | Published Copilot Studio agents should only use approved channels | Preview | Fail branch validated (live), Azure |
 | MP.AIGOV.1063 | Published Copilot Studio agents in Production should be deployed as managed solutions | Preview | Pass branch validated (live), Azure |
 | MP.AIGOV.1064 | Environments that host published Copilot Studio agents should belong to an environment group | Preview | Fail branch validated (live), Azure |
-| MP.AIGOV.1065 | Published Copilot Studio agents should not use public web search unless approved | Preview | Fail branch validated (live), Azure |
+| MP.AIGOV.1065 | Published Copilot Studio agents should not use public web search unless approved | Preview | Fail branch validated (live); approval list not yet validated, Azure |
 | MP.AIGOV.1066 | Copilot governance settings should match your baseline in every environment | Preview | Fail branch validated (live), Azure |
 | MP.AIGOV.1067 | Published Copilot Studio agents should have an active Microsoft Entra agent identity | Preview | Pass branch validated (live), Azure + Graph |
 | MP.AIGOV.1068 | Teams apps with a bot in the organization catalog should be reviewed | Preview | Pass branch validated (live), Graph |
@@ -124,7 +124,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
 ```
 
-**Settings.** Eleven tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** Fourteen tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -139,6 +139,9 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
 | `AIGOV.ApprovedModels` | empty (test skips); list approved models as `name` or `name:version`, wildcards allowed | MP.AIGOV.1048 |
 | `AIGOV.MinAgentRiskSeverity` | `Medium` | MP.AIGOV.1052 |
 | `AIGOV.RequiredAgentLogCategories` | `RiskyAgents`, `AgentRiskEvents` | MP.AIGOV.1054 |
+| `AIGOV.ApprovedAgentChannels` | `Teams`, `SharePoint`, `Microsoft 365 Copilot`; wildcards allowed, empty skips | MP.AIGOV.1062 |
+| `AIGOV.ApprovedWebSearchAgents` | empty (approves none); list agent IDs that may use public web search | MP.AIGOV.1065 |
+| `AIGOV.CopilotSettingBaseline` | `CopilotStudio_CUAEnabled=false`, `__CrossGeoDataMovement__=false`; empty skips | MP.AIGOV.1066 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)
@@ -170,9 +173,9 @@ and NIST AI RMF. They are either process controls, or settings with no API that 
 
 | Check | Source | Why it's manual |
 | --- | --- | --- |
-| Public publishing of agents is turned off, and agents on non-Microsoft channels are inventoried and approved | MS.SI.4.2, 13.3 | Copilot Studio settings live in Dataverse; Maester's Dataverse reader isn't exported to packs |
-| Agent knowledge sources carry the required protection | MS.SI.13.2 | Same Dataverse limitation |
-| Power Platform DLP covers the default environment and every agent environment, restricts connector combinations, and tenant isolation is on | MS.SI.13.5; SCuBA MS.POWERPLATFORM.1–3 | Maester has no Power Platform admin connection (ScubaGear checks the SCuBA Power Platform baseline) |
+| Publishing to public channels is blocked at the source | MS.SI.4.2, 13.3 | MP.AIGOV.1062 lists published agents on channels outside your approved list and MP.AIGOV.1057 flags no authentication. Neither reads the control that stops a maker from publishing to a channel |
+| Agent knowledge sources carry the required protection | MS.SI.13.2 | MP.AIGOV.1065 covers public web search only. The inventory fields the pack reads don't show how other knowledge sources are protected |
+| Power Platform data (DLP) policies cover the default environment and every agent environment and restrict connector combinations, and tenant isolation is on | MS.SI.13.5; SCuBA MS.POWERPLATFORM.1–3 | Azure Resource Graph's `PowerPlatformResources` table holds neither, and no `api.powerplatform.com` read for either was found. Microsoft's PowerShell cmdlets need a separate sign-in in Windows PowerShell. ScubaGear checks the SCuBA Power Platform baseline. See [the design note](docs/design-power-platform-connection.md) |
 | Copilot Studio external threat detection is configured with error behavior "Block the query" | MS.SI.13.6 | Power Platform admin center setting with no documented read API |
 | Pay-as-you-go billing isn't linked to agent environments | MS.SI.13.1 | CISA hasn't published the instructions; confirm what it means |
 | Restricted Content Discovery is applied to unreviewed or high-risk SharePoint sites (Restricted SharePoint Search is retiring: no new enablement after July 31, 2026) | MS.SI.9.1, 9.3, 10.7 | Needs a per-site decision; read with `Get-SPOSite` / `Start-SPORestrictedContentDiscoverabilityReport` |

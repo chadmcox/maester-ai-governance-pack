@@ -23,6 +23,8 @@ function Test-MPAIGOV1069 {
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-6',
         Service      = 'Graph',
+        Permission   = 'Graph:Application:AppCatalog.Read.All',
+        Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

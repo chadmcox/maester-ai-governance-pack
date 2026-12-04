@@ -32,6 +32,7 @@ function Test-MPAIGOV1035 {
         Control      = 'nist-800-53-r5:IA-5',
         Permission   = 'Graph:Application:Application.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

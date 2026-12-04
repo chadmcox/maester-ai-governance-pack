@@ -40,6 +40,7 @@ function Test-MPAIGOV1033 {
         Control      = 'nist-800-53-r5:SI-7',
         Permission   = 'Graph:Application:ExternalConnection.Read.All|Graph:Application:Application.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

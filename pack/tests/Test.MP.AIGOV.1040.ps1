@@ -35,6 +35,7 @@ function Test-MPAIGOV1040 {
         Control      = 'nist-800-53-r5:AC-16',
         Permission   = 'Graph:Application:SensitivityLabel.Read',
         Service      = 'Graph',
+        Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

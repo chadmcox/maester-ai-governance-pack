@@ -36,6 +36,7 @@ function Test-MPAIGOV1018 {
         Control      = 'nist-800-53-r5:IR-4',
         Permission   = 'Graph:Application:IdentityRiskyAgent.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.Monitoring',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

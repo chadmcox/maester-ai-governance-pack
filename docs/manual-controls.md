@@ -6,7 +6,7 @@ These practices matter but Maester can't measure them from configuration, or the
 
 | Practice | Why it isn't a test | Where to check |
 |---|---|---|
-| Data policies and advanced connector policies block risky connectors and knowledge sources | No read API Maester can call is documented | Power Platform admin center > Policies > [Data policies](https://learn.microsoft.com/power-platform/admin/wp-data-loss-prevention) |
+| Data policies and advanced connector policies block risky connectors and knowledge sources | Data policies: no read through Resource Graph or `api.powerplatform.com` was found. Advanced connector policies: a read is documented, no check is built yet ([design note](design-power-platform-connection.md)) | Power Platform admin center > Policies > [Data policies](https://learn.microsoft.com/power-platform/admin/wp-data-loss-prevention) |
 | Managed Environment sharing limits for agents | Not in the inventory | [Managed Environments](https://learn.microsoft.com/power-platform/admin/managed-environment-overview) |
 | Environment access by Entra security group, not open to everyone | Needs Dataverse access per environment | Environment settings |
 | Three-stage ALM (dev, test, production) with pipelines | 1063 only checks the result in Production | [Copilot Studio guidance](https://learn.microsoft.com/microsoft-copilot-studio/guidance/manage-checklist) |

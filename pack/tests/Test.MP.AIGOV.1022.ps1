@@ -33,6 +33,7 @@ function Test-MPAIGOV1022 {
         Severity     = 'High',
         Permission   = 'Graph:Application:Application.Read.All|Graph:Application:Directory.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

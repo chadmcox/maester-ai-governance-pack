@@ -31,6 +31,7 @@ function Test-MPAIGOV1020 {
         Severity     = 'Medium',
         Permission   = 'Graph:Application:CopilotPackages.Read.All',
         Service      = 'Graph',
+        Tag          = ('AIGOV.Lifecycle', 'AIGOV.Monitoring'),
         Lifecycle    = 'Preview',
         LongRunning
     )]

@@ -2,7 +2,7 @@ An agent that answers from the public web can repeat content you don't control, 
 
 #### Remediation action
 
-For each listed agent, open **Knowledge** in Copilot Studio and turn off **Web search** unless the agent is meant to use it. To stop the capability for a whole environment, an administrator can turn off the public data source (Bing) for it in the Power Platform admin center.
+For each listed agent, open **Knowledge** in Copilot Studio and turn off **Web search** unless the agent is meant to use it. If it is meant to, add its **Agent ID** from the result to `AIGOV.ApprovedWebSearchAgents` in `maester-config.json`. To stop the capability for a whole environment, an administrator can turn off the public data source (Bing) for it in the Power Platform admin center.
 
 #### Related links
 

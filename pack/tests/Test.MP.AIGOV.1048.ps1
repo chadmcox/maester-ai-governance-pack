@@ -29,6 +29,7 @@ function Test-MPAIGOV1048 {
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:CM-7',
         Service      = 'Azure',
+        Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

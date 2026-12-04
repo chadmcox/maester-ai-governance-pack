@@ -40,6 +40,7 @@ function Test-MPAIGOV1043 {
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-4',
         Service      = ('ExchangeOnline', 'SecurityCompliance'),
+        Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

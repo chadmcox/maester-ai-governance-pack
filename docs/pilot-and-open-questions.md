@@ -152,3 +152,10 @@ written (four Covered rows for MT.1208, zero-sponsor-only scope for MT.1205).
 - Repo created: `chadmcox/maester-ai-governance-pack`, public, MIT license.
 - Billing excluded from the pilot (still in the matrix as Gaps).
 - Revision 2 approved for Phase 2, with the fixes in this document applied.
+
+## Open items (Dec 4, 2026)
+
+| Item | What is unknown | How to close it |
+|---|---|---|
+| Power Platform inventory as a service principal (`MP.AIGOV.1057`–`1067`) | **Untested.** All live runs were signed in as a user. Microsoft documents Entra roles for viewing the inventory, but not what a service principal needs to query `PowerPlatformResources` through Azure Resource Graph | Sign in as the service principal and run `PowerPlatformResources \| where type =~ 'microsoft.powerplatform/environments' \| count`. Expect at least 1. Record the roles it held |
+| `sharedWithViewers.entireTenant` (`MP.AIGOV.1058`) against MT.1113's access control policy | **Not checked.** The two tests read different fields from different sources, so they may disagree about the same agent | In the environment Maester's Dataverse connection reads, share one test agent with the whole tenant, publish it, then compare `entireTenant` with its access control policy. Repeat with the policy set to `Any` and no tenant-wide share |

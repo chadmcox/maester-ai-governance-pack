@@ -28,6 +28,7 @@ function Test-MPAIGOV1021 {
         Severity     = 'Medium',
         Permission   = 'Graph:Application:CopilotPackages.Read.All|Graph:Application:Group.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',
         LongRunning
     )]
