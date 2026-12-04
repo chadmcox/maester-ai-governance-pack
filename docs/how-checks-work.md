@@ -1835,3 +1835,34 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Agent package requests aren't dated. The `beta` Package API documents [`requestedDateTime`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagerequestinfo), not yet confirmed live. `MP.AIGOV.1002` looks at requests on blocked packages without their age.
 - No Maester core test was found that ages consent requests; core tests check how the consent workflow is configured.
 
+<a id="mp-aigov-1073"></a>
+
+## MP.AIGOV.1073: Tenant-built agent packages should match the baseline you approved
+
+> [!NOTE]
+> **Not yet validated.** Built from Microsoft Learn and covered by unit tests only. No live run.
+
+**Reads** (both `v1.0`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Packages that contain an agent | `GET copilot/admin/catalog/packages` | [List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list) (an unfiltered call returns only titles with an agent) |
+| Packages that contain MCP servers or skills | `GET copilot/admin/catalog/packages?$filter=elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')` | Same page |
+| `type`, `version`, `elementTypes`, `availableTo`, `deployedTo`, `isBlocked` | Fields of each package | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
+
+**Rules**
+
+- Compared: reachable (not blocked, not `allowedForNone`) agent and tool packages built in the tenant (`type` not Microsoft's or a vendor's).
+- **Medium:** a package not in `AIGOV.AgentPackageBaseline`, or whose `version`, `elementTypes`, `availableTo` or `deployedTo` differs from it.
+- With no baseline the test skips and prints the current values.
+- Skips when the catalog can't be read, or when nothing differs but the tool packages couldn't be listed.
+
+**Permissions:** `CopilotPackages.Read.All`.
+
+**Limits**
+
+- Microsoft's page says `version` is "Not updatable after creation". Whether it changes when a maker publishes an update hasn't been checked live, so don't rely on `version` alone to catch content changes.
+- Instructions, knowledge sources, actions and the package file aren't compared. MCP tool definitions are `MP.AIGOV.1038`.
+- Which users or groups are in `allowedForSome` isn't compared, so adding a group isn't detected.
+- No Maester core test was found that compares agent packages with a baseline.
+

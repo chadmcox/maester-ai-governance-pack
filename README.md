@@ -87,6 +87,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1070 | AI administration roles and agent access groups should have an active access review | Preview | Not yet validated, Graph |
 | MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Not yet validated, Graph |
 | MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Not yet validated, Graph |
+| MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Not yet validated, Graph |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
@@ -128,7 +129,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
 ```
 
-**Settings.** Fifteen tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** Sixteen tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -147,6 +148,7 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
 | `AIGOV.ApprovedWebSearchAgents` | empty (approves none); list agent IDs that may use public web search | MP.AIGOV.1065 |
 | `AIGOV.CopilotSettingBaseline` | `CopilotStudio_CUAEnabled=false`, `__CrossGeoDataMovement__=false`; empty skips | MP.AIGOV.1066 |
 | `AIGOV.MaxPendingRequestDays` | `14` days (1 to 365). Keep it shorter than the consent request expiry, or the test skips | MP.AIGOV.1072 |
+| `AIGOV.AgentPackageBaseline` | empty (test skips and prints current values) | MP.AIGOV.1073 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)
