@@ -20,6 +20,10 @@ and how to fix it.
 > element types `bot` and `declarativeAgent` ([Learn's examples](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)),
 > and the live values were `Bots`, `DeclarativeCopilots` and `CustomEngineCopilots`. It now uses the pack's package
 > classifier. The note above describes the old filter.
+>
+> **Rerun the same day: skipped, and it can't pass or fail.** The report returned 51 users and no column naming agent
+> activity. Microsoft's [report field list](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/reports/copilotreportroot-getmicrosoft365copilotusageuserdetail)
+> has none either. This test needs another data source or should be removed.
 
 Checks whether Microsoft 365 Copilot agent catalog adoption is at or above a configurable threshold
 (default 5%) over the fixed D90 report period. Only runs when the package catalog reports at least
@@ -292,7 +296,8 @@ A skill is flagged if either condition holds:
 Since pack 0.21.0 the description rule applies only to packages Microsoft didn't publish
 ([`type`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)),
 because only the publisher can rewrite a description. Short Microsoft descriptions are counted in the result. The
-exposure rule applies to every package.
+exposure rule applies to every package. Live Dec 4, 2026, this changed no rows: 70 of 71 findings were the exposure
+rule (from 10 packages, 9 of them Microsoft-published) and 1 was a short description.
 
 Detail-call and definition-parse failures are counted the same way as `MP.AIGOV.1008`/
 `MP.AIGOV.1010`/`MP.AIGOV.1011`: a partial failure is noted in the result, and a total failure skips
@@ -403,7 +408,8 @@ stored static secret rather than an identity-based token flow. `OAuthPluginVault
 pass. Since pack 0.21.0, `ConnectionVault` (developer preview) is listed for information and isn't a finding:
 Microsoft [describes it](https://learn.microsoft.com/plugins/configure-plugin-mcp-servers#configure-authentication)
 as a connection configuration referenced by ID and doesn't call it weak. The ratings are this pack's choice, not a
-Microsoft rating. Any finding is
+Microsoft rating. Live Dec 4, 2026: findings went from 22 to 3 (all `None`), with 19 `ConnectionVault` servers
+listed. Any finding is
 reported as worse when its package is available or deployed tenant-wide, using the same
 `availableTo`/`deployedTo` signal as `MP.AIGOV.1007`/`MP.AIGOV.1011`. Only the MCP server's scheme
 and host are ever reported, never the full `mcpServerUrl`, matching `MP.AIGOV.1008`. Detail-call and
@@ -583,7 +589,8 @@ Since pack 0.21.0, a package that returns neither
 [`activeUsers` nor `lastUsedDateTime`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagedetail)
 isn't reported as unused. Microsoft documents both as agent usage, and on Dec 4, 2026 four organization-published
 tool packages with no agent returned neither. If such a package is also unchanged for `StaleDays`, it's named in the
-result, and the test skips as partial when nothing else is found.
+result, and the test skips as partial when nothing else is found. Rerun Dec 4, 2026: passed for 8 packages, all
+used or changed within 180 days, so the unjudged path is covered by unit tests only.
 
 <a id="mp-aigov-1021"></a>
 
@@ -1067,6 +1074,8 @@ no behavior annotations. Reads every MCP tool in Copilot catalog packages users 
   `MP.AIGOV.1011` and reviewers can't tell what the tool does. Since pack 0.21.0 this is reported only for packages
   Microsoft didn't publish ([`type`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage));
   Microsoft-published tools without annotations are counted in the result. Steering text is checked on every package.
+  Live Dec 4, 2026: rows went from 187 to 1 (the seeded steering tool), with 186 Microsoft-published tools counted. The
+  result also named 33 reachable packages that list an MCP server but no tool definitions.
 
 Matches are a prompt for review, not proof of an attack.
 

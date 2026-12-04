@@ -19,7 +19,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 
 | ID | Title | Lifecycle | Status |
 | --- | --- | --- | --- |
-| MP.AIGOV.1001 | Agent catalog adoption is below a configurable threshold over the D90 report period | Preview | Skips on a live catalog with agents ([open item](docs/pilot-and-open-questions.md)), Graph only |
+| MP.AIGOV.1001 | Agent catalog adoption is below a configurable threshold over the D90 report period | Preview | Can't measure: the usage report has no agent column ([open item](docs/pilot-and-open-questions.md)), Graph only |
 | MP.AIGOV.1002 | Blocked package has an open pending install or consent request | Preview | Validated, Graph only |
 | MP.AIGOV.1003 | Agent is assigned directly to users instead of via a group | Preview | Validated, Graph only |
 | MP.AIGOV.1004 | Agent identity, blueprint, or blueprint principal has exactly one sponsor and zero owners | Preview | Validated, Graph only |
@@ -167,6 +167,7 @@ center until Microsoft exposes a resource-scoped type:
 | --- | --- |
 | A resource policy's scope is "All environments" | Starting with specific environments and expanding deliberately is the documented guidance; an all-environments resource policy removes that control. |
 | A resource policy has no per-agent limit set | An unlimited per-agent limit defeats the purpose of a resource-scoped cap. |
+| Agent adoption across the tenant | `MP.AIGOV.1001` reads the Copilot user usage report, which has no agent activity column (seen Dec 4, 2026), so it skips. Review the [Copilot Agents usage report](https://learn.microsoft.com/microsoft-365/admin/activity-reports/microsoft-365-copilot-agents-new) in the admin center. No API for that report has been confirmed. |
 | An agent is covered by more than one enabled resource policy | Overlapping resource policies don't combine — the highest per-agent/per-user limit wins, which can silently grant a higher effective limit than intended. |
 | An identity policy has "Auto-apply new services" turned on without review | Enabled by default tenant-wide (Message Center MC1470425, Sept 2026); newly released UBB services and agents automatically inherit policy coverage unless an admin reviews and disables it per policy. |
 | A synced Copilot connector is rolled out to everyone, or set so every user sees all content | Graph doesn't expose a connection's staged-rollout audience or its item access rules. Review under Copilot > Connectors > Your connections. |
