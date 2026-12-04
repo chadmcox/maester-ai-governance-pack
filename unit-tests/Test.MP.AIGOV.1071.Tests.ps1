@@ -59,6 +59,14 @@ Describe 'Test-MPAIGOV1071' {
         }
     }
 
+    It 'does not select appId on agent users, which Graph rejects with 400' {
+        Set-RetiredRoute
+        Test-MPAIGOV1071 | Should -Be $true
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter {
+            $RelativeUri -eq 'users/microsoft.graph.agentUser' -and $Select -contains 'accountEnabled' -and $Select -notcontains 'appId'
+        }
+    }
+
     It 'skips NotAuthorized when nothing can be read' {
         Set-AIGovGraphRoute @(, @('.', 'throw:403 Forbidden'))
         Test-MPAIGOV1071 | Should -BeNullOrEmpty

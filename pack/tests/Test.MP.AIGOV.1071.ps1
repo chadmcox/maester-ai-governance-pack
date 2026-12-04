@@ -69,12 +69,13 @@ function Test-MPAIGOV1071 {
     # Disabled agent identities, blueprint principals and agent users.
     $Disabled = @(
         foreach ($Source in @(
-                @{ Uri = 'servicePrincipals/microsoft.graph.agentIdentity'; Kind = 'Agent identity' }
-                @{ Uri = 'servicePrincipals/microsoft.graph.agentIdentityBlueprintPrincipal'; Kind = 'Blueprint principal' }
-                @{ Uri = 'users/microsoft.graph.agentUser'; Kind = 'Agent user' }
+                @{ Uri = 'servicePrincipals/microsoft.graph.agentIdentity'; Kind = 'Agent identity'; Select = 'id', 'displayName', 'appId', 'accountEnabled' }
+                @{ Uri = 'servicePrincipals/microsoft.graph.agentIdentityBlueprintPrincipal'; Kind = 'Blueprint principal'; Select = 'id', 'displayName', 'appId', 'accountEnabled' }
+                # Agent users are users: they have no appId, and Graph rejects the whole request (400) if it's selected.
+                @{ Uri = 'users/microsoft.graph.agentUser'; Kind = 'Agent user'; Select = 'id', 'displayName', 'accountEnabled' }
             )) {
             try {
-                $Items = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri $Source.Uri -Select @('id', 'displayName', 'appId', 'accountEnabled'))
+                $Items = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri $Source.Uri -Select $Source.Select)
                 $SourcesRead++
                 $Items | Where-Object { $_ -and $_.id -and [string]$_.accountEnabled -eq 'false' } |
                     ForEach-Object { [pscustomobject]@{ Id = [string]$_.id; Name = [string]$_.displayName; AppId = [string]$_.appId; Kind = $Source.Kind } }
