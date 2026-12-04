@@ -16,6 +16,11 @@ and how to fix it.
 > catalog had zero agents. The adoption-threshold comparison itself was not exercised; re-validate
 > that branch once a tenant with at least one agent and usage data is available.
 
+> **Fixed Dec 4, 2026.** On a catalog with hundreds of agents this test skipped as "no agents": it matched only the
+> element types `bot` and `declarativeAgent` ([Learn's examples](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)),
+> and the live values were `Bots`, `DeclarativeCopilots` and `CustomEngineCopilots`. It now uses the pack's package
+> classifier. The note above describes the old filter.
+
 Checks whether Microsoft 365 Copilot agent catalog adoption is at or above a configurable threshold
 (default 5%) over the fixed D90 report period. Only runs when the package catalog reports at least
 one agent. Skips when fewer than 20 users are reported, or when no usage-report column matches the
@@ -284,6 +289,11 @@ A skill is flagged if either condition holds:
   reachable by everyone by default, should get the same deliberate, scoped rollout review as any
   other tenant-wide tool.
 
+Since pack 0.21.0 the description rule applies only to packages Microsoft didn't publish
+([`type`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)),
+because only the publisher can rewrite a description. Short Microsoft descriptions are counted in the result. The
+exposure rule applies to every package.
+
 Detail-call and definition-parse failures are counted the same way as `MP.AIGOV.1008`/
 `MP.AIGOV.1010`/`MP.AIGOV.1011`: a partial failure is noted in the result, and a total failure skips
 with `Error` instead of reporting a false pass.
@@ -386,16 +396,14 @@ and `ConnectionVault` (developer preview) — not literal strings like "anonymou
 classifying anything, so an unexpected or newly introduced value is visible rather than silently
 bucketed.
 
-Classification: `None` is **High** — the server declares no authentication at all. A missing or
-unparseable `authorization` object (no type in the manifest at all, rather than a well-formed
-object whose type is the documented literal `None`) is reported separately as **Unspecified**, also
-**High** — neither represents an enforced identity flow, but an admin reviewing the observed-values
-list should be able to tell a deliberately anonymous MCP server from one whose manifest is missing
-or malformed. `ApiKeyPluginVault` and `AzureKeyVault` are **Medium** — both ultimately
-authenticate with a stored static secret rather than an identity-based token flow; `AzureKeyVault`
-only changes where that secret is stored. `ConnectionVault` (developer preview) is treated the same
-as `AzureKeyVault` pending broader documentation. `OAuthPluginVault` and
-`DynamicClientRegistration` are a pass — both are Entra/OAuth identity flows. Any finding is
+Classification: `None` is **High**, because the server declares no authentication at all. A missing or empty
+`authorization` object is reported as **Unspecified**: **Medium** on a package Microsoft didn't publish, and not a
+finding on a Microsoft-published one. `ApiKeyPluginVault` and `AzureKeyVault` are **Medium**, because both use a
+stored static secret rather than an identity-based token flow. `OAuthPluginVault` and `DynamicClientRegistration`
+pass. Since pack 0.21.0, `ConnectionVault` (developer preview) is listed for information and isn't a finding:
+Microsoft [describes it](https://learn.microsoft.com/plugins/configure-plugin-mcp-servers#configure-authentication)
+as a connection configuration referenced by ID and doesn't call it weak. The ratings are this pack's choice, not a
+Microsoft rating. Any finding is
 reported as worse when its package is available or deployed tenant-wide, using the same
 `availableTo`/`deployedTo` signal as `MP.AIGOV.1007`/`MP.AIGOV.1011`. Only the MCP server's scheme
 and host are ever reported, never the full `mcpServerUrl`, matching `MP.AIGOV.1008`. Detail-call and
@@ -570,6 +578,12 @@ Microsoft-published packages and App-kind packages (Office add-ins, tabs) aren't
 
 Unused agents and tools keep their permissions and data access. Blocking or removing them shrinks what a
 compromise or a mistake can reach.
+
+Since pack 0.21.0, a package that returns neither
+[`activeUsers` nor `lastUsedDateTime`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagedetail)
+isn't reported as unused. Microsoft documents both as agent usage, and on Dec 4, 2026 four organization-published
+tool packages with no agent returned neither. If such a package is also unchanged for `StaleDays`, it's named in the
+result, and the test skips as partial when nothing else is found.
 
 <a id="mp-aigov-1021"></a>
 
@@ -1050,7 +1064,9 @@ no behavior annotations. Reads every MCP tool in Copilot catalog packages users 
   previous instructions", "always call this tool", "do not tell the user", or a request to send credentials. Tune
   the patterns with the `AIGOV.McpSteeringPatterns` setting.
 - **No annotations** (Low): none of `readOnlyHint`, `destructiveHint`, `idempotentHint` or `openWorldHint` is set, so
-  `MP.AIGOV.1011` and reviewers can't tell what the tool does.
+  `MP.AIGOV.1011` and reviewers can't tell what the tool does. Since pack 0.21.0 this is reported only for packages
+  Microsoft didn't publish ([`type`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage));
+  Microsoft-published tools without annotations are counted in the result. Steering text is checked on every package.
 
 Matches are a prompt for review, not proof of an attack.
 

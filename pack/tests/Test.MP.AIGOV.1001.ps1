@@ -57,10 +57,9 @@ function Test-MPAIGOV1001 {
         return $null
     }
 
-    # elementTypes is a String collection per package; Learn's documented example values for an agent
-    # are 'bot' and 'declarativeAgent' (case as published). Matched case-insensitively here since the
-    # live casing has not been confirmed against a licensed tenant.
-    $AgentPackages = @($Packages | Where-Object { @($_.elementTypes) | Where-Object { $_ -match '(?i)^(bot|declarativeAgent)$' } })
+    # Learn's examples are 'bot' and 'declarativeAgent'; a live catalog returned 'Bots',
+    # 'DeclarativeCopilots' and 'CustomEngineCopilots'. Use the pack's one classifier for both.
+    $AgentPackages = @($Packages | Where-Object { $_ -and (Get-AIGovPackageKind -ElementTypes $_.elementTypes) -eq 'Agent' })
     if ($AgentPackages.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'The package catalog reports no agents, so adoption has nothing to measure.'
         return $null

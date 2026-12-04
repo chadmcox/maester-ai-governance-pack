@@ -17,7 +17,8 @@ function Test-MPAIGOV1012 {
     at all; or expose_skill_to_copilot is true AND the package is available or deployed tenant-wide
     (the same signal MP.AIGOV.1007 and MP.AIGOV.1011 use) -- a skill explicitly exposed to Copilot,
     reachable by everyone by default, should get the same deliberate, scoped rollout review as any
-    other tenant-wide tool. Reading this endpoint may require a Microsoft Agent 365 license depending
+    other tenant-wide tool. The description rule applies only to packages Microsoft didn't publish, because
+    only the publisher can rewrite a description; the exposure rule applies to every package. Reading this endpoint may require a Microsoft Agent 365 license depending
     on tenant.
     .EXAMPLE
     Test-MPAIGOV1012
@@ -53,7 +54,7 @@ function Test-MPAIGOV1012 {
     try {
         Write-Verbose 'Reading the Copilot package catalog for packages with agent skill elements.'
         $Packages = @(
-            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'deployedTo')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'type', 'publisher', 'elementTypes', 'availableTo', 'deployedTo')
         )
     } catch {
         $ErrorRecord = $_
@@ -72,6 +73,7 @@ function Test-MPAIGOV1012 {
 
     $FlaggedSkills = [System.Collections.Generic.List[pscustomobject]]::new()
     $FailedPackageCount = 0
+    $MicrosoftWeak = 0
     foreach ($Package in $SkillPackages) {
         $PackageId = [string]$Package.id
         if ([string]::IsNullOrWhiteSpace($PackageId)) { continue }
@@ -87,6 +89,7 @@ function Test-MPAIGOV1012 {
             continue
         }
 
+        $FromMicrosoft = -not (Test-AIGovCustomPackage -Package $Package)
         $AgentSkillDetails = @($Detail.elementDetails | Where-Object { $_.elementType -eq 'AgentSkills' })
         $PackageHadParseFailure = $false
         foreach ($SkillDetail in $AgentSkillDetails) {
@@ -106,7 +109,9 @@ function Test-MPAIGOV1012 {
                 $ExposeToCopilot = $Parsed.expose_skill_to_copilot -eq $true
 
                 $Reasons = [System.Collections.Generic.List[string]]::new()
-                if ($Description.Length -lt $MinDescriptionLength) {
+                if ($Description.Length -lt $MinDescriptionLength -and $FromMicrosoft) {
+                    $MicrosoftWeak++
+                } elseif ($Description.Length -lt $MinDescriptionLength) {
                     $Reasons.Add("description is $(if ($Description.Length -eq 0) { 'empty' } else { "only $($Description.Length) character(s)" })")
                 }
                 if ($ExposeToCopilot -and $IsTenantWide) {
@@ -133,6 +138,10 @@ function Test-MPAIGOV1012 {
         return $null
     }
 
+    $MicrosoftNote = if ($MicrosoftWeak -gt 0) {
+        "`n`n$MicrosoftWeak Microsoft-published skill(s) have a short or empty description. That alone isn't a finding: only the publisher can rewrite it."
+    } else { '' }
+
     if ($FlaggedSkills.Count -eq 0) {
         $Result = "Well done. No agent skill has a weak description or an unreviewed tenant-wide Copilot " +
             "exposure ($($SkillPackages.Count) package(s) with an agent skill element checked)."
@@ -140,7 +149,7 @@ function Test-MPAIGOV1012 {
             $Result += "`n`n$FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
                 'and are not reflected in this result.'
         }
-        Add-MtTestResultDetail -Result $Result
+        Add-MtTestResultDetail -Result ($Result + $MicrosoftNote)
         return $true
     }
 
@@ -163,6 +172,6 @@ function Test-MPAIGOV1012 {
         $Result += "`n| $($Item.PackageId) | $Name | $SkillName | $($Item.Reasons) |"
     }
 
-    Add-MtTestResultDetail -Result $Result -Severity 'Medium'
+    Add-MtTestResultDetail -Result ($Result + $MicrosoftNote) -Severity 'Medium'
     return $false
 }

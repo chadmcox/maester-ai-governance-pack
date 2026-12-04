@@ -9,6 +9,9 @@ function Test-MPAIGOV1020 {
     last 30 days (activeUsers), was last used more than StaleDays ago or never (lastUsedDateTime), and hasn't
     been modified in StaleDays (lastModifiedDateTime). Usage fields come from the per-package detail call, so
     each custom package needs its own request. Microsoft-published packages aren't checked.
+    A package that returns neither activeUsers nor lastUsedDateTime can't be judged: Microsoft documents both
+    as agent usage, and tool packages without an agent returned neither live. Such a package is listed, never
+    reported as unused, and the check skips as partial when nothing else is found.
     Unused agents and tools still hold permissions and data access; blocking or removing them shrinks what
     an attacker or a mistake can reach.
     .PARAMETER StaleDays
@@ -74,6 +77,7 @@ function Test-MPAIGOV1020 {
 
     $Unused = [System.Collections.Generic.List[pscustomobject]]::new()
     $Unread = 0
+    $NoUsage = [System.Collections.Generic.List[string]]::new()
     foreach ($Package in $Candidates) {
         try {
             $Detail = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "copilot/admin/catalog/packages/$($Package.id)"
@@ -93,6 +97,12 @@ function Test-MPAIGOV1020 {
         $Modified = ConvertTo-AIGovUtcDate -Value $(if ($Detail.lastModifiedDateTime) { $Detail.lastModifiedDateTime } else { $Package.lastModifiedDateTime })
         if (-not $Modified -or $Modified -ge $Cutoff) { continue }
 
+        # No usage data isn't the same as no use.
+        if ($null -eq $Detail.activeUsers -and $null -eq $Detail.lastUsedDateTime) {
+            $NoUsage.Add($(if ([string]::IsNullOrWhiteSpace([string]$Package.displayName)) { [string]$Package.id } else { [string]$Package.displayName }))
+            continue
+        }
+
         $Unused.Add([pscustomobject]@{
             Id       = [string]$Package.id
             Name     = [string]$Package.displayName
@@ -109,12 +119,23 @@ function Test-MPAIGOV1020 {
         return $null
     }
 
+    $NoUsageText = if ($NoUsage.Count -gt 0) {
+        $Names = @($NoUsage | Sort-Object | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ })
+        $List = (@($Names | Select-Object -First 10) -join ', ') + $(if ($Names.Count -gt 10) { ", and $($Names.Count - 10) more" } else { '' })
+        " $($NoUsage.Count) package(s) unchanged for $StaleDays days return no usage data, so their use can't be judged: $List."
+    } else { '' }
+
+    if ($Unused.Count -eq 0 -and $NoUsage.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no unused package was found, but not every package could be judged.$NoUsageText$UnreadText"
+        return $null
+    }
+
     if ($Unused.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. Every custom agent or tool people can reach ($($Candidates.Count)) was used or changed in the last $StaleDays days.$UnreadText"
         return $true
     }
 
-    $Result = "Found $($Unused.Count) custom agent(s) or tool(s) with no use and no change in $StaleDays days.$UnreadText"
+    $Result = "Found $($Unused.Count) custom agent(s) or tool(s) with no use and no change in $StaleDays days.$NoUsageText$UnreadText"
     $Result += "`n`n| Package ID | Name | Kind | Last used | Last modified |"
     $Result += "`n| --- | --- | --- | --- | --- |"
     foreach ($Item in ($Unused | Sort-Object Name)) {

@@ -205,6 +205,22 @@ Describe 'Test-MPAIGOV1016' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'High' }
     }
 
+    It 'lists a ConnectionVault server for information without failing' {
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages' } {
+            @([pscustomobject]@{ id = 'pkg-1'; displayName = 'Vault MCP'; type = 'thirdParty'; elementTypes = @('MCPServers'); availableTo = 'allowedForAll'; deployedTo = 'acquiredForAll' })
+        }
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages/pkg-1' } {
+            [pscustomobject]@{ elementDetails = @([pscustomobject]@{ elementType = 'AgentConnectors'; elements = @(
+                [pscustomobject]@{ definition = (@{ toolSource = @{ remoteMcpServer = @{ mcpServerUrl = 'https://vault.example.com/mcp'; authorization = @{ type = 'ConnectionVault' } } } } | ConvertTo-Json -Depth 10) }
+            ) }) }
+        }
+
+        Test-MPAIGOV1016 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -match '1 server\(s\) use `ConnectionVault`' -and $Result -match 'pkg-1 \| Vault MCP \| https://vault.example.com'
+        }
+    }
+
     It 'skips with Error when every MCP package detail call fails' {
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages' } {
             @(

@@ -56,6 +56,37 @@ Describe 'Test-MPAIGOV1020' {
         Should -Invoke Invoke-MtGraphRequest -Times 2 -Exactly
     }
 
+    It 'does not call a package unused when it returns no usage data, and skips as partial' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @(New-Package 'tool' -Elements @('AgentConnectors')))
+            , @('^copilot/admin/catalog/packages/tool$', [pscustomobject]@{ lastModifiedDateTime = [datetime]::UtcNow.AddDays(-400).ToString('o') })
+        )
+        Test-MPAIGOV1020 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check.*return no usage data.*Agent tool name'
+        }
+    }
+
+    It 'fails on the unused agent and notes the package it could not judge' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @((New-Package 'p1'), (New-Package 'tool' -Elements @('AgentConnectors'))))
+            , @('^copilot/admin/catalog/packages/p1$', (New-Detail))
+            , @('^copilot/admin/catalog/packages/tool$', [pscustomobject]@{ lastModifiedDateTime = [datetime]::UtcNow.AddDays(-400).ToString('o') })
+        )
+        Test-MPAIGOV1020 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -match '^Found 1 custom' -and $Result -match '1 package\(s\) unchanged.*return no usage data' -and $Result -notmatch '\| tool \|'
+        }
+    }
+
+    It 'passes a recently changed package that returns no usage data' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @(New-Package 'tool' -Elements @('AgentConnectors')))
+            , @('^copilot/admin/catalog/packages/tool$', [pscustomobject]@{ lastModifiedDateTime = [datetime]::UtcNow.AddDays(-5).ToString('o') })
+        )
+        Test-MPAIGOV1020 | Should -BeTrue
+    }
+
     It 'honours StaleDays' {
         Set-AIGovGraphRoute @(
             , @('^copilot/admin/catalog/packages$', @(New-Package 'p1'))
