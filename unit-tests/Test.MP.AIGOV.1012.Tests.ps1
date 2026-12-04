@@ -43,6 +43,24 @@ Describe 'Test-MPAIGOV1012' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'exposed to Copilot' -and $Result -notmatch 'description is only' }
     }
 
+    It 'reports one row per package, however many skills it has' {
+        $Elements = @(1..12 | ForEach-Object {
+                $Description = if ($_ -eq 1) { 'Short' } else { $Clear }
+                [pscustomobject]@{ definition = (@{ expose_skill_to_copilot = $true; frontmatter = @{ name = "skill$_"; description = $Description } } | ConvertTo-Json -Depth 5) }
+            })
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @([pscustomobject]@{ id = 'p1'; displayName = 'Many | skills'; type = 'lob'; elementTypes = @('AgentSkills'); availableTo = 'allowedForAll'; deployedTo = 'acquiredForNone' }))
+            , @('^copilot/admin/catalog/packages/p1$', [pscustomobject]@{ elementDetails = @([pscustomobject]@{ elementType = 'AgentSkills'; elements = $Elements }) })
+        )
+        Test-MPAIGOV1012 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -match '^Found 1 package\(s\).*\(12 skill\(s\)\)' -and
+            @($Result -split "`n" | Where-Object { $_ -match '^\| p1 \|' }).Count -eq 1 -and
+            $Result -match 'Many &#124; skills' -and $Result -match 'and 2 more' -and
+            $Result -match 'tenant-wide package \(12 skill\(s\)\); skill1: description is only 5'
+        }
+    }
+
     It 'skips with NotAuthorized on a 403' {
         Mock Invoke-MtGraphRequest { throw [System.Exception]::new('403 Forbidden') }
         Test-MPAIGOV1012 | Should -BeNullOrEmpty

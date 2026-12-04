@@ -4,35 +4,6 @@ This page holds the details behind each check: what it reads, the exact pass and
 the notes from live and seeded test runs. The test pages in the Maester report only say why each check matters
 and how to fix it.
 
-<a id="mp-aigov-1001"></a>
-
-## MP.AIGOV.1001: Agent catalog adoption is below a configurable threshold over the D90 report period
-
-> [!NOTE]
-> **Validated** 2026-11-05 against a real Microsoft 365 test tenant (F7-licensed; the package
-> catalog API was reachable with `CopilotPackages.Read.All` alone — no separate Agent 365 license
-> was required to reach it in this tenant). The run correctly **Skipped** with
-> "the package catalog reports no agents, so adoption has nothing to measure" because this tenant's
-> catalog had zero agents. The adoption-threshold comparison itself was not exercised; re-validate
-> that branch once a tenant with at least one agent and usage data is available.
-
-> **Fixed Dec 4, 2026.** On a catalog with hundreds of agents this test skipped as "no agents": it matched only the
-> element types `bot` and `declarativeAgent` ([Learn's examples](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)),
-> and the live values were `Bots`, `DeclarativeCopilots` and `CustomEngineCopilots`. It now uses the pack's package
-> classifier. The note above describes the old filter.
->
-> **Rerun the same day: skipped, and it can't pass or fail.** The report returned 51 users and no column naming agent
-> activity. Microsoft's [report field list](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/reports/copilotreportroot-getmicrosoft365copilotusageuserdetail)
-> has none either. This test needs another data source or should be removed.
-
-Checks whether Microsoft 365 Copilot agent catalog adoption is at or above a configurable threshold
-(default 5%) over the fixed D90 report period. Only runs when the package catalog reports at least
-one agent. Skips when fewer than 20 users are reported, or when no usage-report column matches the
-undocumented `*Agent*Activity*` name pattern.
-
-Low adoption after agents have been published for a while can mean the agents solve the wrong
-problem, are hard to find, or were never announced to the people they were built for.
-
 <a id="mp-aigov-1002"></a>
 
 ## MP.AIGOV.1002: Blocked package has an open pending install or consent request
@@ -297,7 +268,8 @@ Since pack 0.21.0 the description rule applies only to packages Microsoft didn't
 ([`type`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)),
 because only the publisher can rewrite a description. Short Microsoft descriptions are counted in the result. The
 exposure rule applies to every package. Live Dec 4, 2026, this changed no rows: 70 of 71 findings were the exposure
-rule (from 10 packages, 9 of them Microsoft-published) and 1 was a short description.
+rule (from 10 packages, 9 of them Microsoft-published) and 1 was a short description. The result has one row per
+package, listing its flagged skills.
 
 Detail-call and definition-parse failures are counted the same way as `MP.AIGOV.1008`/
 `MP.AIGOV.1010`/`MP.AIGOV.1011`: a partial failure is noted in the result, and a total failure skips
@@ -1914,5 +1886,5 @@ Live comparison, 2026-12-04, one test tenant (before → after the second call):
 
 `1071` found the 2 blocked packages only with the second call. The full pack (69 checks) took 17 minutes 40 seconds.
 
-`MP.AIGOV.1001`, `1003` and `1006` are about agents and still use the unfiltered list.
+`MP.AIGOV.1003` and `1006` are about agents and still use the unfiltered list.
 

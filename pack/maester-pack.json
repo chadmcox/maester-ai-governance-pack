@@ -138,7 +138,6 @@
       "Application.Read.All",
       "AppCatalog.Read.All",
       "Directory.Read.All",
-      "Reports.Read.All",
       "CopilotPackages.Read.All",
       "CopilotCostManagement-Policy.Read.All",
       "CopilotCostManagement-Assignment.Read.All",
