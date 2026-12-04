@@ -24,6 +24,8 @@ function Test-MPAIGOV1068 {
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:CM-8',
         Service      = 'Graph',
+        Permission   = 'Graph:Application:AppCatalog.Read.All',
+        Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

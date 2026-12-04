@@ -36,6 +36,7 @@ function Test-MPAIGOV1056 {
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SC-7',
         Service      = 'Azure',
+        Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

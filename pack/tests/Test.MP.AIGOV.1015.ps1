@@ -35,6 +35,7 @@ function Test-MPAIGOV1015 {
         Severity     = 'Medium',
         Permission   = 'Graph:Application:CopilotCostManagement-Assignment.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.Cost',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

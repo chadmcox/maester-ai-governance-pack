@@ -34,6 +34,7 @@ function Test-MPAIGOV1045 {
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:IA-2',
         Service      = 'Azure',
+        Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

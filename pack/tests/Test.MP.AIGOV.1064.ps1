@@ -23,6 +23,8 @@ function Test-MPAIGOV1064 {
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:CM-2',
         Service      = 'Azure',
+        Permission   = 'Graph:Role:AI Reader | Graph:Role:Global Reader',
+        Tag          = 'AIGOV.Environments',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

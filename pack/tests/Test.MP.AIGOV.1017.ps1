@@ -52,6 +52,7 @@ function Test-MPAIGOV1017 {
         Control      = 'nist-800-53-r5:AC-2(12)',
         Permission   = 'Graph:Application:Policy.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

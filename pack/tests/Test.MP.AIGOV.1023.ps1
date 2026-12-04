@@ -27,6 +27,7 @@ function Test-MPAIGOV1023 {
         Severity     = 'Medium',
         Permission   = 'Graph:Application:Application.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

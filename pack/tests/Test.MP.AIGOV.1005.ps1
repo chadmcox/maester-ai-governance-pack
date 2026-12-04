@@ -24,6 +24,7 @@ function Test-MPAIGOV1005 {
         Severity     = 'Info',
         Permission   = 'Graph:Application:Application.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

@@ -32,6 +32,7 @@ function Test-MPAIGOV1050 {
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:AC-6',
         Service      = 'SharePointOnline',
+        Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

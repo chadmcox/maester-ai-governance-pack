@@ -36,6 +36,7 @@ function Test-MPAIGOV1010 {
         Control      = 'nist-800-53-r5:SA-9',
         Permission   = 'Graph:Application:CopilotPackages.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview',
         LongRunning
     )]

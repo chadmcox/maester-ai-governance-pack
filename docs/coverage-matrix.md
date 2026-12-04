@@ -258,8 +258,9 @@ SharePoint tenant settings read through Maester's SharePoint (PnP) connection, t
 `AgentsInfo` table and one on Entra's agent risk logs. Maester core has no check for these.
 1046–1050 were run live on Nov 19, 2026 (see each test's page); 1051–1055 are built from live data samples but
 haven't run inside Maester yet. Per-site Restricted Content Discovery and tenant-wide Power Platform data policies
-stay out: the first needs a per-site scan or the SharePoint Online report cmdlets, the second the Power Platform
-admin API, which Maester doesn't connect to.
+stay out: the first needs a per-site scan or the SharePoint Online report cmdlets, the second has no read through
+Resource Graph or `api.powerplatform.com` (checked Dec 4, 2026; see
+[design-power-platform-connection.md](design-power-platform-connection.md)).
 
 | # | Finding | Test | Data source | Framework mapping (Supporting) |
 |---|---|---|---|---|
@@ -314,7 +315,8 @@ use), `_CUAByoMachines`, `_CUADedicatedVMs`, `_CUASharedVMs`, `_CUASharedVMsTena
 `__CrossBoundaryCopilotDataMovement__`, `PowerPlatform_Anthropic`, `_OpenAI`, `_Mistral`, `_XAI`. Not built yet: which
 values are the desired baseline is a policy decision (computer use, code interpreter and connected agents were all on by
 default here), so the tests wait for that choice. The service principal case is untested. The inventory's `channels` field (preview) lists the
-channels an agent is published to; an allowlist test needs a settings design first.
+channels an agent is published to; an allowlist test needs a settings design first. Both were built in round 5
+(`MP.AIGOV.1062` and `1066`).
 
 Not built: tool-call and tool-response guardrail controls (`contentFilters` with `source` `PreToolCall` or
 `PostToolCall`), until a live sample confirms their filter names, and the `HITL` content filter action, which Microsoft
@@ -451,10 +453,46 @@ catalog agents for information, and the 1038/1039 skip reasons name the packages
 | Agent identity with Graph app permissions and no expiring access package | Access package assignment target shape for agent identities not verified |
 | Restricted Content Discovery on unreviewed sites | Needs a per-site business decision; README manual check |
 | Retention for Enterprise AI apps / Other AI apps; Communication Compliance for AI | App identifiers and location values not documented; README manual checks |
-| Copilot Studio public publishing, channels, knowledge protection, threat detection error behavior; Power Platform DLP and tenant isolation; PAYG billing | No Maester connection packs can use (Dataverse reader is internal; no Power Platform admin connection); README manual checks. Agent authentication, sharing, connections and environment are now covered from the inventory (`MP.AIGOV.1057`–`1060`). The Copilot Settings API may cover some settings; not yet checked against a tenant |
+| Blocking publication to public channels, knowledge source protection, threat detection error behavior; Power Platform data (DLP) policies and tenant isolation; PAYG billing | README manual checks. No documented read was found for the first four through the connections the pack uses (Azure Resource Graph, `api.powerplatform.com` with the Azure sign-in, Microsoft Graph); Maester's Dataverse reader isn't exported to packs. Covered since: agent authentication, sharing, connections and environments (`MP.AIGOV.1057`–`1060`), published channels (`1062`), public web search (`1065`) and Copilot settings per environment (`1066`) |
 
 ### Mapping caveat
 
 The CIS v8.1 and CISA risk-category table above is still this repo's judgment. CIS now publishes official LLM, Agent
 and MCP companion guides; remap against them when you can read the safeguard text. `MS.SI.*` IDs come from an
 unreleased draft and may change before ScubaGear ships the baseline.
+
+## Coverage by governance area (Dec 4, 2026)
+
+Every test carries one or more area tags (`AIGOV.<Area>`), so you can run one area:
+
+```powershell
+Invoke-Maester -Pack AIGOV -SkipBuiltIn -Tag 'AIGOV.Lifecycle'
+```
+
+Areas and tags: `IdentityOwnership`, `AccessControl`, `DataProtection`, `Environments`, `Lifecycle`,
+`ComplianceAudit`, `Monitoring`, `Cost`. The table counts this pack only, not Maester core. Test numbers are
+`MP.AIGOV.<number>`. **Covered** means the main conditions are tested, **Partial** means some are, **Gap** means
+none. The ratings are this repo's judgment. † marks a test that supports the topic only loosely.
+
+| Area | Topic | Tests | Coverage | What isn't covered |
+|---|---|---|---|---|
+| IdentityOwnership | Named owners and sponsors | 1004, 1024, 1036, 1061 | Partial | No record that separates a business owner from an executive sponsor |
+| IdentityOwnership | Agent identities | 1005, 1009, 1035, 1037, 1059, 1067 | Covered | |
+| AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069 | Covered | |
+| AccessControl | Periodic access reviews | none | Gap | No check yet; access review definitions are readable in Microsoft Graph |
+| DataProtection | Data policies and connectors | 1008, 1010, 1011, 1016, 1033, 1039, 1042, 1043, 1046†, 1053, 1056†, 1059, 1065 | Partial | Power Platform data (DLP) policies and tenant isolation aren't read ([design note](design-power-platform-connection.md)) |
+| DataProtection | Labels and oversharing | 1040, 1043, 1049, 1050, 1051 | Partial | Per-site review is manual |
+| Environments | Environment strategy and promotion | 1063, 1064 | Partial | Pipelines and dev/test stages aren't read; 1063 checks only the result in Production |
+| Environments | Managed environments and maker access | 1060, 1064, 1066 | Partial | Who can make agents in each environment, and sharing limits, aren't read |
+| Lifecycle | Intake, approval and go-live | 1002, 1006†, 1012, 1023†, 1041†, 1048, 1062, 1068 | Partial | Go-live approval is a process |
+| Lifecycle | Change and version control | 1038, 1048, 1063, 1066 | Partial | No baseline of agent package versions yet |
+| Lifecycle | Retirement | 1020, 1024 | Partial | Access left behind by blocked or disabled agents isn't checked yet |
+| ComplianceAudit | Responsible AI review | none | Gap | Process control |
+| ComplianceAudit | Audit logs captured and retained | 1044, 1047, 1054 | Covered | |
+| Monitoring | Usage, quality and adoption | 1001, 1018, 1020, 1052, 1054 | Partial | Answer quality isn't measured |
+| Monitoring | Incident and support model | none | Gap | Process control; see [manual-controls.md](manual-controls.md) |
+| Cost | Billing, budgets and consumption | 1013, 1014, 1015, 1025, 1026, 1027, 1032 | Partial | Resource-based policies and pay-as-you-go billing are manual |
+| Cost | Business value against a baseline | none | Gap | Needs a baseline your organization defines |
+
+G8, G10 and G11 near the top of this file name the "Power Platform API" as their data source. That was not
+borne out for classic data policies: see the [design note](design-power-platform-connection.md).

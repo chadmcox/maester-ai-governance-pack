@@ -23,6 +23,7 @@ function Test-MPAIGOV1002 {
         Severity     = 'Low',
         Permission   = 'Graph:Application:CopilotPackages.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

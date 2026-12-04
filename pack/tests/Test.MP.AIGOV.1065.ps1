@@ -6,10 +6,15 @@ function Test-MPAIGOV1065 {
     Reads properties.isWebSearchEnabledForKnowledge (a preview field) of each published agent from the Power
     Platform inventory through Azure Resource Graph. An agent with it on can answer from the public web, so
     its answers can include content you don't control, and user prompts leave your tenant to reach the search
-    service. This is a review list, not proof of a misconfiguration: web search is sometimes the point of the
-    agent. No published agents is a pass.
+    service. Web search is sometimes the point of the agent, so list the agents you accept in
+    AIGOV.ApprovedWebSearchAgents; they no longer fail. Entries are agent IDs, not display names, because names
+    can repeat. With the setting empty, every published agent with web search on is listed. No published agents is a pass.
+    .PARAMETER ApprovedAgentIds
+    Agent IDs (the inventory item ID) that may use public web search.
     .EXAMPLE
     Test-MPAIGOV1065
+    .EXAMPLE
+    Test-MPAIGOV1065 -ApprovedAgentIds '00000000-0000-0000-0000-000000000000'
     .LINK
     https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory
     .LINK
@@ -25,11 +30,18 @@ function Test-MPAIGOV1065 {
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:SC-7',
         Service      = 'Azure',
+        Permission   = 'Graph:Role:AI Reader | Graph:Role:Global Reader',
+        Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]
     [OutputType([bool])]
-    param()
+    param(
+        [MaesterParameter(Setting = 'AIGOV.ApprovedWebSearchAgents')]
+        [string[]]$ApprovedAgentIds = @()
+    )
+
+    $ApprovedAgentIds = @($ApprovedAgentIds | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
 
     try {
         $Inventory = Get-AIGovCopilotStudioAgent
@@ -45,23 +57,31 @@ function Test-MPAIGOV1065 {
     $EnvironmentNames = @{}
     foreach ($Environment in $Inventory.Environments) { $EnvironmentNames[[string]$Environment.environmentId] = [string]$Environment.environmentName }
     $Published = @($Inventory.Agents | Where-Object { [string]$_.lastPublishedAt })
+    $WebSearch = @($Published | Where-Object { $_.webSearchKnowledge -eq $true })
     $Findings = @(
-        $Published | Where-Object { $_.webSearchKnowledge -eq $true } | Select-Object `
+        $WebSearch | Where-Object { [string]$_.agentId -notin $ApprovedAgentIds } | Select-Object `
             @{ n = 'Agent'; e = { $_.displayName } },
+            @{ n = 'Agent ID'; e = { $_.agentId } },
             @{ n = 'Environment'; e = { $n = $EnvironmentNames[[string]$_.environmentId]; if ($n) { $n } else { $_.environmentId } } },
             @{ n = 'Owner'; e = { $_.ownerId } },
             @{ n = 'Authentication'; e = { $_.authentication } }
     )
 
+    $ApprovedCount = $WebSearch.Count - $Findings.Count
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. None of the $($Published.Count) published Copilot Studio agent(s) use public web search as a knowledge source."
+        $Pass = if ($ApprovedCount -gt 0) {
+            "Well done. $ApprovedCount of $($Published.Count) published Copilot Studio agent(s) use public web search, and all of them are listed in AIGOV.ApprovedWebSearchAgents."
+        } else {
+            "Well done. None of the $($Published.Count) published Copilot Studio agent(s) use public web search as a knowledge source."
+        }
+        Add-MtTestResultDetail -Result $Pass
         return $true
     }
 
     $Result = @(
-        "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) with public web search turned on as a knowledge source."
-        $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Authentication'
-        'This is a review list: confirm each agent is meant to answer from the public web.'
+        "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) with public web search turned on and not approved. Approved agents using web search: $ApprovedCount."
+        $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Agent ID', 'Environment', 'Owner', 'Authentication'
+        'Turn web search off, or add the agent ID to AIGOV.ApprovedWebSearchAgents if the agent is meant to answer from the public web.'
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Low'
     return $false

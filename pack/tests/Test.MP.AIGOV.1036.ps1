@@ -34,6 +34,7 @@ function Test-MPAIGOV1036 {
         Control      = 'nist-800-53-r5:AC-2',
         Permission   = 'Graph:Application:Application.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview',
         LongRunning
     )]

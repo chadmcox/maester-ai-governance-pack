@@ -34,6 +34,7 @@ function Test-MPAIGOV1054 {
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AU-6',
         Service      = 'Azure',
+        Tag          = ('AIGOV.ComplianceAudit', 'AIGOV.Monitoring'),
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]

@@ -46,6 +46,7 @@ function Test-MPAIGOV1034 {
         Control      = 'nist-800-53-r5:AC-6(5)',
         Permission   = 'Graph:Application:RoleManagement.Read.Directory|Graph:Application:User.Read.All',
         Service      = 'Graph',
+        Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]
