@@ -87,6 +87,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1070 | AI administration roles and agent access groups should have an active access review | Preview | Not yet validated, Graph |
 | MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Not yet validated, Graph |
 | MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Not yet validated, Graph |
+| MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Not yet validated, Graph |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
@@ -128,7 +129,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
 ```
 
-**Settings.** Fifteen tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** Sixteen tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -147,6 +148,7 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
 | `AIGOV.ApprovedWebSearchAgents` | empty (approves none); list agent IDs that may use public web search | MP.AIGOV.1065 |
 | `AIGOV.CopilotSettingBaseline` | `CopilotStudio_CUAEnabled=false`, `__CrossGeoDataMovement__=false`; empty skips | MP.AIGOV.1066 |
 | `AIGOV.MaxPendingRequestDays` | `14` days (1 to 365). Keep it shorter than the consent request expiry, or the test skips | MP.AIGOV.1072 |
+| `AIGOV.AgentPackageBaseline` | empty (test skips and prints current values) | MP.AIGOV.1073 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)
@@ -191,4 +193,5 @@ and NIST AI RMF. They are either process controls, or settings with no API that 
 | DSPM for AI is on, its recommendations are completed or dismissed on record, and reports are reviewed on a schedule; AI interactions are findable in eDiscovery | MS.SI.11.1–11.3, 11.6 | No documented API |
 | A data risk assessment was completed before turning on Copilot or agents | MS.SI.9.2; AI RMF MAP 1.1 | Process |
 | Agent package requests in the Microsoft 365 admin center don't wait too long | Pack review | MP.AIGOV.1072 ages admin consent requests only. Microsoft documents a package request time (`requestedDateTime`) in the `beta` Package API, but it hasn't been confirmed on a live tenant |
+| Tenant-built agent packages aren't owned only by people who have left | Pack review | On a test tenant (Dec 4, 2026) `owners` was filled on `shared` packages and empty on `lob` (organization-published) packages. No check is built on it yet. MP.AIGOV.1061 and MT.1122 cover owners of Copilot Studio agents, and MT.1204 covers owners of Entra agent identities and blueprints; neither reads package owners |
 | Agents are red-teamed in a sandbox before production; an incident response plan covers a compromised agent; a named owner decides which actions need human approval | CISA agentic; AI RMF MEASURE 2.7, MANAGE 2.4, GOVERN 2.1 | Process |
