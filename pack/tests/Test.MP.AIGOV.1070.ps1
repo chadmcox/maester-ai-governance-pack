@@ -103,15 +103,15 @@ function Test-MPAIGOV1070 {
     # Roles with at least one active or eligible assignment.
     $AssignedRoles = @(
         foreach ($RoleId in $Roles.Keys) {
-            $Request = @{ ApiVersion = 'v1.0'; Filter = "roleDefinitionId eq '$RoleId'"; DisableCache = $true }
+            $Filter = "roleDefinitionId eq '$RoleId'"
             $Holders = @()
             try {
                 try {
-                    $Holders += @(Invoke-MtGraphRequest @Request -RelativeUri 'roleManagement/directory/roleAssignmentScheduleInstances')
+                    $Holders += @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'roleManagement/directory/roleAssignmentScheduleInstances' -Filter $Filter -DisableCache)
                 } catch {
-                    $Holders += @(Invoke-MtGraphRequest @Request -RelativeUri 'roleManagement/directory/roleAssignments')
+                    $Holders += @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'roleManagement/directory/roleAssignments' -Filter $Filter -DisableCache)
                 }
-                $Holders += @(Invoke-MtGraphRequest @Request -RelativeUri 'roleManagement/directory/roleEligibilityScheduleInstances')
+                $Holders += @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'roleManagement/directory/roleEligibilityScheduleInstances' -Filter $Filter -DisableCache)
             } catch {
                 Write-Verbose "Couldn't read assignments for role $RoleId`: $($_.Exception.Message)"
                 if (@($Holders | Where-Object { $_ }).Count -eq 0) { $Unread.Add("assignments of $($Roles[$RoleId])") }
