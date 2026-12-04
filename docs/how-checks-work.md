@@ -1732,3 +1732,41 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 > [!NOTE]
 > Validated live Dec 1, 2026 as a user: passed (3 apps, no application permissions). The Fail branch is covered by unit tests only.
+
+<a id="mp-aigov-1070"></a>
+
+## MP.AIGOV.1070: AI administration roles and agent access groups should have an active access review
+
+> [!NOTE]
+> **Not yet validated.** Built from Microsoft Learn and covered by unit tests only. No live run.
+
+**Reads**
+
+| What | Call | Version | Documentation |
+|---|---|---|---|
+| Review definitions (100 per page with `$top`/`$skip`) | `GET identityGovernance/accessReviews/definitions` | v1.0 | [List definitions](https://learn.microsoft.com/graph/api/accessreviewset-list-definitions?view=graph-rest-1.0) |
+| `status`, `scope`, `instanceEnumerationScope` | same | v1.0 | [accessReviewScheduleDefinition](https://learn.microsoft.com/graph/api/resources/accessreviewscheduledefinition?view=graph-rest-1.0), [scope query formats](https://learn.microsoft.com/graph/accessreviews-scope-concept) |
+| Active and eligible role assignments | `roleManagement/directory/roleAssignmentScheduleInstances`, `roleEligibilityScheduleInstances` (falls back to `roleAssignments` for active) | v1.0 | [List roleEligibilityScheduleInstances](https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0) |
+| Agent and tool assignment groups | package `allowedUsersAndGroups`, `acquireUsersAndGroups` | v1.0 | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
+| Spending policy groups | `copilot/costManagement/spendingPolicies/{id}/.../assignedGroups` | **beta** | [List assigned groups](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups) |
+| License | Maester's `Get-MtLicenseInformation EntraID` | | [Access review licensing](https://learn.microsoft.com/entra/id-governance/access-reviews-overview#license-requirements) |
+
+**Rules**
+
+- A role needs a review only when it has at least one active or eligible assignment.
+- A role is covered when a counted review's query names `roleManagement` and the role's template ID. A group is covered when a query names `groups/{id}`.
+- A review counts when its `status` is `Initializing`, `NotStarted`, `Starting`, `InProgress`, `Completing` or `AutoReviewing`. Reviews of guests only or inactive users only don't count.
+- Only groups on agents and tools users can reach are checked. A deleted group is left to `MP.AIGOV.1021`.
+- Fails (Medium) for each uncovered role or group. Skips without Entra ID P2 or ID Governance, without permission to read reviews, or when nothing is uncovered but a source couldn't be read.
+
+**Permissions** (all needed): `AccessReview.Read.All`, `RoleManagement.Read.Directory`, `Organization.Read.All`, `CopilotPackages.Read.All`, `CopilotCostManagement-Policy.Read.All`, `CopilotCostManagement-Assignment.Read.All`, `Group.Read.All` (group names only). With a delegated sign-in, role reviews are returned only to Security Reader, Identity Governance Administrator, Privileged Role Administrator or Security Administrator.
+
+**Limits**
+
+- It doesn't judge reviewers, recurrence, whether decisions are applied, or whether every kind of principal is in scope. A review of service principals only still counts.
+- Whether a recurring series keeps an in-flight `status` between occurrences isn't confirmed. If it doesn't, the check reports a finding you can close by looking at the series.
+- What the API returns to a signed-in user without a supported role (an error or a shorter list) isn't confirmed.
+- Reviews created through PIM for Groups or access packages aren't matched.
+- Maester core has no test for access reviews of these roles or groups.
+
+**Licensing note:** Microsoft says access reviews need Entra ID Governance or Entra Suite, and some capabilities work with Entra ID P2.

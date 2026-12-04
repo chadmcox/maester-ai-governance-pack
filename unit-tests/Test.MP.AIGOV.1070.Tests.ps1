@@ -1,0 +1,97 @@
+BeforeAll {
+    . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownTable.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageKind.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1070.ps1"
+
+    $script:AiAdmin = 'd2562ede-74db-457e-a7b6-544e236ebb61'
+    $script:AgentGroup = '11111111-1111-1111-1111-111111111111'
+    $script:PolicyGroup = '22222222-2222-2222-2222-222222222222'
+
+    function New-Review([string]$Query, [string]$Status = 'InProgress') {
+        @{ id = [guid]::NewGuid().Guid; status = $Status; scope = @{ query = $Query } }
+    }
+
+    # AI Administrator has one holder; one agent group and one spending policy group exist.
+    function Set-ReviewRoute([object[]]$Reviews, [object[]]$Extra = @()) {
+        Set-AIGovGraphRoute ($Extra + @(
+                , @('^identityGovernance/accessReviews/definitions$', $Reviews)
+                , @('roleAssignmentScheduleInstances$', @(@{ id = 'a1' }), $AiAdmin)
+                , @('roleAssignmentScheduleInstances$', @())
+                , @('roleEligibilityScheduleInstances$', @())
+                , @('^copilot/admin/catalog/packages$', @(@{ id = 'p1'; displayName = 'HR agent'; elementTypes = @('DeclarativeCopilots'); availableTo = 'allowedForSome'; isBlocked = $false }))
+                , @('^copilot/admin/catalog/packages/p1$', @{ allowedUsersAndGroups = @(@{ resourceType = 'group'; resourceId = $AgentGroup }) })
+                , @('^copilot/costManagement/spendingPolicies$', @(@{ '@odata.type' = '#microsoft.graph.selectedGroupsSpendingPolicy'; id = 's1'; displayName = 'Pilot budget'; status = 'enabled' }))
+                , @('assignedGroups$', @(@{ id = $PolicyGroup; displayName = 'Budget users' }))
+                , @('^groups/', @{ displayName = 'HR agent users' })
+            ))
+    }
+
+    function Get-CoveringReview {
+        New-Review "/roleManagement/directory/roleDefinitions/$AiAdmin"
+        New-Review "/groups/$AgentGroup/transitiveMembers"
+        @{ status = 'InProgress'; scope = @{ resourceScopes = @(@{ query = "/groups/$PolicyGroup" }) } }
+    }
+}
+
+Describe 'Test-MPAIGOV1070' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        Mock Get-MtLicenseInformation { 'P2' }
+    }
+
+    It 'passes when an active review covers the role and both groups' {
+        Set-ReviewRoute @(Get-CoveringReview)
+        Test-MPAIGOV1070 | Should -Be $true
+    }
+
+    It 'fails and lists the role and groups when there are no reviews' {
+        Set-ReviewRoute @()
+        Test-MPAIGOV1070 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -match 'AI Administrator \| Directory role' -and
+            $Result -match 'HR agent users' -and $Result -match 'Budget users .*Spending policy group \| Pilot budget'
+        }
+    }
+
+    It 'does not require a review for a role nobody holds' {
+        Set-ReviewRoute @()
+        Test-MPAIGOV1070 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -notmatch 'Agent Registry Administrator' }
+    }
+
+    It 'ignores completed reviews and guest-only reviews' {
+        Set-ReviewRoute @(
+            New-Review "/roleManagement/directory/roleDefinitions/$AiAdmin" 'Completed'
+            New-Review "/groups/$AgentGroup/transitiveMembers/?`$filter=(userType eq 'Guest')"
+            New-Review "/groups/$PolicyGroup/transitiveMembers"
+        )
+        Test-MPAIGOV1070 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -match 'AI Administrator' -and $Result -match 'HR agent users' -and $Result -notmatch 'Budget users'
+        }
+    }
+
+    It 'skips without Entra ID P2 or ID Governance' {
+        Mock Get-MtLicenseInformation { 'P1' }
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotLicensedEntraIDP2OrGovernance' }
+    }
+
+    It 'skips NotAuthorized when reviews cannot be read' {
+        Set-AIGovGraphRoute @(, @('accessReviews', 'throw:403 Forbidden'))
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+    }
+
+    It 'skips as partial, not pass, when a source cannot be read' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(, @('spendingPolicies', 'throw:403 Forbidden'))
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check.*spending policy groups'
+        }
+    }
+}
