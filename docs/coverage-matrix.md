@@ -502,6 +502,8 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Blocked package still available or deployed; disabled agent identity, blueprint principal or agent user that keeps assignments, grants or credentials | `MP.AIGOV.1071` | Graph v1.0 package catalog, agent objects, app role assignments, permission grants, blueprint credentials | `MT.1204`–`MT.1206` check owners, sponsors and activity only | Built, not yet validated |
 | Admin consent request waiting longer than the configured number of days | `MP.AIGOV.1072` | Graph v1.0 app consent requests and admin consent request policy | none found for request age | Built, not yet validated |
 | Tenant-built agent or tool package added or changed since it was approved (version, element types, availability, deployment) | `MP.AIGOV.1073` | Graph v1.0 package catalog | none found | Built, not yet validated |
+| Suggested risk tier per agent, for manual classification | `tools/Get-AgentRiskTier.ps1` (information only) | Package catalog; Power Platform inventory; Defender local agents | none found | Built; run live Dec 4, 2026 (some signals not seen) |
+| Usage per tenant-built agent alongside spending policies | `tools/Get-AgentUsageReport.ps1` (information only; per-agent caps not checked) | Package detail; beta spending policies | none found | Built; run live Dec 4, 2026 |
 
 G8, G10 and G11 near the top of this file name the "Power Platform API" as their data source. That was not
 borne out for classic data policies: see the [design note](design-power-platform-connection.md).

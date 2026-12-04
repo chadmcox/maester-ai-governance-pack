@@ -1866,6 +1866,28 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 <a id="catalog-listing"></a>
 
+## Information-only reports
+
+| Field | Source | Status |
+| --- | --- | --- |
+| `availableTo`, `deployedTo`, `isBlocked`, `agentIdentityId`, `elementDetails` | [copilotPackageDetail](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagedetail) | v1.0 |
+| `activeUsers`, `lastUsedDateTime`, `totalSessions`, `totalRunTimeInHours`, `exceptionRate` | same page | v1.0 |
+| MCP tool `destructiveHint`, `openWorldHint` | `elementDetails` definitions, as `MP.AIGOV.1011` reads them (seen live) | v1.0 |
+| `orchestration`, `entraAgentId` | [Agent inventory](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory) | Generally available; the article carries a preview notice |
+| `powerPlatformConnectors` operations, `isWebSearchEnabledForKnowledge` | same page | Preview |
+| `localAgentMetadata.autoApprove`, `trustedProcess` | [Discover local AI agents](https://learn.microsoft.com/defender-endpoint/discover-local-ai-agents), as `MP.AIGOV.1055` reads them | Preview |
+| Spending policy `status` and type | [spendingPolicy](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicy) | Beta |
+
+The tier rule is this pack's own, written in the script help. It is not a Microsoft rating.
+
+Live, Dec 4, 2026 (one test tenant, read-only):
+
+- Risk tiers: 4 tenant-built agents, all available to everyone; 2 High, 2 Medium. 2 joined to the inventory.
+- Generative orchestration alone gives Medium, not High (changed after the first run).
+- No joined agent had connectors, so connector and maker-credential signals are unit-tested only.
+- Local agents: 4, none auto-approving or in an untrusted process.
+- Usage: 4 rows, all details read; 2 agents used. 21 enabled group spending policies, no all-users policy.
+
 ## How the package catalog is listed
 
 An unfiltered `GET copilot/admin/catalog/packages` returns only titles that contain an agent ([List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list)). On a test tenant (2026-12-04), 481 packages came back only from `?$filter=elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')`, including MCP servers published by the organization.
