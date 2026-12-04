@@ -1,5 +1,6 @@
 BeforeAll {
     # Stubs so the test needs neither a Graph sign-in nor the Graph module.
+    function Get-MgContext {}
     function Connect-MgGraph { param([string[]]$Scopes, [switch]$NoWelcome) }
     function Invoke-MgGraphRequest { param([string]$Method, [string]$Uri, [string]$OutputType) }
 
@@ -8,13 +9,14 @@ BeforeAll {
 
 Describe 'Get-PackageOpenQuestion' {
     BeforeEach {
+        Mock Get-MgContext {}
         Mock Connect-MgGraph {}
         Mock Write-Host {}
         Mock Invoke-MgGraphRequest {
             if ($Uri -match '\$filter=') {
                 return [pscustomobject]@{ value = @(
                         [pscustomobject]@{ id = 'p1'; displayName = 'Agent with skill'; type = 'custom'; elementTypes = @('DeclarativeCopilots', 'AgentSkills') }
-                        [pscustomobject]@{ id = 'p9'; displayName = 'Tool only'; type = 'custom'; elementTypes = @('AgentConnectors') }
+                        [pscustomobject]@{ id = 'p9'; displayName = 'Tool only'; type = 'lob'; elementTypes = @('AgentConnectors') }
                     )
                 }
             }
@@ -23,6 +25,9 @@ Describe 'Get-PackageOpenQuestion' {
             }
             if ($Uri -match '/packages/p2$') {
                 return [pscustomobject]@{ displayName = 'No owner'; type = 'shared' }
+            }
+            if ($Uri -match '/packages/p9$') {
+                return [pscustomobject]@{ displayName = 'Tool only'; type = 'lob'; owners = @() }
             }
             if ($Uri -match 'page2') {
                 return [pscustomobject]@{ value = @([pscustomobject]@{ id = 'p2'; displayName = 'No owner'; type = 'shared' }) }
@@ -36,11 +41,20 @@ Describe 'Get-PackageOpenQuestion' {
 
     It 'returns the packages only the tool filter found, and owners across pages' {
         $Rows = @(& $Tool)
-        $Rows.Count | Should -Be 3
+        $Rows.Count | Should -Be 4
         $Rows[0].DisplayName | Should -Be 'Tool only'
         $Rows[0].Question | Should -Be 'Missed by unfiltered list'
         $Rows[1].Detail | Should -Be 'user:u1'
         $Rows[2].Detail | Should -Be '(none returned)'
+        $Rows[3].DisplayName | Should -Be 'Tool only'
+    }
+
+    It 'signs in only when the current session lacks the permission' {
+        & $Tool | Out-Null
+        Should -Invoke Connect-MgGraph -Times 1 -Exactly
+        Mock Get-MgContext { [pscustomobject]@{ Scopes = @('CopilotPackages.Read.All') } }
+        & $Tool | Out-Null
+        Should -Invoke Connect-MgGraph -Times 1 -Exactly
     }
 
     It 'only sends GET requests, to the version asked for' {
