@@ -53,8 +53,7 @@ function Test-MPAIGOV1012 {
     try {
         Write-Verbose 'Reading the Copilot package catalog for packages with agent skill elements.'
         $Packages = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
-                -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'deployedTo')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'deployedTo')
         )
     } catch {
         $ErrorRecord = $_

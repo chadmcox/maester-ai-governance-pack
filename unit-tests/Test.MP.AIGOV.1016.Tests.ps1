@@ -1,4 +1,5 @@
 BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovCustomPackage.ps1"

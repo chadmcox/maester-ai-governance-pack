@@ -1,6 +1,7 @@
 # MP.AIGOV.1038 (MCP tool drift) and 1039 (MCP tool description hygiene) read the same catalog data.
 
 BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownTable.ps1"

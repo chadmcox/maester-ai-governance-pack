@@ -40,8 +40,7 @@ function Test-MPAIGOV1008 {
     try {
         Write-Verbose 'Reading the Copilot package catalog for packages with MCP server elements.'
         $Packages = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
-                -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'isBlocked')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'isBlocked')
         )
     } catch {
         $ErrorRecord = $_

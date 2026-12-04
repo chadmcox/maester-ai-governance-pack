@@ -124,8 +124,7 @@ function Test-MPAIGOV1070 {
     # Group ID -> what uses it.
     $PackageGroups = @{}
     try {
-        $Packages = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
-                -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'isBlocked'))
+        $Packages = @(Get-AIGovCatalogPackage -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'isBlocked'))
         $Candidates = @($Packages | Where-Object {
                 $_ -and $_.id -and (Get-AIGovPackageKind -ElementTypes $_.elementTypes) -ne 'App' -and (Test-AIGovPackageUserAccessible -Package $_)
             })

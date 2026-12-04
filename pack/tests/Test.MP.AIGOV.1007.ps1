@@ -50,8 +50,7 @@ function Test-MPAIGOV1007 {
     try {
         Write-Verbose 'Reading the Copilot package catalog for tenant-wide custom or external packages.'
         $Packages = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
-                -Select @('id', 'displayName', 'type', 'publisher', 'availableTo', 'deployedTo', 'elementTypes', 'isBlocked')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'type', 'publisher', 'availableTo', 'deployedTo', 'elementTypes', 'isBlocked')
         )
     } catch {
         $ErrorRecord = $_

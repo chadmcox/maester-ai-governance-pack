@@ -1866,3 +1866,13 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Which users or groups are in `allowedForSome` isn't compared, so adding a group isn't detected.
 - No Maester core test was found that compares agent packages with a baseline.
 
+<a id="catalog-listing"></a>
+
+## How the package catalog is listed
+
+An unfiltered `GET copilot/admin/catalog/packages` returns only titles that contain an agent ([List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list)). On a test tenant (2026-12-04), 481 packages came back only from `?$filter=elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')`, including MCP servers published by the organization.
+
+Since pack 0.20.0, `MP.AIGOV.1002`, `1007`, `1008`, `1010`, `1011`, `1012`, `1016`, `1020`, `1021`, `1038`, `1039`, `1070` and `1071` make both calls. Expect findings these checks didn't report before, and a new baseline entry for each tool `MP.AIGOV.1038` now sees. Validation notes dated before 2026-12-04 in the sections above were made with the unfiltered list only.
+
+`MP.AIGOV.1001`, `1003` and `1006` are about agents and still use the unfiltered list.
+
