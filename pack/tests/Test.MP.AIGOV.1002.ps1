@@ -33,8 +33,7 @@ function Test-MPAIGOV1002 {
     try {
         Write-Verbose 'Reading the Copilot package catalog for blocked packages with a pending request.'
         $Packages = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
-                -Select @('id', 'displayName', 'isBlocked', 'requestStatus', 'requestType')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'isBlocked', 'requestStatus', 'requestType')
         )
     } catch {
         $ErrorRecord = $_

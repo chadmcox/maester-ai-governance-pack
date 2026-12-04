@@ -1738,7 +1738,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 ## MP.AIGOV.1070: AI administration roles and agent access groups should have an active access review
 
 > [!NOTE]
-> **Not yet validated.** Built from Microsoft Learn and covered by unit tests only. No live run.
+> **Findings validated live 2026-12-04** (one test tenant, delegated sign-in). Failed for 3 directory roles and 23 groups. The tenant had one active review, of access package assignments. One flagged group is granted by that access package (see Limits). The pass path hasn't been run live.
 
 **Reads**
 
@@ -1766,7 +1766,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - It doesn't judge reviewers, recurrence, whether decisions are applied, or whether every kind of principal is in scope. A review of service principals only still counts.
 - Whether a recurring series keeps an in-flight `status` between occurrences isn't confirmed. If it doesn't, the check reports a finding you can close by looking at the series.
 - What the API returns to a signed-in user without a supported role (an error or a shorter list) isn't confirmed.
-- Reviews created through PIM for Groups or access packages aren't matched.
+- Reviews created through PIM for Groups or access packages aren't matched. Seen live: a group granted by a reviewed access package was still flagged. That review doesn't cover members added to the group directly.
 - Maester core has no test for access reviews of these roles or groups.
 
 **Licensing note:** Microsoft says access reviews need Entra ID Governance or Entra Suite, and some capabilities work with Entra ID P2.
@@ -1776,7 +1776,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 ## MP.AIGOV.1071: Blocked or disabled agents should not keep access
 
 > [!NOTE]
-> **Not yet validated.** Built from Microsoft Learn and covered by unit tests only. No live run.
+> **Partly validated live 2026-12-04** (one test tenant). Failed Low for 2 blocked Microsoft-published packages still `allowedForAll`. The tenant had no disabled agent identities (of 12) or blueprint principals (of 9) and no agent users, so the Medium branch is covered by unit tests only. The run found that `users/microsoft.graph.agentUser` rejects `$select=appId` with 400; fixed the same day and rerun.
 
 **Reads** (all `v1.0`)
 
@@ -1802,7 +1802,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 - Inherited permissions of agent identities aren't read (broad Graph permissions, including inherited ones, are `MP.AIGOV.1022`).
 - Directory roles, Azure roles, group memberships and SharePoint or Teams permissions aren't read.
-- Whether admins' normal blocking leaves `availableTo` set hasn't been checked live. If it does, expect many Low rows.
+- Blocking can leave `availableTo` set: live, 2 of 6 blocked packages were still `allowedForAll`. Microsoft says an unblocked agent [returns to its previous availability and deployment state](https://learn.microsoft.com/microsoft-agent-365/admin/manage-agents#actions-for-agent-365-agents), so a Low row means "who gets it back if someone unblocks it", not current access.
 - Whether blueprint credentials remain usable while the principal is disabled isn't claimed; they're reported as access left behind.
 - Maester core's agent identity tests (`MT.1204`–`MT.1206`) check owners, sponsors and sign-in activity, not what a disabled object still holds.
 
@@ -1811,7 +1811,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 ## MP.AIGOV.1072: Admin consent requests should be decided within the review limit
 
 > [!NOTE]
-> **Not yet validated.** Built from Microsoft Learn and covered by unit tests only. No live run.
+> **Only the skip path run live, 2026-12-04**: the admin consent workflow was off and no request was pending. A direct `GET` of the same list also returned no requests. The fail path is covered by unit tests only.
 
 **Reads** (all `v1.0`)
 
@@ -1840,7 +1840,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 ## MP.AIGOV.1073: Tenant-built agent packages should match the baseline you approved
 
 > [!NOTE]
-> **Not yet validated.** Built from Microsoft Learn and covered by unit tests only. No live run.
+> **Only the skip path run live, 2026-12-04** (no baseline configured). The comparison is covered by unit tests only.
 
 **Reads** (both `v1.0`)
 
@@ -1865,4 +1865,29 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Instructions, knowledge sources, actions and the package file aren't compared. MCP tool definitions are `MP.AIGOV.1038`.
 - Which users or groups are in `allowedForSome` isn't compared, so adding a group isn't detected.
 - No Maester core test was found that compares agent packages with a baseline.
+
+<a id="catalog-listing"></a>
+
+## How the package catalog is listed
+
+An unfiltered `GET copilot/admin/catalog/packages` returns only titles that contain an agent ([List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list)). On a test tenant (2026-12-04), 481 packages came back only from `?$filter=elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')`, including MCP servers published by the organization.
+
+Since pack 0.20.0, `MP.AIGOV.1002`, `1007`, `1008`, `1010`, `1011`, `1012`, `1016`, `1020`, `1021`, `1038`, `1039`, `1070` and `1071` make both calls. Expect findings these checks didn't report before, and a new baseline entry for each tool `MP.AIGOV.1038` now sees. Validation notes dated before 2026-12-04 in the sections above were made with the unfiltered list only.
+
+Live comparison, 2026-12-04, one test tenant (before → after the second call):
+
+| Check | Before | After | What was added |
+|---|---|---|---|
+| `1007` findings | 4 | 7 | Custom or external packages |
+| `1010` findings | 1 | 17 | 16 Microsoft-published packages that point to vendor hosts |
+| `1012` findings | 30 | 71 | 40 Microsoft-published skills and 1 published by the organization |
+| `1016` findings | 1 | 22 | 20 Microsoft-published and 1 organization package; 19 of the 22 rows are `ConnectionVault` |
+| `1021` findings | 7 | 8 | One group problem |
+| `1039` rows | 1 | 187 | 186 Microsoft-published tools with no behavior annotations |
+| `1070` findings | 25 | 26 | One group |
+| `1008`, `1011`, `1020` | pass | pass | More packages checked |
+
+`1071` found the 2 blocked packages only with the second call. The full pack (69 checks) took 17 minutes 40 seconds.
+
+`MP.AIGOV.1001`, `1003` and `1006` are about agents and still use the unfiltered list.
 

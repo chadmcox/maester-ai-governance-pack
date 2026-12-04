@@ -42,7 +42,7 @@ function Test-MPAIGOV1021 {
     try {
         Write-Verbose 'Reading the Copilot package catalog.'
         $Packages = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' -Select @('id', 'displayName', 'elementTypes')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'elementTypes')
         )
     } catch {
         $ErrorRecord = $_

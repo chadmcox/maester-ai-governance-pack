@@ -4,6 +4,7 @@
 
 BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1007.ps1"

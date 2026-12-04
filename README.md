@@ -19,7 +19,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 
 | ID | Title | Lifecycle | Status |
 | --- | --- | --- | --- |
-| MP.AIGOV.1001 | Agent catalog adoption is below a configurable threshold over the D90 report period | Preview | Adoption branch not yet validated, Graph only |
+| MP.AIGOV.1001 | Agent catalog adoption is below a configurable threshold over the D90 report period | Preview | Skips on a live catalog with agents ([open item](docs/pilot-and-open-questions.md)), Graph only |
 | MP.AIGOV.1002 | Blocked package has an open pending install or consent request | Preview | Validated, Graph only |
 | MP.AIGOV.1003 | Agent is assigned directly to users instead of via a group | Preview | Validated, Graph only |
 | MP.AIGOV.1004 | Agent identity, blueprint, or blueprint principal has exactly one sponsor and zero owners | Preview | Validated, Graph only |
@@ -84,10 +84,10 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1067 | Published Copilot Studio agents should have an active Microsoft Entra agent identity | Preview | Pass branch validated (live), Azure + Graph |
 | MP.AIGOV.1068 | Teams apps with a bot in the organization catalog should be reviewed | Preview | Pass branch validated (live), Graph |
 | MP.AIGOV.1069 | Teams apps in the organization catalog should not request application resource-specific permissions | Preview | Pass branch validated (live), Graph |
-| MP.AIGOV.1070 | AI administration roles and agent access groups should have an active access review | Preview | Not yet validated, Graph |
-| MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Not yet validated, Graph |
-| MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Not yet validated, Graph |
-| MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Not yet validated, Graph |
+| MP.AIGOV.1070 | AI administration roles and agent access groups should have an active access review | Preview | Findings validated live, Graph |
+| MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Blocked-package branch validated, Graph |
+| MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Only the skip path run live, Graph |
+| MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Only the skip path run live, Graph |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 

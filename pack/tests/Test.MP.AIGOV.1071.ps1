@@ -50,8 +50,7 @@ function Test-MPAIGOV1071 {
 
     # Blocked packages that are still available or deployed.
     try {
-        $Packages = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
-                -Select @('id', 'displayName', 'isBlocked', 'availableTo', 'deployedTo'))
+        $Packages = @(Get-AIGovCatalogPackage -Select @('id', 'displayName', 'isBlocked', 'availableTo', 'deployedTo'))
         $SourcesRead++
         foreach ($Package in $Packages) {
             if (-not $Package -or [string]$Package.isBlocked -ne 'true') { continue }
