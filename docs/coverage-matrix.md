@@ -512,14 +512,14 @@ borne out for classic data policies: see the [design note](design-power-platform
 
 | Condition | Test | Existing Maester test | Status |
 |---|---|---|---|
-| Blueprint owner is disabled, a guest or has no phishing-resistant method | `MP.AIGOV.1074` | none found for owner protection | Built, not yet validated |
-| Blueprint federated credential not on the approved list | `MP.AIGOV.1075` | `MT.1208` looks at secrets kept beside federated credentials, not at trust values | Built, not yet validated |
-| More agent identities per blueprint than the limit | `MP.AIGOV.1076` | none found | Built, not yet validated |
-| High-impact scope listed as inheritable | `MP.AIGOV.1077` | `MT.1211` covers allAllowed only | Built, not yet validated |
-| Unapproved grant on a blueprint principal | `MP.AIGOV.1078` | none found; `MP.AIGOV.1022` covers broad Graph permissions only | Built, not yet validated |
-| Agent identity in an unapproved or role-assignable group | `MP.AIGOV.1079` | `MT.1210` covers agent users; `MT.1209` covers directory roles | Built, not yet validated |
-| Broad Azure role held by an agent at subscription or management group scope | `MP.AIGOV.1080` | none found | Built, not yet validated |
-| Agent user without an approved need | `MP.AIGOV.1081` | `MT.1201` covers a missing parent only | Built, not yet validated |
+| Blueprint owner is disabled, a guest or has no phishing-resistant method | `MP.AIGOV.1074` | none found for owner protection | Built; pass run live (1 user owner); fail not yet validated |
+| Blueprint federated credential not on the approved list | `MP.AIGOV.1075` | `MT.1208` looks at secrets kept beside federated credentials, not at trust values | Built; pass and fail run live |
+| More agent identities per blueprint than the limit | `MP.AIGOV.1076` | none found | Built; pass run live; fail not yet validated |
+| High-impact scope listed as inheritable | `MP.AIGOV.1077` | `MT.1211` covers allAllowed only | Built; run live with no inheritable entries; fail not yet validated |
+| Unapproved grant on a blueprint principal | `MP.AIGOV.1078` | none found; `MP.AIGOV.1022` covers broad Graph permissions only | Built; pass and fail run live |
+| Agent identity in an unapproved or role-assignable group | `MP.AIGOV.1079` | `MT.1210` covers agent users; `MT.1209` covers directory roles | Built; run live with no group memberships; fail not yet validated |
+| Broad Azure role held by an agent at subscription or management group scope | `MP.AIGOV.1080` | none found | Built; partial-read skip run live; fail not yet validated |
+| Agent user without an approved need | `MP.AIGOV.1081` | `MT.1201` covers a missing parent only | Built; run live with no agent users; fail not yet validated |
 | Agent running as an ordinary app (known list); missing service record; unapproved foreign blueprint | `MP.AIGOV.1005`, `1023`, `1041` (extended) | as before | Built, not yet validated |
 | Disabled agent keeps memberships; agent access package never expires | `MP.AIGOV.1071`, `1070` (extended) | as before | Built, not yet validated |
 | Agent ID Administrator held permanently | no change: `MP.AIGOV.1034` already fails it | n/a | Already covered |

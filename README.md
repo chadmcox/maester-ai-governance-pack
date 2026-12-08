@@ -87,14 +87,14 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Blocked-package branch validated, Graph |
 | MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Only the skip path run live, Graph |
 | MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Only the skip path run live, Graph |
-| MP.AIGOV.1074 | Agent identity blueprint owners should be protected like privileged accounts | Preview | Not yet run live, Graph |
-| MP.AIGOV.1075 | Agent identity blueprint federated credentials should match approved workloads | Preview | Not yet run live, Graph |
-| MP.AIGOV.1076 | Agent identities sharing one blueprint credential should stay under your limit | Preview | Not yet run live, Graph |
-| MP.AIGOV.1077 | Agent identity blueprints should not list high-impact inheritable scopes | Preview | Not yet run live, Graph |
-| MP.AIGOV.1078 | Grants on agent identity blueprint principals should be approved | Preview | Not yet run live, Graph |
-| MP.AIGOV.1079 | Agent identities should only be members of approved groups | Preview | Not yet run live, Graph |
-| MP.AIGOV.1080 | Agent identities should not hold broad Azure roles at subscription or management group scope | Preview | Not yet run live, Graph and Azure |
-| MP.AIGOV.1081 | Agent users should exist only where a user account is needed | Preview | Not yet run live, Graph |
+| MP.AIGOV.1074 | Agent identity blueprint owners should be protected like privileged accounts | Preview | Pass run live (1 user owner); fail not yet validated, Graph |
+| MP.AIGOV.1075 | Agent identity blueprint federated credentials should match approved workloads | Preview | Pass and fail run live, Graph |
+| MP.AIGOV.1076 | Agent identities sharing one blueprint credential should stay under your limit | Preview | Pass run live; fail not yet validated, Graph |
+| MP.AIGOV.1077 | Agent identity blueprints should not list high-impact inheritable scopes | Preview | Run live with no inheritable entries; fail not yet validated, Graph |
+| MP.AIGOV.1078 | Grants on agent identity blueprint principals should be approved | Preview | Pass and fail run live, Graph |
+| MP.AIGOV.1079 | Agent identities should only be members of approved groups | Preview | Run live with no group memberships; fail not yet validated, Graph |
+| MP.AIGOV.1080 | Agent identities should not hold broad Azure roles at subscription or management group scope | Preview | Partial-read skip run live; fail not yet validated, Graph and Azure |
+| MP.AIGOV.1081 | Agent users should exist only where a user account is needed | Preview | Run live with no agent users; fail not yet validated, Graph |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 

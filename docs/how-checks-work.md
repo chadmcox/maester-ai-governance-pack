@@ -1134,7 +1134,7 @@ origin); NIST 800-53 SR-3, SA-9; AI RMF GOVERN 6.1.
 > was present. The test now skips with an explicit availability reason. Foreign-publisher
 > classification is not established by this tenant.
 
-**Added Dec 8, 2026 (not yet validated live):** `AIGOV.ApprovedForeignBlueprints` fails (High) any other-organization blueprint that is not listed, even when publisher data is missing.
+**Added Dec 8, 2026 (run live by calling the test directly: a non-matching list failed High, a wildcard list fell back to the publisher result):** `AIGOV.ApprovedForeignBlueprints` fails (High) any other-organization blueprint that is not listed, even when publisher data is missing.
 
 <a id="mp-aigov-1042"></a>
 
@@ -1939,7 +1939,7 @@ Owners that aren't users (for example service principals) are listed for review 
 Permissions: `Application.Read.All`, `User.Read.All`, `AuditLog.Read.All`.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit tests only.
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass with 1 user owner. The fail branch has unit tests only.
 
 <a id="mp-aigov-1075"></a>
 
@@ -1958,7 +1958,7 @@ you approve.
 Permissions: `Application.Read.All`.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit tests only.
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). With no list it skipped and listed 2 credentials; a wildcard list passed; a non-matching list failed (High, 2 rows).
 
 <a id="mp-aigov-1076"></a>
 
@@ -1975,7 +1975,7 @@ by hand.
 Permissions: `Application.Read.All`.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit tests only.
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass with 12 identities and the default limit of 10. The fail branch has unit tests only.
 
 <a id="mp-aigov-1077"></a>
 
@@ -1991,7 +1991,7 @@ inherited when it is also granted to the blueprint principal; this test reports 
 Permissions: `Application.Read.All`.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit tests only.
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass across 6 blueprints, but none listed inheritable permissions, so scope matching has unit tests only.
 
 <a id="mp-aigov-1078"></a>
 
@@ -2010,7 +2010,7 @@ MP.AIGOV.1022 reports broad Microsoft Graph permissions; this test covers every 
 Permissions: `Application.Read.All`, `Directory.Read.All`.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit tests only.
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). With no list it skipped and listed 9 grants; a wildcard list passed; a non-matching list failed (High, 9 rows).
 
 <a id="mp-aigov-1079"></a>
 
@@ -2026,7 +2026,7 @@ and lists them. Directory roles are left to MT.1209, and agent users to MT.1210.
 Permissions: `Application.Read.All`, `GroupMember.Read.All`.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit tests only.
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass across 12 identities, none of them in a group, so group findings have unit tests only.
 
 <a id="mp-aigov-1080"></a>
 
@@ -2046,7 +2046,7 @@ custom roles aren't evaluated. If management groups can't be read, a run with no
 Permissions: `Application.Read.All`, `User.Read.All`. Azure Reader at the scopes to check.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit tests only.
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). The Resource Graph query ran with no findings; listing management groups returned 403, so the check skipped as designed. Findings and management group reads have unit tests only.
 
 <a id="mp-aigov-1081"></a>
 
@@ -2062,4 +2062,4 @@ An agent user with no parent agent identity is MT.1201.
 Permissions: `User.Read.All`.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit tests only.
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). The tenant had no agent users, so findings have unit tests only.
