@@ -11,6 +11,11 @@ function Test-MPAIGOV1070 {
     - Each group that a reachable agent or tool is assigned to (the groups MP.AIGOV.1021 checks).
     - Each group behind an enabled spending policy (the groups MP.AIGOV.1014 checks; beta API).
 
+    It also reports entitlement management assignment policies for all agent identities
+    (allowedTargetScope allDirectoryAgentIdentities) whose assignments never expire
+    (GET identityGovernance/entitlementManagement/assignmentPolicies, v1.0). Policies that target specific or
+    all service principals aren't evaluated.
+
     Active means a status of Initializing, NotStarted, Starting, InProgress, Completing or
     AutoReviewing. Reviews of guests only or inactive users only don't count. The check doesn't judge
     reviewers, how often the review recurs, whether decisions are applied, or whether it covers every
@@ -34,7 +39,7 @@ function Test-MPAIGOV1070 {
         ResourceType = 'DirectoryRole',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-6(7)',
-        Permission   = ('Graph:Application:AccessReview.Read.All', 'Graph:Application:RoleManagement.Read.Directory', 'Graph:Application:Organization.Read.All', 'Graph:Application:CopilotPackages.Read.All', 'Graph:Application:CopilotCostManagement-Policy.Read.All', 'Graph:Application:CopilotCostManagement-Assignment.Read.All', 'Graph:Application:Group.Read.All'),
+        Permission   = ('Graph:Application:AccessReview.Read.All', 'Graph:Application:RoleManagement.Read.Directory', 'Graph:Application:Organization.Read.All', 'Graph:Application:CopilotPackages.Read.All', 'Graph:Application:CopilotCostManagement-Policy.Read.All', 'Graph:Application:CopilotCostManagement-Assignment.Read.All', 'Graph:Application:Group.Read.All', 'Graph:Application:EntitlementManagement.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',
@@ -169,7 +174,20 @@ function Test-MPAIGOV1070 {
         $Unread.Add('spending policy groups')
     }
 
+    $OpenPolicies = @()
+    try {
+        $OpenPolicies = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'identityGovernance/entitlementManagement/assignmentPolicies' `
+                -QueryParameters @{ '$expand' = 'accessPackage' } -DisableCache |
+                Where-Object { $_ -and [string]$_.allowedTargetScope -eq 'allDirectoryAgentIdentities' -and [string]$_.expiration.type -eq 'noExpiration' })
+    } catch {
+        Write-Verbose "Couldn't read access package assignment policies: $($_.Exception.Message)"
+        $Unread.Add('access package assignment policies')
+    }
+
     $Findings = @(
+        foreach ($Policy in $OpenPolicies) {
+            [pscustomobject]@{ Item = "$($Policy.accessPackage.displayName) / $($Policy.displayName)"; Type = 'Agent access package policy with no expiration'; 'Used by' = '-' }
+        }
         foreach ($RoleId in $AssignedRoles) {
             $Covered = @($Queries | Where-Object { $_ -match 'roleManagement' -and $_ -match [regex]::Escape($RoleId) })
             if ($Covered.Count -eq 0) {
@@ -205,7 +223,7 @@ function Test-MPAIGOV1070 {
 
     if ($Findings.Count -gt 0) {
         $Result = @(
-            "Found $($Findings.Count) role(s) or group(s) with no active access review."
+            "Found $($Findings.Count) role(s) or group(s) with no active access review, or agent access package policies with no expiration."
             $Findings | ConvertTo-AIGovMarkdownTable -Property 'Item', 'Type', 'Used by'
             if ($Findings.Type -contains 'Directory role') {
                 'With a delegated sign-in, Microsoft returns role reviews only to some roles (for example Security Reader). ' +

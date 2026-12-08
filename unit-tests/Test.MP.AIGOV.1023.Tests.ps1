@@ -30,6 +30,15 @@ Describe 'Test-MPAIGOV1023' {
         }
     }
 
+    It 'flags a missing service record only when it is required' {
+        Set-AIGovGraphRoute @(
+            , @('agentIdentity$', @())
+            , @('agentIdentityBlueprint$', @([pscustomobject]@{ id = 'b1'; displayName = 'Expense Assistant'; description = 'Answers expense policy questions for Finance.' }))
+        )
+        Test-MPAIGOV1023 -RequireServiceManagementReference $true | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No service record' }
+    }
+
     It 'skips with NotAuthorized on a 403' {
         Mock Invoke-MtGraphRequest { throw [System.Exception]::new('403 Forbidden') }
         Test-MPAIGOV1023 | Should -BeNullOrEmpty

@@ -16,6 +16,7 @@ BeforeAll {
                 , @('^servicePrincipals/microsoft\.graph\.agentIdentityBlueprintPrincipal$', $Principals)
                 , @('^users/microsoft\.graph\.agentUser$', $Users)
                 , @('appRoleAssignments$', @())
+                , @('(transitiveMemberOf|memberOf)$', @())
                 , @('oauth2PermissionGrants$', @())
             ))
     }
@@ -57,6 +58,13 @@ Describe 'Test-MPAIGOV1071' {
             $Result -match 'Old user \(u1\) \| Agent user \| Medium \| 1 delegated' -and
             $Result -match 'Old blueprint \(bp1\) \| Blueprint principal \| Medium \| 1 unexpired'
         }
+    }
+
+    It 'fails for a disabled identity that keeps a group membership' {
+        Set-RetiredRoute -Identities @(@{ id = 'i1'; displayName = 'Old identity'; accountEnabled = $false }) `
+            -Extra @(, @('^servicePrincipals/i1/microsoft\.graph\.agentIdentity/transitiveMemberOf$', @(@{ '@odata.type' = '#microsoft.graph.group'; id = 'g1' })))
+        Test-MPAIGOV1071 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '1 group or role membership' }
     }
 
     It 'does not select appId on agent users, which Graph rejects with 400' {
