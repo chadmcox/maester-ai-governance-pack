@@ -73,7 +73,7 @@ jobs:
           $config.Run.PassThru = $true
           $config.Output.Verbosity = 'Detailed'
           $result = Invoke-Pester -Configuration $config
-          if ($result.FailedCount -gt 0) {
-            Write-Error "$($result.FailedCount) Pester test(s) failed."
+          if ($result.Result -ne 'Passed' -or $result.TotalCount -eq 0) {
+            Write-Error "Pester did not complete successfully: $($result.Result), $($result.FailedCount) failed, $($result.TotalCount) discovered."
             exit 1
           }

@@ -3,6 +3,11 @@
 > `MP.AIGOV.1001` was removed on Dec 4, 2026: the usage report it read has no agent activity column. What follows
 > about it is the original plan.
 
+The pilot and build-order sections are historical decisions, not the current pack scope. The pack now contains
+76 Preview checks, including billing, MCP and non-Graph checks. Use the [README](../README.md) and
+[check details](how-checks-work.md) for current behavior; the [open-items table](#open-items-dec-4-2026)
+records remaining live questions. Offline unit tests do not close those questions.
+
 Revision 2 — approved for Phase 2 with the fixes below applied. Renumbered to
 `MP.AIGOV.1001`–`1007` (contiguous; nothing has shipped, so no gap-numbering is
 preserved from the prior draft).

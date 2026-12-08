@@ -33,8 +33,10 @@ function Get-GraphPage([string]$Uri) {
     } while ($Uri)
 }
 
-if ((Get-MgContext).Scopes -notcontains 'CopilotPackages.Read.All') {
-    Connect-MgGraph -Scopes 'CopilotPackages.Read.All', 'CopilotCostManagement-Policy.Read.All' -NoWelcome
+$RequiredScopes = @('CopilotPackages.Read.All', 'CopilotCostManagement-Policy.Read.All')
+$GrantedScopes = (Get-MgContext).Scopes
+if (@($RequiredScopes | Where-Object { $_ -notin $GrantedScopes }).Count -gt 0) {
+    Connect-MgGraph -Scopes $RequiredScopes -NoWelcome
 }
 
 try {

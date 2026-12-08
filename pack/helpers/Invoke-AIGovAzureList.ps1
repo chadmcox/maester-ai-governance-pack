@@ -4,9 +4,10 @@ function Invoke-AIGovAzureList {
     Returns every item of an Azure Resource Manager list call, following nextLink.
     .DESCRIPTION
     Calls Invoke-MtAzureRequest and follows nextLink until the last page. Returns $null when Azure
-    Resource Manager answers 401 or 403 (Invoke-MtAzureRequest returns $null for those), and an empty
-    array when the list is empty, so callers can tell "no items" apart from "couldn't look".
-    Other errors are left to the caller.
+    Resource Manager answers 401 or 403 on any page (Invoke-MtAzureRequest returns $null for those),
+    and an empty array when the list is empty, so callers can tell "no items" apart from "couldn't look".
+    A repeated nextLink throws instead of looping or returning partial data. Other errors are left to
+    the caller.
 
     Invoke-MtAzureRequest always adds ?api-version=, so the rest of the nextLink query (the skip token)
     rides along in -ApiVersion.
@@ -29,25 +30,24 @@ function Invoke-AIGovAzureList {
 
     $Path = $RelativeUri
     $Version = $ApiVersion
-    $Pages = 0
     $Denied = $false
+    $SeenLinks = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $Items = @(
         do {
             $Next = $null
             $Response = Invoke-MtAzureRequest -RelativeUri $Path -ApiVersion $Version
             if ($null -eq $Response) { $Denied = $true; break }
             $Response.value | Where-Object { $null -ne $_ }
-            $Pages++
-
             $Next = [string]$Response.nextLink
             if ($Next) {
+                if (-not $SeenLinks.Add($Next)) { throw "Azure list returned a repeated nextLink: $Path" }
                 $Uri = [uri]$Next
                 $Path = $Uri.AbsolutePath
                 $Rest = @($Uri.Query.TrimStart('?') -split '&' | Where-Object { $_ -and $_ -notmatch '^api-version=' })
                 $Version = (@($ApiVersion) + $Rest) -join '&'
             }
-        } while ($Next -and $Pages -lt 100)
+        } while ($Next)
     )
-    if ($Denied -and $Pages -eq 0) { return $null }
+    if ($Denied) { return $null }
     , $Items
 }
