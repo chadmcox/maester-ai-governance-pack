@@ -40,6 +40,9 @@ local Markdown links, check-detail anchors, the README check index and manifest 
 coverage does not prove that a live API, tenant permission, license or service connection works. Historical
 tenant results below were not rerun by these tests; remaining live gaps are kept explicit.
 
+CI also compares the copied high-risk permission list with a pinned Maester source file. That parity check
+requires a sibling `maester-src` checkout locally; it skips when absent locally but fails if missing in CI.
+
 ## Tests
 
 In the Maester report, each test's page says why the check matters and how to fix it. What each check reads,
