@@ -2,6 +2,7 @@ BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownTable.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovApproved.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1041.ps1"
 
     $script:Tenant = '00000000-0000-0000-0000-00000000aaaa'
@@ -47,6 +48,17 @@ Describe 'Test-MPAIGOV1041' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'verifiedPublisher'
         }
+    }
+
+    It 'fails High for an unapproved foreign blueprint even without publisher data' {
+        Set-AIGovGraphRoute @(
+            , @('^organization$', @(@{ id = $Tenant }))
+            , @('agentIdentityBlueprintPrincipal', @(
+                    @{ id = 's3'; displayName = 'Vendor'; appId = 'a3'; appOwnerOrganizationId = 'vendor-tenant' }
+                ))
+        )
+        Test-MPAIGOV1041 -ApprovedForeignBlueprints 'other' | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'High' -and $Result -match 'not on the approved list' }
     }
 
     It 'skips with a schema reason when selecting verifiedPublisher is unsupported' {

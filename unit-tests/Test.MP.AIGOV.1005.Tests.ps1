@@ -1,0 +1,37 @@
+BeforeAll {
+    . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1005.ps1"
+
+    $script:Known = '33333333-3333-3333-3333-333333333333'
+}
+
+Describe 'Test-MPAIGOV1005' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+    }
+
+    It 'passes when no tagged service principal is found' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals', @())
+        )
+        Test-MPAIGOV1005 | Should -Be $true
+    }
+
+    It 'fails Medium for a known agent app that is a plain service principal' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals$', @(@{ id = 'sp1'; appId = $Known; displayName = 'Home grown agent' }), '^appId eq')
+            , @('^servicePrincipals', @())
+        )
+        Test-MPAIGOV1005 -KnownAgentAppIds $Known | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Home grown agent' }
+    }
+
+    It 'passes when the known agent app is an agent identity' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @(@{ id = 'sp1' }))
+            , @('^servicePrincipals$', @(@{ id = 'sp1'; appId = $Known; displayName = 'Agent' }), '^appId eq')
+            , @('^servicePrincipals', @())
+        )
+        Test-MPAIGOV1005 -KnownAgentAppIds $Known | Should -Be $true
+    }
+}

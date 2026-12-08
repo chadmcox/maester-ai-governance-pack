@@ -15,6 +15,10 @@ function Test-MPAIGOV1041 {
 
     MT.1207 checks whether foreign blueprint principals hold privileged directory roles; this test
     checks who published them.
+
+    AIGOV.ApprovedForeignBlueprints (optional) lists the app IDs of blueprints from other organizations that you
+    approved. When set, a blueprint principal from another organization (Microsoft's own excluded) that isn't
+    listed fails (High), even when publisher information isn't returned.
     .EXAMPLE
     Test-MPAIGOV1041
     .LINK
@@ -36,7 +40,10 @@ function Test-MPAIGOV1041 {
     )]
     [CmdletBinding()]
     [OutputType([bool])]
-    param()
+    param(
+        [MaesterParameter(Setting = 'AIGOV.ApprovedForeignBlueprints')]
+        [string[]]$ApprovedForeignBlueprints = @()
+    )
 
     # Microsoft's first-party app-owning tenants.
     $MicrosoftTenants = @('f8cdef31-a31e-4b4a-93e4-5f571e91255a', '72f988bf-86f1-41af-91ab-2d7cd011db47')
@@ -65,7 +72,21 @@ function Test-MPAIGOV1041 {
         return $null
     }
 
-    if ($Principals.Count -gt 0 -and @($Principals | Where-Object { $_.verifiedPublisher.verifiedPublisherId }).Count -eq 0) {
+    $Foreign = @(
+        $Principals | Where-Object {
+            $Owner = [string]$_.appOwnerOrganizationId
+            -not [string]::IsNullOrWhiteSpace($Owner) -and $Owner -ne $TenantId -and $Owner -notin $MicrosoftTenants
+        }
+    )
+    $Approved = @($ApprovedForeignBlueprints | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $NotApproved = @{}
+    if ($Approved.Count -gt 0) {
+        $Foreign | Where-Object { -not (Test-AIGovApproved -Value ([string]$_.appId) -Approved $Approved) } |
+            ForEach-Object { $NotApproved[[string]$_.appId] = $true }
+    }
+
+    $PublisherUnavailable = $Principals.Count -gt 0 -and @($Principals | Where-Object { $_.verifiedPublisher.verifiedPublisherId }).Count -eq 0
+    if ($PublisherUnavailable -and $NotApproved.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "None of the $($Principals.Count) blueprint principal(s) returns a populated verifiedPublisher ID. " +
             'This response cannot distinguish unverified publishers from unavailable publisher metadata; review publisher verification manually.'
@@ -73,32 +94,37 @@ function Test-MPAIGOV1041 {
         return $null
     }
 
-    $Foreign = @(
-        $Principals | Where-Object {
-            $Owner = [string]$_.appOwnerOrganizationId
-            -not [string]::IsNullOrWhiteSpace($Owner) -and $Owner -ne $TenantId -and $Owner -notin $MicrosoftTenants
+    $Findings = @(
+        foreach ($Principal in $Foreign) {
+            $Issues = @(
+                if ($NotApproved.ContainsKey([string]$Principal.appId)) { 'not on the approved list' }
+                if (-not $PublisherUnavailable -and [string]::IsNullOrWhiteSpace([string]$Principal.verifiedPublisher.verifiedPublisherId)) { 'no verified publisher' }
+            )
+            if ($Issues.Count -gt 0) {
+                $Principal | Select-Object @{ n = 'Blueprint principal'; e = { [string]$_.displayName } },
+                    @{ n = 'App ID'; e = { [string]$_.appId } },
+                    @{ n = 'Owner tenant'; e = { [string]$_.appOwnerOrganizationId } },
+                    @{ n = 'Issue'; e = { $Issues -join '; ' } }
+            }
         }
     )
-    $Unverified = @(
-        $Foreign | Where-Object { [string]::IsNullOrWhiteSpace([string]$_.verifiedPublisher.verifiedPublisherId) } |
-            Select-Object @{ n = 'Blueprint principal'; e = { [string]$_.displayName } },
-                @{ n = 'App ID'; e = { [string]$_.appId } },
-                @{ n = 'Owner tenant'; e = { [string]$_.appOwnerOrganizationId } }
-    )
 
-    if ($Unverified.Count -eq 0) {
+    if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            "Well done. All $($Foreign.Count) agent identity blueprint principal(s) from other organizations have a verified publisher " +
+            "Well done. All $($Foreign.Count) agent identity blueprint principal(s) from other organizations pass " +
             "($($Principals.Count) blueprint principal(s) checked)."
         )
         return $true
     }
 
-    $Result = @(
-        "Found $($Unverified.Count) of $($Foreign.Count) agent identity blueprint principal(s) from other organizations with no verified publisher. " +
+    $Note = if ($PublisherUnavailable) { 'Publisher information was not returned, so only the approved list was checked.' }
+    $Result = (@(
+        "Found $($Findings.Count) of $($Foreign.Count) agent identity blueprint principal(s) from other organizations that are not approved or have no verified publisher. " +
         'Confirm each vendor, then remove the ones you did not approve.'
-        $Unverified | ConvertTo-AIGovMarkdownTable -Property 'Blueprint principal', 'App ID', 'Owner tenant'
-    ) -join "`n`n"
-    Add-MtTestResultDetail -Result $Result -Severity 'Medium'
+        $Findings | ConvertTo-AIGovMarkdownTable -Property 'Blueprint principal', 'App ID', 'Owner tenant', 'Issue'
+        $Note
+    ) | Where-Object { $_ }) -join "`n`n"
+    $Severity = if ($NotApproved.Count -gt 0) { 'High' } else { 'Medium' }
+    Add-MtTestResultDetail -Result $Result -Severity $Severity
     return $false
 }

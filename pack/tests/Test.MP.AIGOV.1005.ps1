@@ -9,6 +9,9 @@ function Test-MPAIGOV1005 {
     migration path: Microsoft has not published an in-place way to convert a classic service principal
     into an Agent ID. Tag-based, not a cross-reference against a separate bot list. Graph only, no
     Agent 365 license required.
+
+    AIGOV.KnownAgentAppIds (optional) lists app IDs you know belong to agents. A listed app whose service
+    principal isn't an agent identity or blueprint principal is reported too (Medium), whatever its tags.
     .EXAMPLE
     Test-MPAIGOV1005
     .LINK
@@ -29,7 +32,10 @@ function Test-MPAIGOV1005 {
     )]
     [CmdletBinding()]
     [OutputType([bool])]
-    param()
+    param(
+        [MaesterParameter(Setting = 'AIGOV.KnownAgentAppIds')]
+        [string[]]$KnownAgentAppIds = @()
+    )
 
     try {
         Write-Verbose 'Reading Agent Identities and Blueprint Principals to exclude them from the classic tag search.'
@@ -70,17 +76,29 @@ function Test-MPAIGOV1005 {
             }
         }
 
+        $KnownCount = 0
+        foreach ($AppId in @($KnownAgentAppIds | Where-Object { $_ -as [guid] } | Sort-Object -Unique)) {
+            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'servicePrincipals' -Filter "appId eq '$AppId'" -Select @('id', 'appId', 'displayName') |
+                Where-Object { $_ -and $_.id -and -not $AgentIdObjectIds.ContainsKey([string]$_.id) } | ForEach-Object {
+                    $ClassicAgents[[string]$_.id] = $_
+                    $KnownCount++
+                }
+        }
+
         Write-Verbose "Found $($ClassicAgents.Count) classic Copilot Studio service principal(s) without an Agent ID registration."
 
         if ($ClassicAgents.Count -eq 0) {
             Add-MtTestResultDetail -Result (
-                'Well done. No classic Copilot Studio service principals were found without a corresponding Agent ID registration.'
+                'Well done. No classic Copilot Studio service principals were found without a corresponding Agent ID registration, and every known agent app ID uses Agent ID.'
             )
             return $true
         }
 
-        $Result = "Found $($ClassicAgents.Count) classic Copilot Studio service principal(s) with no Agent ID registration."
+        $Result = "Found $($ClassicAgents.Count) service principal(s) (classic Copilot Studio or known agents) with no Agent ID registration."
         $Result += "`n`nThis describes a current state, not a required migration: Microsoft has not published an in-place way to convert these."
+        if ($KnownCount -gt 0) {
+            $Result += "`n`n$KnownCount of these are on AIGOV.KnownAgentAppIds: move them to a blueprint and agent identity."
+        }
         $Result += "`n`n| Object ID | App ID | Display name |"
         $Result += "`n| --- | --- | --- |"
         foreach ($Agent in $ClassicAgents.Values) {
@@ -91,7 +109,8 @@ function Test-MPAIGOV1005 {
             $Result += "`n| $([string]$Agent.id) | $([string]$Agent.appId) | $DisplayName |"
         }
 
-        Add-MtTestResultDetail -Result $Result -Severity 'Info'
+        $Severity = if ($KnownCount -gt 0) { 'Medium' } else { 'Info' }
+        Add-MtTestResultDetail -Result $Result -Severity $Severity
         return $false
     } catch {
         $ErrorRecord = $_
