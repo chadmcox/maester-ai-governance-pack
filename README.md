@@ -13,6 +13,8 @@ the installed pack -- see the comment in
 
 ## Tests
 
+[`catalog.csv`](catalog.csv) lists every test in plain language: severity, area, title, why it matters, action, Microsoft Learn link and permissions.
+
 In the Maester report, each test's page says why the check matters and how to fix it. What each check reads,
 its exact pass and fail rules, its settings and the notes from live test runs are in
 [`docs/how-checks-work.md`](docs/how-checks-work.md).
