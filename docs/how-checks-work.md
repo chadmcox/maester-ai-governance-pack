@@ -1864,6 +1864,156 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Which users or groups are in `allowedForSome` isn't compared, so adding a group isn't detected.
 - No Maester core test was found that compares agent packages with a baseline.
 
+<a id="mp-aigov-1074"></a>
+
+## MP.AIGOV.1074: Foundry ACS guardrails should check tool calls and tool results
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data), and the guardrail shape follows Microsoft's reference, not a live sample. Validate with an ACS-format guardrail: one that binds `input` and `output` only (expect Fail), then one that also binds `pre_tool_call` and `post_tool_call` (expect Pass).
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Foundry and Azure OpenAI accounts | Azure Resource Graph, `Microsoft.CognitiveServices/accounts` of kind `OpenAI` or `AIServices` | Same as `MP.AIGOV.1046`–`1048` |
+| Guardrails (RAI policies) of each account | `GET {account}/raiPolicies`, api-version `2026-11-15-preview` | [accounts/raiPolicies 2026-11-15-preview](https://learn.microsoft.com/azure/templates/microsoft.cognitiveservices/2026-11-15-preview/accounts/raipolicies) |
+
+**Rules**
+
+- A guardrail is in ACS format when `properties.format` is `ACS`. Its manifest is `properties.acs`, and `intervention_points` holds one binding per point it checks.
+- **Medium:** an ACS guardrail has no `pre_tool_call` binding (tool call arguments aren't checked), no `post_tool_call` binding (tool results aren't checked), or no manifest in the response.
+- Guardrails with no format, or the older content-filter format, are counted in a note and not judged.
+- Accounts whose policies can't be read are named in a note. When none can be read (no Reader role, or a region or cloud without api-version `2026-11-15-preview`), the test skips. No accounts, or no ACS guardrail, is a pass.
+
+**Permissions:** Reader on the subscriptions (Azure).
+
+**Limits**
+
+- The binding is checked, not the Rego policy behind it. A binding that allows everything passes.
+- Whether a hosted agent uses the guardrail isn't read: hosted agents aren't Azure Resource Manager resources (see `MP.AIGOV.1056`).
+- Preview API: Microsoft says the stable `2026-11-01` version removes `format`, `acs`, `acsRegos` and `customExternalSafetyProviders`, so this test needs the preview version. If Microsoft changes the shape, the test can skip or misjudge.
+- Content-filter guardrails with a tool-call source (`PreToolCall`, `PostToolCall`) aren't read until a live sample confirms their filter names.
+- No Maester core test was found for Foundry guardrails.
+
+Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent goal hijack, including injection through tool results) and ASI02; NIST 800-53 SI-10 (information input validation).
+
+<a id="mp-aigov-1075"></a>
+
+## MP.AIGOV.1075: Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Validate on a subscription with an ACS guardrail: with no assignment (expect Fail), then with either built-in policy assigned in `Audit` (expect Pass).
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Accounts with an ACS-format guardrail | Azure Resource Graph, then `GET {account}/raiPolicies`, api-version `2026-11-15-preview` | As `MP.AIGOV.1074` |
+| Policy assignments of those subscriptions, including inherited ones | `GET /subscriptions/{id}/providers/Microsoft.Authorization/policyAssignments`, api-version `2023-04-01` | [Policy Assignments - List](https://learn.microsoft.com/rest/api/policy/policy-assignments/list) |
+| Contents of an assigned initiative | `GET` its `policySetDefinitions` id, once per initiative | [Policy Set Definitions - Get](https://learn.microsoft.com/rest/api/policy/policy-set-definitions/get) |
+
+**Rules**
+
+- A subscription is covered when an assignment of one of these preview built-ins applies to all of it: [Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline (`9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf`), or should satisfy an ACS policy baseline without automatic changes (`11f7e854-02de-41b2-a10e-0bad91fcea42`). Direct assignments and assignments through an initiative count.
+- An assignment doesn't count when it is `DoNotEnforce`, has its `effect` parameter set to `Disabled`, lists the subscription in `notScopes`, or applies only to a resource group or resource. `Audit` counts.
+- **Low:** a subscription with an ACS guardrail and no covering assignment.
+- No accounts, or no ACS guardrail, is a pass. Skips when no RAI policy, or no subscription's assignments, can be read.
+
+**Permissions:** Reader on the subscriptions (Azure). Reader includes reading policy assignments.
+
+**Limits**
+
+- Which baseline guardrail the assignment points at isn't read, and neither are policy exemptions or whether an initiative disables the policy through a parameter.
+- Both definitions are preview and may not be offered in every region or cloud.
+- Subscriptions without an ACS guardrail aren't checked, so this doesn't tell you to start using ACS.
+
+<a id="mp-aigov-1076"></a>
+
+## MP.AIGOV.1076: Subscriptions with Foundry accounts should assign an Azure Policy that limits agent kinds or tools
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Validate on a subscription with a Foundry account: with no assignment (expect Fail), then with one of the three policies assigned in `Audit` (expect Pass).
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Foundry accounts (kind `AIServices`) | Azure Resource Graph, `Microsoft.CognitiveServices/accounts` | As `MP.AIGOV.1046`–`1048` |
+| Policy assignments of those subscriptions, including inherited ones | `GET /subscriptions/{id}/providers/Microsoft.Authorization/policyAssignments`, api-version `2023-04-01` | [Policy Assignments - List](https://learn.microsoft.com/rest/api/policy/policy-assignments/list) |
+
+**Rules**
+
+- A subscription is covered when an enforced assignment of at least one of these preview built-ins applies to all of it: allowed agent kinds (`85455646-5d02-433e-a42d-265151140427`), denied agent kinds (`b6ca2367-8597-4a3f-ab19-48f58d6d9278`), or approved tools (`e7352ad2-6c86-4a07-9573-47f67b557ba8`). Direct assignments and assignments through an initiative count.
+- The same exclusions as `MP.AIGOV.1075`: `DoNotEnforce`, a `Disabled` effect, `notScopes`, resource group scope. `Audit` counts.
+- **Low:** a subscription with a Foundry account and no covering assignment. Plain Azure OpenAI accounts don't have Foundry agents and aren't counted.
+- No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
+
+**Permissions:** Reader on the subscriptions (Azure).
+
+**Limits**
+
+- The allowed or denied values aren't read, so an assignment with an empty list passes. Microsoft says an empty denied list restricts nothing.
+- Microsoft's agent policy page recommends assigning at the Foundry account scope where possible, because an assignment can evaluate only a limited number of agents. An assignment at account or resource group scope doesn't count here, so a subscription that is covered that way is reported as a finding. Read the result as "no subscription-wide limit".
+- Two Microsoft policies on this page (hosted agent container images, and hosted agent egress) aren't checked here; egress is `MP.AIGOV.1056`.
+- Policies are preview and may not be offered in every region or cloud. Policy exemptions aren't read.
+
+<a id="mp-aigov-1077"></a>
+
+## MP.AIGOV.1077: Agent identities that fail the lifecycle policy should not stay enabled
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). The properties were added to Microsoft Graph beta in November 2026. Validate on a tenant with an agent identity lifecycle policy and an identity that has missed attestation.
+
+**Reads** (`beta`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Agent identities with `accountEnabled` and the lifecycle compliance properties (`$select` is required to return them) | `GET servicePrincipals/microsoft.graph.agentIdentity` | [List agentIdentity objects](https://learn.microsoft.com/graph/api/agentidentity-list?view=graph-rest-beta), [agentIdentity](https://learn.microsoft.com/graph/api/resources/agentidentity?view=graph-rest-beta) |
+
+**Rules**
+
+- **Medium:** `lifecyclePolicyComplianceState` is `nonCompliant` and `accountEnabled` isn't `false`. The result shows the reason, when the state last changed and `lifecyclePolicyNonComplianceDisablementDateTime`.
+- `warning` and `warningNotify` (inside the grace period), a non-compliant identity that is already disabled, and an identity that returned no state are counted in notes.
+- No agent identity is a pass. Skips when no identity returns a state: the properties may not be available yet, or no lifecycle policy applies.
+- Skips as not authorized on a 403.
+
+**Permissions:** `AgentIdentity.Read.All`. A signed-in user who doesn't own the agents also needs the Agent ID Administrator role ([List agentIdentity objects](https://learn.microsoft.com/graph/api/agentidentity-list?view=graph-rest-beta)).
+
+**Limits**
+
+- Beta API, subject to change. The values listed in this pack come from Microsoft's documentation (`compliant`, `warning`, `warningNotify`, `nonCompliant`); other values are treated as not a finding.
+- The lifecycle policy itself isn't read, so the test can't say whether one exists, how long its grace period is, or whether it disables identities. Microsoft documents the policy under [agentIdentityLifecyclePolicy](https://learn.microsoft.com/graph/api/resources/identitygovernance-agentidentitylifecyclepolicy?view=graph-rest-1.0) and a policy-level check is a candidate for later.
+- Agent identity blueprint principals have the same properties and aren't read.
+- Maester core's `MT.1204`–`MT.1206` and `MP.AIGOV.1036` check owners, sponsors and sign-in activity, not the lifecycle compliance state. No core test for it was found in the local review. Maester core itself couldn't be searched for this round.
+
+<a id="mp-aigov-1078"></a>
+
+## MP.AIGOV.1078: There should be no active Microsoft Entra health alerts for Agent ID sign-in failures
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). An Agent ID alert only exists when failures actually spike, so a live fail branch needs a real spike. The pass branch can be validated on any tenant that is licensed for health monitoring.
+
+**Reads** (`beta`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Health monitoring alerts from the past 30 days | `GET /beta/reports/healthMonitoring/alerts` with `Prefer: include-unknown-enum-members`, following `@odata.nextLink` | [alert resource type](https://learn.microsoft.com/graph/api/resources/healthmonitoring-alert?view=graph-rest-beta), [Agent ID autonomous sign-ins](https://learn.microsoft.com/entra/identity/monitoring-health/scenario-health-agent-id-autonomous-sign-ins) |
+
+**Rules**
+
+- **Medium:** an alert with `alertType` `agentIdAutonomousSignInFailure` or `agentIdInteractiveSignInFailure` and `state` `active`. The result lists the alert ID, type, created time and impacted counts.
+- Resolved alerts are counted in a note. Other alert types are ignored.
+- Skips as not authorized on a 403 or a license error, and with an error on any other failure.
+
+**Permissions:** `HealthMonitoringAlert.Read.All`, plus a supported Entra role such as Global Reader or Security Reader, and a Microsoft Entra ID P1 or P2 license.
+
+**Limits**
+
+- Without the `Prefer: include-unknown-enum-members` header Graph returns the Agent ID types as `unknownFutureValue`. This test sends it with `Invoke-MgGraphRequest`, not `Invoke-MtGraphRequest`, because the Maester command's header support wasn't confirmed.
+- Health monitoring alerts are preview. `alertType` supports `$filter` (`eq`), but this test filters in the script so one call covers both Agent ID types.
+- An alert says failures rose, not why or which agents. It also doesn't alert on a slow, steady rise.
+- Adjacent to the "Entra diagnostic categories" gap: it doesn't tell you whether the agent logs are exported (`MP.AIGOV.1054` does).
+
 <a id="catalog-listing"></a>
 
 ## Information-only reports

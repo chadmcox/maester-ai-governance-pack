@@ -87,6 +87,11 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Blocked-package branch validated, Graph |
 | MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Only the skip path run live, Graph |
 | MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Only the skip path run live, Graph |
+| MP.AIGOV.1074 | Foundry ACS guardrails should check tool calls and tool results | Preview | Not yet validated, Azure |
+| MP.AIGOV.1075 | Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy | Preview | Not yet validated, Azure |
+| MP.AIGOV.1076 | Subscriptions with Foundry accounts should assign an Azure Policy that limits agent kinds or tools | Preview | Not yet validated, Azure |
+| MP.AIGOV.1077 | Agent identities that fail the lifecycle policy should not stay enabled | Preview | Not yet validated, Graph |
+| MP.AIGOV.1078 | There should be no active Microsoft Entra health alerts for Agent ID sign-in failures | Preview | Not yet validated, Graph |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
@@ -110,6 +115,7 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 | MP.AIGOV.1045 | Azure | Azure OpenAI and AI Services accounts and Defender plans |
 | MP.AIGOV.1046–1048 | Azure | Model deployments, content filters (RAI policies) and diagnostic settings of those accounts. Reader on the subscriptions is enough |
 | MP.AIGOV.1056 | Azure | Hosted agent egress rules on the same accounts' RAI policies (api-version `2026-09-01`). Reader is enough |
+| MP.AIGOV.1074–1076 | Azure | Guardrails (RAI policies, api-version `2026-11-15-preview`) and Azure Policy assignments, including inherited ones, on the same accounts' subscriptions. Reader is enough. Both policy sets are preview |
 | MP.AIGOV.1057–1067 | Azure (1061 and 1067 also Microsoft Graph; 1066 also the Power Platform API with the Azure sign-in) | Copilot Studio agents and environments from the `PowerPlatformResources` table in Azure Resource Graph. The Power Platform inventory API refuses service principals, so these tests don't use it. Whether a service principal with Azure read access can see the table is **not yet confirmed**; the tests skip (not pass) when no environment is visible |
 | MP.AIGOV.1054 | Azure | Microsoft Entra diagnostic settings (`microsoft.aadiam`), read the same way as Maester core's CISA MS.AAD.4.1 |
 | MP.AIGOV.1049–1051 | SharePoint Online | Tenant settings for agents and oversharing controls aren't in Graph. Uses Maester's PnP connection; some settings are preview and newer than older PnP.PowerShell versions |
@@ -117,6 +123,7 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 MP.AIGOV.1042 reads an API that supports delegated permissions only, so it skips in an app-only run.
 MP.AIGOV.1037 needs Microsoft Defender XDR with Microsoft Agent 365 for the `AgentsInfo` table.
 MP.AIGOV.1070 is Graph only and needs Microsoft Entra ID P2 or ID Governance; it skips without one.
+MP.AIGOV.1077 reads Microsoft Graph beta properties added in November 2026 and skips when they aren't returned. MP.AIGOV.1078 reads Microsoft Entra health monitoring alerts (beta), which need a Microsoft Entra ID P1 or P2 license; it skips without one.
 
 **SharePoint on Maester 3.0.** On Nov 19, 2026 (Maester 3.0.0-rc83, PnP.PowerShell 3.5.0, PowerShell 7.7) `Connect-Maester
 -Service SharePointOnline` failed with `Method not found: ...AuthenticationManager.CreateWithInteractiveWebBrowserLogin`:

@@ -375,6 +375,31 @@ ASI05–ASI08 names are from the published list as I know it; confirm against th
 | Kill switch and incident response | Manual | [manual-controls.md](manual-controls.md) |
 | Human oversight | Partly covered (local agents that act without asking, sharing) | 1055 |
 
+### Round 6 (Dec 10, 2026): Foundry ACS guardrails, Azure Policy and Entra signals
+
+Found by the weekly API watch (week of Dec 7, 2026). Everything below is built and unit-tested only. None of it has
+run against a live tenant, and the pack's PowerShell and Pester files were written in a workspace without PowerShell,
+so they hadn't been executed when this was written. The CI run on the pull request is the first real test.
+Maester core couldn't be searched this round (no access to its repository), so the "Existing Maester test" column
+says "not checked".
+
+| # | Finding | Test | Data source | Existing Maester test | Framework mapping (Supporting) |
+|---|---|---|---|---|---|
+| R6-1 | ACS guardrail with no `pre_tool_call` or `post_tool_call` binding | `MP.AIGOV.1074` | ARM `accounts/raiPolicies` api-version `2026-11-15-preview` (`format`, `acs.intervention_points`) | not checked | MCSB v2 AI-2; OWASP ASI01, ASI02; SI-10 |
+| R6-2 | Subscription with an ACS guardrail and no ACS baseline Azure Policy assigned | `MP.AIGOV.1075` | ARM policy assignments (`2023-04-01`); built-ins `9edf9b13-…` and `11f7e854-…` | not checked | MCSB v2 AI-2; CM-6 |
+| R6-3 | Subscription with a Foundry account and no Azure Policy limiting agent kinds or tools | `MP.AIGOV.1076` | ARM policy assignments; built-ins `85455646-…`, `b6ca2367-…`, `e7352ad2-…` | not checked | MCSB v2 AI-4; OWASP ASI02; CM-7 |
+| R6-4 | Agent identity `nonCompliant` with the lifecycle policy and still enabled | `MP.AIGOV.1077` | Graph beta `agentIdentity` (`lifecyclePolicyComplianceState` and related, added Nov 2026) | not checked (`MT.1204`–`MT.1206` don't read it) | AC-2 |
+| R6-5 | Active Entra health alert for Agent ID autonomous or interactive sign-in failures | `MP.AIGOV.1078` | Graph beta `reports/healthMonitoring/alerts` with `Prefer: include-unknown-enum-members` | not checked | SI-4 |
+
+Other findings from the same watch, with no check built:
+
+- Roadmap 570672 (Work IQ "Human in the loop", preview Dec 2026, general availability Jan 2027) and 582697 (Purview DLP for Copilot Studio agents, preview Jan 2027, general availability Jun 2027) are announcements only. No API is documented for either, so gap 4 (human approval) and gap 1 (Power Platform data policies) stay blocked.
+- Roadmap 566873 and 566997 were cancelled on Dec 6, 2026.
+- The RAI policy API `2026-11-15-preview` re-adds `format`, `acs`, `acsRegos` and `customExternalSafetyProviders`; the stable `2026-11-01` removes them. `MP.AIGOV.1056` (egress, `2026-09-01`) is unaffected.
+- Another Foundry Azure Policy built-in was seen and isn't checked: hosted agents should only use allowed container images (`d0d9ac6c-…`).
+- Microsoft documents agent identity lifecycle policies (`agentIdentityLifecyclePolicy`, Graph v1.0, permission `LifecyclePolicies-AgentId.Read.All`). A check that the policy exists, is enabled and disables non-compliant identities is a candidate for later; `MP.AIGOV.1077` reads only the per-identity result.
+- Not found this week: any API for Power Platform data policies, SharePoint Restricted Content Discovery or Restricted Access Control from Graph, new Entra diagnostic categories, or Agent 365 connected platforms.
+
 ### Live review (Nov 18, 2026)
 
 The local pack was run with the pinned Maester source and delegated connections, with raw evidence kept
@@ -485,23 +510,23 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 |---|---|---|---|---|
 | IdentityOwnership | Named owners and sponsors | 1004, 1024, 1036, 1061 | Partial | No record that separates a business owner from an executive sponsor |
 | IdentityOwnership | Agent identities | 1005, 1009, 1035, 1037, 1059, 1067 | Covered | |
-| AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069 | Covered | |
+| AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069, 1076† | Covered | |
 | AccessControl | Periodic access reviews | 1070 | Partial | Reviewers, recurrence and applied decisions aren't judged; MCP and resource-based access isn't covered |
-| DataProtection | Data policies and connectors | 1008, 1010, 1011, 1016, 1033, 1039, 1042, 1043, 1046†, 1053, 1056†, 1059, 1065 | Partial | Power Platform data (DLP) policies and tenant isolation aren't read ([design note](design-power-platform-connection.md)) |
+| DataProtection | Data policies and connectors | 1008, 1010, 1011, 1016, 1033, 1039, 1042, 1043, 1046†, 1053, 1056†, 1059, 1065, 1074†, 1075† | Partial | Power Platform data (DLP) policies and tenant isolation aren't read ([design note](design-power-platform-connection.md)) |
 | DataProtection | Labels and oversharing | 1040, 1043, 1049, 1050, 1051 | Partial | Per-site review is manual |
 | Environments | Environment strategy and promotion | 1063, 1064 | Partial | Pipelines and dev/test stages aren't read; 1063 checks only the result in Production |
 | Environments | Managed environments and maker access | 1060, 1064, 1066 | Partial | Who can make agents in each environment, and sharing limits, aren't read |
 | Lifecycle | Intake, approval and go-live | 1002, 1006†, 1012, 1023†, 1041†, 1048, 1062, 1068, 1072 | Partial | Go-live approval is a process; the age of agent package requests isn't checked |
 | Lifecycle | Change and version control | 1038, 1048, 1063, 1066, 1073 | Partial | Agent instructions, knowledge sources and actions aren't compared |
-| Lifecycle | Retirement | 1020, 1024, 1071 | Partial | Directory, Azure and group access of retired agents isn't checked |
+| Lifecycle | Retirement | 1020, 1024, 1071, 1077 | Partial | Directory, Azure and group access of retired agents isn't checked |
 | ComplianceAudit | Responsible AI review | none | Gap | Process control |
 | ComplianceAudit | Audit logs captured and retained | 1044, 1047, 1054 | Covered | |
 | Monitoring | Usage, quality and adoption | 1018, 1020, 1052, 1054 | Partial | Answer quality and tenant-wide adoption aren't measured |
-| Monitoring | Incident and support model | none | Gap | Process control; see [manual-controls.md](manual-controls.md) |
+| Monitoring | Incident and support model | 1078† | Gap | Process control; see [manual-controls.md](manual-controls.md). 1078 reads one alert source only |
 | Cost | Billing, budgets and consumption | 1013, 1014, 1015, 1025, 1026, 1027, 1032 | Partial | Resource-based policies and pay-as-you-go billing are manual |
 | Cost | Business value against a baseline | none | Gap | Needs a baseline your organization defines |
 
-### Added Dec 4, 2026
+### Added Dec 4 and Dec 10, 2026
 
 | Condition | Test | Data source | Existing Maester test | Status |
 |---|---|---|---|---|
@@ -509,6 +534,11 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Blocked package still available or deployed; disabled agent identity, blueprint principal or agent user that keeps assignments, grants or credentials | `MP.AIGOV.1071` | Graph v1.0 package catalog, agent objects, app role assignments, permission grants, blueprint credentials | `MT.1204`–`MT.1206` check owners, sponsors and activity only | Built, not yet validated |
 | Admin consent request waiting longer than the configured number of days | `MP.AIGOV.1072` | Graph v1.0 app consent requests and admin consent request policy | none found for request age | Built, not yet validated |
 | Tenant-built agent or tool package added or changed since it was approved (version, element types, availability, deployment) | `MP.AIGOV.1073` | Graph v1.0 package catalog | none found | Built, not yet validated |
+| Tool call and tool result bindings missing from an ACS guardrail | `MP.AIGOV.1074` | ARM `raiPolicies` api-version `2026-11-15-preview` | not checked | Built, not yet validated |
+| ACS baseline Azure Policy not assigned where ACS guardrails exist | `MP.AIGOV.1075` | ARM policy assignments | not checked | Built, not yet validated |
+| No Azure Policy limiting Foundry agent kinds or tools | `MP.AIGOV.1076` | ARM policy assignments | not checked | Built, not yet validated |
+| Agent identity non-compliant with the lifecycle policy and still enabled | `MP.AIGOV.1077` | Graph beta `agentIdentity` | not checked | Built, not yet validated |
+| Active Entra health alert for Agent ID sign-in failures | `MP.AIGOV.1078` | Graph beta `reports/healthMonitoring/alerts` | not checked | Built, not yet validated |
 | Suggested risk tier per agent, for manual classification | `tools/Get-AgentRiskTier.ps1` (information only) | Package catalog; Power Platform inventory; Defender local agents | none found | Built; run live Dec 4, 2026 (some signals not seen) |
 | Usage per tenant-built agent alongside spending policies | `tools/Get-AgentUsageReport.ps1` (information only; per-agent caps not checked) | Package detail; beta spending policies | none found | Built; run live Dec 4, 2026 |
 
