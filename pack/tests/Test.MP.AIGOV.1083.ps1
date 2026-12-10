@@ -1,0 +1,109 @@
+function Test-MPAIGOV1083 {
+    <#
+    .SYNOPSIS
+    Finds subscriptions with ACS guardrails but no Azure Policy that enforces an ACS baseline.
+    .DESCRIPTION
+    Reads the accounts from Azure Resource Graph, then each account's RAI policies (api-version
+    2026-11-15-preview) to find accounts that have a guardrail in Agent Control Specification (ACS)
+    format (properties.format = ACS). For each subscription that holds one, reads its Azure Policy
+    assignments, including ones inherited from management groups. The subscription passes when it has an
+    enforced assignment of either preview built-in policy:
+
+    - [Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline
+      (9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf)
+    - [Preview]: Microsoft Foundry Guardrails should satisfy an ACS policy baseline without automatic
+      changes (11f7e854-02de-41b2-a10e-0bad91fcea42)
+
+    Without one, anyone who can edit a guardrail can drop a control, and nothing compares it with your
+    baseline. An assignment doesn't count when it is DoNotEnforce, has its effect set to Disabled, lists
+    the subscription in notScopes, or applies only to a resource group. Audit counts: it reports drift.
+    Policy exemptions aren't read. This test doesn't read which baseline the assignment points at.
+
+    No accounts, or no ACS guardrail, is a pass. Skips when no account's RAI policies can be read.
+    .EXAMPLE
+    Test-MPAIGOV1083
+    .LINK
+    https://learn.microsoft.com/azure/ai-services/policy-reference#foundry-tools
+    .LINK
+    https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure
+    .LINK
+    https://learn.microsoft.com/security/benchmark/azure/mcsb-v2-artificial-intelligence-security
+    #>
+    [MaesterTest(
+        Id           = 'MP.AIGOV.1083',
+        Title        = 'Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy',
+        Product      = 'azure',
+        Feature      = 'tools',
+        Area         = 'ai',
+        ResourceType = 'AzureResource',
+        Severity     = 'Low',
+        Control      = 'nist-800-53-r5:CM-6',
+        Service      = 'Azure',
+        Tag          = 'AIGOV.DataProtection',
+        Lifecycle    = 'Preview'
+    )]
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+
+    $ApiVersion = '2026-11-15-preview'
+    # Built-in definitions, both preview: enforce the baseline automatically, or only check it.
+    $DefinitionIds = @('9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf', '11f7e854-02de-41b2-a10e-0bad91fcea42')
+
+    try {
+        $Accounts = @(Get-AIGovAzureAiAccount)
+    } catch {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't query Azure Resource Graph for AI accounts." -SkippedError $_
+        return $null
+    }
+    if ($Accounts.Count -eq 0) {
+        Add-MtTestResultDetail -Result 'No Azure OpenAI or Azure AI Services accounts were found in the subscriptions Maester can read.'
+        return $true
+    }
+
+    $AccountRows = @(Get-AIGovAccountRaiPolicy -Account $Accounts -ApiVersion $ApiVersion)
+    $Read = @($AccountRows | Where-Object { -not $_.ReadError })
+    $Unread = @($AccountRows | Where-Object ReadError)
+    if ($Read.Count -eq 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't read the RAI policies of any of the $($Unread.Count) AI account(s). Maester needs Reader on those subscriptions, and the region must support api-version $ApiVersion."
+        return $null
+    }
+
+    # Accounts that have at least one ACS-format guardrail.
+    $AcsAccountIds = @($Read | Where-Object { @($_.Policies | Where-Object { [string]$_.properties.format -eq 'ACS' }).Count -gt 0 } | ForEach-Object { $_.Id })
+    $AcsAccounts = @($Accounts | Where-Object { $_.id -in $AcsAccountIds })
+    $Notes = @(
+        if ($Unread.Count -gt 0) { "Couldn't read the RAI policies of $($Unread.Count) account(s): $(@($Unread.Account) -join ', '). Those accounts may have ACS guardrails that aren't counted." }
+        'Both policy definitions are in preview and may not be offered in every region or cloud. The test doesn''t read which baseline an assignment points at, or Azure Policy exemptions.'
+    )
+    if ($AcsAccounts.Count -eq 0) {
+        Add-MtTestResultDetail -Result (@("No RAI policy in $($Read.Count) AI account(s) is in ACS format, so there is no baseline to enforce.") + $Notes -join "`n`n")
+        return $true
+    }
+
+    $Coverage = @(Get-AIGovPolicyCoverage -DefinitionId $DefinitionIds -Account $AcsAccounts)
+    $Checked = @($Coverage | Where-Object { -not $_.ReadError })
+    $CouldntRead = @($Coverage | Where-Object ReadError)
+    if ($Checked.Count -eq 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't read the Azure Policy assignments of any of the $($CouldntRead.Count) subscription(s) with ACS guardrails. Maester needs Reader on them."
+        return $null
+    }
+    if ($CouldntRead.Count -gt 0) {
+        $Notes = @($Notes) + "Couldn't read the Azure Policy assignments of $($CouldntRead.Count) subscription(s): $(@($CouldntRead.Subscription) -join ', ')."
+    }
+
+    $Findings = @($Checked | Where-Object { -not $_.Covered })
+    if ($Findings.Count -eq 0) {
+        Add-MtTestResultDetail -Result (@("Well done. All $($Checked.Count) subscription(s) with ACS guardrails have an ACS baseline Azure Policy assigned.") + $Notes -join "`n`n")
+        return $true
+    }
+
+    $Result = @(
+        "Found $($Findings.Count) of $($Checked.Count) subscription(s) with ACS guardrails and no enforced ACS baseline Azure Policy."
+        $Findings | Sort-Object Subscription | Select-Object Subscription, @{ n = 'Accounts with ACS guardrails'; e = { $_.Accounts -join ', ' } } |
+            ConvertTo-AIGovMarkdownTable -Property 'Subscription', 'Accounts with ACS guardrails'
+        $Notes
+    ) -join "`n`n"
+    Add-MtTestResultDetail -Result $Result -Severity 'Low'
+    return $false
+}
