@@ -75,6 +75,17 @@ Describe 'Connector checks skip packages users cannot reach' {
         }
     }
 
+    It 'MP.AIGOV.1010 skips as partial when a reachable package detail cannot be read and nothing was found (issue #78)' {
+        $P4 = [pscustomobject]@{ id = 'p4'; displayName = 'Unreadable MCP'; type = 'thirdParty'; publisher = 'Vendor'; elementTypes = @('MCPServers', 'AgentConnectors'); availableTo = 'allowedForAll'; deployedTo = 'acquiredForAll'; isBlocked = $false }
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @($script:Catalog[0], $P4))
+            , @('^copilot/admin/catalog/packages/p1$', (New-McpDetail 'https://mcp.microsoft.com/mcp'))
+            , @('^copilot/admin/catalog/packages/p4$', 'throw:503 Service Unavailable')
+        )
+        Test-MPAIGOV1010 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match '1 package' }
+    }
+
     It 'MP.AIGOV.1011 ignores a blocked package still marked available to everyone' {
         Set-AIGovGraphRoute @(
             , @('^copilot/admin/catalog/packages$', $script:Catalog)

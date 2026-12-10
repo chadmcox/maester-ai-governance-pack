@@ -82,6 +82,14 @@ function Test-MPAIGOV1061 {
     }
     $Note = if ($Unread.Count -gt 0) { "Couldn't read the owner of $($Unread.Count) agent(s): $(@($Unread.Agent) -join ', ')." }
 
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            (@('Partial check: nothing was found in what could be read, but not everything could be read.') + @($Note)) -join ' '
+        )
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result ((@("Well done. All $($Rows.Count - $Unread.Count) published Copilot Studio agent(s) checked have an active owner.", $Note) | Where-Object { $_ }) -join "`n`n")
         return $true

@@ -142,6 +142,14 @@ function Test-MPAIGOV1039 {
         return $null
     }
 
+    if ($Findings.Count -eq 0 -and $FailedCount -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "Partial check: no findings in the $($Tools.Count) MCP tool(s) that could be read, but $FailedCount package(s) couldn't be read or parsed."
+        )
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. No steering text in $($Tools.Count) MCP tool(s) in reachable packages, and none from other publishers is missing behavior annotations.$Note"
         return $true

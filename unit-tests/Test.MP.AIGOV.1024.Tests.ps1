@@ -51,12 +51,14 @@ Describe 'Test-MPAIGOV1024' {
         Test-MPAIGOV1024 | Should -BeTrue
     }
 
-    It 'skips only the sign-in check when the report is forbidden' {
+    It 'skips as partial instead of saying agents were used when the sign-in report is forbidden (issue #78)' {
         $Routes = Get-Routes @(New-Sp 's1') @{ s1 = @([pscustomobject]@{ id = 'o' }) } @{}
         $Routes += , @('^reports/servicePrincipalSignInActivities$', 'throw:403 Forbidden')
         Set-AIGovGraphRoute $Routes
-        Test-MPAIGOV1024 | Should -BeTrue
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'sign-in check was skipped' }
+        Test-MPAIGOV1024 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'sign-in check was skipped'
+        }
     }
 
     It 'skips with NotAuthorized on a 403' {

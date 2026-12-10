@@ -136,6 +136,14 @@ function Test-MPAIGOV1038 {
         return $null
     }
 
+    if ($Drift.Count -eq 0 -and $FailedCount -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "Partial check: all $($Current.Count) MCP tool(s) that could be read match the baseline, but $FailedCount package(s) couldn't be read or parsed."
+        )
+        return $null
+    }
+
     if ($Drift.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. All $($Current.Count) MCP tool(s) in reachable packages match the approved baseline.$Notes"
         return $true

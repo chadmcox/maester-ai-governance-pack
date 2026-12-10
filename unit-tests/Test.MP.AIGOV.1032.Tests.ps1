@@ -88,12 +88,20 @@ Describe 'Test-MPAIGOV1032' {
         }
     }
 
-    It 'skips only the sign-in check when signInActivity is forbidden' {
+    It 'skips as partial when signInActivity is forbidden and nothing else was found (issue #78)' {
         $Routes = Get-Routes @((New-Member 'alice'))
         $Routes[-1] = @('^users$', 'throw:403 Forbidden: Authentication_RequestFromNonPremiumTenantOrB2CTenant')
         Set-AIGovGraphRoute $Routes
-        Test-MPAIGOV1032 | Should -BeTrue
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'sign-in check was skipped' }
+        Test-MPAIGOV1032 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'sign-in check was skipped'
+        }
+    }
+
+    It 'still passes when the sign-in check is turned off with InactiveDays 0' {
+        Set-AIGovGraphRoute (Get-Routes @((New-Member 'alice')))
+        Test-MPAIGOV1032 -InactiveDays 0 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'turned off' }
     }
 
     It 'skips as partial coverage when clean members stop at MaxMembers' {

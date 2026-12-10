@@ -174,6 +174,7 @@ function Test-MPAIGOV1032 {
     # Read small filtered collections rather than one throttled sign-in request per user.
     $SignIns = @{}
     $SignInCheck = $InactiveDays -gt 0
+    $SignInUnread = $false
     if ($SignInCheck) {
         try {
             $Activity = @(
@@ -190,6 +191,7 @@ function Test-MPAIGOV1032 {
         } catch {
             Write-Verbose "Couldn't read signInActivity: $($_.Exception.Message)"
             $SignInCheck = $false
+            $SignInUnread = $true
             $Notes.Add("The sign-in check was skipped: signInActivity couldn't be read (needs AuditLog.Read.All and Microsoft Entra ID P1).")
         }
     } else {
@@ -279,6 +281,15 @@ function Test-MPAIGOV1032 {
     if ($Findings.Count -eq 0 -and $Coverage) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "$Coverage No problems were found among the members that were checked.$ActivitySummary$NoteText"
+        )
+        return $null
+    }
+
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or -not $LicenseCheck -or $SignInUnread)) {
+        # A check never passes on data it couldn't read. Turning the sign-in check off with
+        # InactiveDays = 0 is a setting, not a failed read, so it doesn't count here.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "Partial check: no problems were found among the members that were checked, but not every check could run.$ActivitySummary$NoteText"
         )
         return $null
     }

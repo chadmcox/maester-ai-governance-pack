@@ -93,6 +93,14 @@ function Test-MPAIGOV1082 {
         'This test checks that a tool call and tool result binding exists. It can''t judge what the Rego policy behind a binding allows, or whether a hosted agent actually uses the guardrail.'
     )
 
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            (@('Partial check: nothing was found in what could be read, but not everything could be read.') + @($Notes)) -join ' '
+        )
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         $Pass = if ($Checked.Count -eq 0) {
             "No RAI policy in $($Read.Count) AI account(s) is in ACS format."

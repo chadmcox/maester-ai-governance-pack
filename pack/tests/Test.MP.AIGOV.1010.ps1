@@ -156,8 +156,12 @@ function Test-MPAIGOV1010 {
         $Result = "Well done. Every MCP server endpoint is hosted on an allowlisted domain " +
             "($($McpPackages.Count) package(s) with an MCP server or agent connector element that users can reach checked).$ScopeNote"
         if ($FailedPackageCount -gt 0) {
-            $Result += "`n`n$FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
-                'and are not reflected in this result.'
+            # A check never passes on data it couldn't read.
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
+                'evaluated (detail-read or parse error).'
+            )
+            return $null
         }
         Add-MtTestResultDetail -Result $Result
         return $true

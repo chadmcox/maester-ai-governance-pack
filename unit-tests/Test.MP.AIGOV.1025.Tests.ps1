@@ -70,8 +70,10 @@ Describe 'Test-MPAIGOV1025' {
             , @('assignedGroups$', @([pscustomobject]@{ id = 'g1' }))
             , @('^groups/g1$', 'throw:Service unavailable')
         )
-        Test-MPAIGOV1025 | Should -BeTrue
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "couldn't be read" -and $Result -notmatch 'no longer exists' }
+        Test-MPAIGOV1025 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match "couldn't be read" -and $SkippedCustomReason -notmatch 'no longer exists'
+        }
     }
 
     It 'honours MinPerUserCredits' {

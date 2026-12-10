@@ -145,8 +145,12 @@ function Test-MPAIGOV1012 {
         $Result = "Well done. No agent skill has a weak description or an unreviewed tenant-wide Copilot " +
             "exposure ($($SkillPackages.Count) package(s) with an agent skill element checked)."
         if ($FailedPackageCount -gt 0) {
-            $Result += "`n`n$FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
-                'and are not reflected in this result.'
+            # A check never passes on data it couldn't read.
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
+                'evaluated (detail-read or parse error).'
+            )
+            return $null
         }
         Add-MtTestResultDetail -Result ($Result + $MicrosoftNote)
         return $true

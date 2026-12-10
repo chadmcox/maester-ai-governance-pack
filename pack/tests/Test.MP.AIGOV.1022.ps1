@@ -148,6 +148,12 @@ function Test-MPAIGOV1022 {
         return $null
     }
 
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$UnreadText"
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. None of the $($Principals.Count) agent identities or blueprint principals holds a broad Graph write permission outside MT.1223's list.$UnreadText"
         return $true

@@ -216,8 +216,12 @@ function Test-MPAIGOV1016 {
         $Result = "Well done. No MCP server uses weak or no authentication " +
             "($($ConfirmedMcpPackageIds.Count) package(s) with an MCP server element that users can reach checked).$ScopeNote $ObservedSummary"
         if ($FailedPackageCount -gt 0) {
-            $Result += "`n`n$FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
-                'and are not reflected in this result.'
+            # A check never passes on data it couldn't read.
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
+                'evaluated (detail-read or parse error).'
+            )
+            return $null
         }
         Add-MtTestResultDetail -Result ($Result + $VaultNote)
         return $true
