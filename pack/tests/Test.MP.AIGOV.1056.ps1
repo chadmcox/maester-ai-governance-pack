@@ -114,6 +114,14 @@ function Test-MPAIGOV1056 {
         'Hosted agents themselves aren''t in Azure Resource Manager, so a hosted agent that uses no RAI policy with egress rules isn''t found here. Review those in the Foundry portal, or assign the Azure Policy built-in *Microsoft Foundry hosted agents should enforce resolved RAI egress restrictions*.'
     )
 
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            (@('Partial check: nothing was found in what could be read, but not everything could be read.') + @($Notes)) -join ' '
+        )
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         $Pass = if ($Checked.Count -eq 0) {
             "No RAI policy in $($Read.Count) AI account(s) has hosted agent egress rules."

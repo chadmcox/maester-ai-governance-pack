@@ -140,6 +140,12 @@ function Test-MPAIGOV1025 {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
 
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$UnreadText"
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. All $($Policies.Count) spending policy(ies) are enabled, scoped to existing groups and fully configured.$UnreadText"
         return $true

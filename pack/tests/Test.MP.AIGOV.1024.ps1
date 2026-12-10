@@ -111,6 +111,13 @@ function Test-MPAIGOV1024 {
     }
     $NoteText = if ($Notes.Count -gt 0) { "`n`n" + (($Notes | ForEach-Object { "- $_" }) -join "`n") } else { '' }
 
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or -not $SignInCheck)) {
+        # A check never passes on data it couldn't read, and can't say agents were used when the
+        # sign-in report wasn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be checked.$NoteText"
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. All $($Classic.Count) classic Copilot Studio service principal(s) have an owner and have been used in the last $StaleDays days.$NoteText"
         return $true

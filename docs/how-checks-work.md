@@ -230,6 +230,8 @@ failure skips with `Error` instead of reporting a false pass.
 > tenant today). This is expected for an unreviewed allowlist, not evidence of a broken check — add
 > each reviewed vendor host to `-AllowedHosts` as it's approved.
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
 <a id="mp-aigov-1011"></a>
 
 ## MP.AIGOV.1011: MCP tool with a destructive or open-world effect should not be in a tenant-wide package
@@ -259,6 +261,8 @@ total failure skips with `Error` instead of reporting a false pass.
 > correctly **Failed** (true positive): found MCP tools with `openWorldHint: true` inside a
 > tenant-wide package ("Moody's Credit MCP", `type: thirdParty`, `availableTo: allowedForAll`),
 > confirming both the tenant-wide filter and the tool-annotation schema work against real data.
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1012"></a>
 
@@ -300,6 +304,8 @@ with `Error` instead of reporting a false pass.
 > confirming the `AgentSkills` `elementDetails` schema (`folder`, `expose_skill_to_copilot`,
 > `frontmatter.{name,description}`) against a real skill ("Moody's Credit MCP"'s "earnings-brief"
 > skill).
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1013"></a>
 
@@ -426,6 +432,8 @@ the result, and a total failure skips with `Error` instead of reporting a false 
 > High finding they would otherwise produce could not be re-exercised live this run. That reachable
 > state is a tenant-data change, not a property of this fix; the unit test is what proves the fix
 > itself against that exact package shape.
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1017"></a>
 
@@ -600,6 +608,8 @@ tool packages with no agent returned neither. If such a package is also unchange
 result, and the test skips as partial when nothing else is found. Rerun Dec 4, 2026: passed for 8 packages, all
 used or changed within 180 days, so the unjudged path is covered by unit tests only.
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
 <a id="mp-aigov-1021"></a>
 
 ## MP.AIGOV.1021: Group an agent or tool is assigned to should exist, have two owners and a description
@@ -655,6 +665,8 @@ Application permissions (including ones agent identities inherit from their blue
 delegated grants are both read. User-consented grants are `MP.AIGOV.1019`. The high-privilege list is
 chadmcox/Copilot's, not Microsoft's: Microsoft's guidance is least privilege, with no fixed list.
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
 <a id="mp-aigov-1023"></a>
 
 ## MP.AIGOV.1023: Agent identity and blueprint should have a clear name and description
@@ -700,6 +712,8 @@ of Agent ID. `MP.AIGOV.1005` lists them; this test checks the ones that need att
 The sign-in check needs AuditLog.Read.All. If sign-in activity can't be read, it's skipped and the result
 says so.
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note. It also skips when the sign-in report couldn't be read, instead of saying the service principals were used.
+
 <a id="mp-aigov-1025"></a>
 
 ## MP.AIGOV.1025: Spending policy should be scoped to a group and fully configured
@@ -729,6 +743,8 @@ Checks that every Copilot spending policy is scoped to an existing security grou
 
 A policy with no overall ceiling is `MP.AIGOV.1013`; group owners and descriptions are `MP.AIGOV.1014`;
 overlapping policies are `MP.AIGOV.1015`.
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1026"></a>
 
@@ -780,6 +796,8 @@ to put specific users in a spending policy.
 | Info | Dynamic group. Fine for broad audiences; for spend tiers, access packages give requested, reviewed membership. Info-only results pass. |
 
 Owners and descriptions are `MP.AIGOV.1014`. A linked group that no longer exists is `MP.AIGOV.1025`.
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1032"></a>
 
@@ -842,6 +860,8 @@ skips instead of passing, because the unchecked members could have problems. Rai
 to check everyone; expect about one sign-in read per 15 members.
 Sign-in reads use filtered collections of at most 15 IDs, with paging handled by Maester, rather than a
 separate sign-in request for every member.
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note. Turning the sign-in check off with `InactiveDays` 0 is a setting, so it still passes.
 
 <a id="mp-aigov-1033"></a>
 
@@ -1078,6 +1098,8 @@ definitions.
 Rerun Nov 18, 2026 (commit `783b36e`): still **Skipped**. Two reachable packages, zero tool definitions; an
 independent read of the raw package definitions agreed. The skip reason now names those packages.
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
 <a id="mp-aigov-1039"></a>
 
 ## MP.AIGOV.1039: MCP tool descriptions should describe the tool, not instruct the model
@@ -1123,6 +1145,8 @@ clean description. It does not contact remote MCP servers.
 
 Rerun Nov 18, 2026 (commit `783b36e`): still **Skipped**. Two reachable packages, zero tool definitions; an
 independent read of the raw package definitions agreed. The skip reason now names those packages.
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1040"></a>
 
@@ -1642,6 +1666,8 @@ ASI02 (tool misuse and exploitation); NIST 800-53 SC-7 (boundary protection).
 > Microsoft's reference, not a live sample. Validate with a hosted agent whose guardrail has egress rules: run once in
 > `Audit` (expect Fail), then `Enforced` with default `Deny` (expect Pass).
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
 <a id="mp-aigov-1057"></a>
 
 ## MP.AIGOV.1057: Published Copilot Studio agents should require authentication
@@ -1732,6 +1758,8 @@ Looks up each distinct `ownerId` of published agents in Microsoft Graph (`users/
 > [!NOTE]
 > Validated live Dec 1, 2026: passed (2 agents, both owners active). The Fail branches are covered by unit tests only.
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
 <a id="mp-aigov-1062"></a>
 
 ## MP.AIGOV.1062: Published Copilot Studio agents should only use approved channels
@@ -1787,6 +1815,8 @@ Looks up each published agent's `entraAgentId` (preview) as a service principal 
 
 > [!NOTE]
 > Validated live Dec 1, 2026: passed (2 agents, both identities active).
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1068"></a>
 
@@ -1976,6 +2006,8 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent goal hijack, including injection through tool results) and ASI02; NIST 800-53 SI-10 (information input validation).
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
 <a id="mp-aigov-1083"></a>
 
 ## MP.AIGOV.1083: Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy
@@ -2007,6 +2039,8 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Subscriptions without an ACS guardrail aren't checked, so this doesn't tell you to start using ACS.
 - **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for Azure Policy and policy assignment terms. Core's Azure tests (`MT.1056`, `MT.1064`, `MT.1065`, `MT.1227`, `MT.1266`, `MT.1271`, `MT.1272`) don't read Azure Policy assignments. Open core PRs weren't checked.
 
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note. This covers both unread RAI policies and unread policy assignments.
+
 <a id="mp-aigov-1084"></a>
 
 ## MP.AIGOV.1084: Subscriptions with Foundry accounts should assign an Azure Policy that limits agent kinds or tools
@@ -2037,6 +2071,8 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Two Microsoft policies on this page (hosted agent container images, and hosted agent egress) aren't checked here; egress is `MP.AIGOV.1056`.
 - Policies are preview and may not be offered in every region or cloud. Policy exemptions aren't read.
 - **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026, same terms as `MP.AIGOV.1083`. No core test reads Foundry agent kind or tool policies. Open core PRs weren't checked.
+
+**Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1085"></a>
 

@@ -76,6 +76,14 @@ function Test-MPAIGOV1084 {
     )
 
     $Findings = @($Checked | Where-Object { -not $_.Covered })
+    if ($Findings.Count -eq 0 -and $CouldntRead.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            (@('Partial check: nothing was found in what could be read, but not everything could be read.') + @($Notes)) -join ' '
+        )
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (@("Well done. All $($Checked.Count) subscription(s) with Foundry accounts have an Azure Policy that limits agent kinds or tools.") + $Notes -join "`n`n")
         return $true

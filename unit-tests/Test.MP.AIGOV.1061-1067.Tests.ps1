@@ -57,6 +57,13 @@ Describe 'Test-MPAIGOV1061' {
         Mock Invoke-MtGraphRequest { @{ id = 'o1'; accountEnabled = $true } }
         Test-MPAIGOV1061 | Should -Be $true
     }
+    It 'skips as partial when one owner cannot be read and the rest are active (issue #78)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Owner 'o1'), (New-Agent 'b' -Owner 'o2'))
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'users/o1' } { @{ id = 'o1'; accountEnabled = $true } }
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'users/o2' } { throw '503 Service Unavailable' }
+        Test-MPAIGOV1061 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match "owner of 1 agent" }
+    }
     It 'fails for a disabled owner' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { @{ id = 'o1'; accountEnabled = $false } }
@@ -229,6 +236,13 @@ Describe 'Test-MPAIGOV1067' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $true } }
         Test-MPAIGOV1067 | Should -Be $true
+    }
+    It 'skips as partial when one identity cannot be read and the rest are active (issue #78)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Identity 'i1'), (New-Agent 'b' -Identity 'i2'))
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'servicePrincipals/i1' } { @{ id = 'i1'; accountEnabled = $true } }
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'servicePrincipals/i2' } { throw '503 Service Unavailable' }
+        Test-MPAIGOV1067 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match "identity of 1 agent" }
     }
     It 'fails Low for an agent with no identity' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Identity ''), (New-Agent 'b'))

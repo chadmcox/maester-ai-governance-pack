@@ -130,6 +130,12 @@ function Test-MPAIGOV1020 {
         return $null
     }
 
+    if ($Unused.Count -eq 0 -and $Unread -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$UnreadText"
+        return $null
+    }
+
     if ($Unused.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. Every custom agent or tool people can reach ($($Candidates.Count)) was used or changed in the last $StaleDays days.$UnreadText"
         return $true

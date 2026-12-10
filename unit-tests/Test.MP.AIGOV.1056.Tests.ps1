@@ -103,6 +103,18 @@ Describe 'Test-MPAIGOV1056' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 of 1' -and $Result -match "Couldn't read the RAI policies of 1 account\(s\): a2" }
     }
 
+    It 'skips as partial when the readable accounts are clean but another could not be read (issue #78)' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1'), (New-Account 'a2')) }
+        Set-AzureRoute @{
+            'accounts/a1/raiPolicies$' = @{ value = @((New-Policy 'Strict' @{ mode = 'Enforced'; defaultAction = 'Deny' })) }
+            'accounts/a2/raiPolicies$' = $null
+        }
+        Test-MPAIGOV1056 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'a2'
+        }
+    }
+
     It 'skips when no account can be read' {
         Set-AzureRoute @{ '/raiPolicies$' = 'throw' }
         Test-MPAIGOV1056 | Should -BeNullOrEmpty
