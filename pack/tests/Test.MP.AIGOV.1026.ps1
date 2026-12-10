@@ -6,6 +6,7 @@ function Test-MPAIGOV1026 {
     For every enabled spendingPolicy, reads emailThresholdSettings and its recipients (beta Cost
     Management API) and applies the alert rules from chadmcox/Copilot "Billing Health Check":
       - Medium: no email alert (emailThresholdSettings missing or isEnabled false).
+      - Medium: the alert is on but its thresholds collection is empty, so it never fires.
       - Medium: an alert recipient is disabled or no longer exists.
       - Low:    the alert has only one recipient.
     Without a working alert, nobody hears about a policy nearing its limit until users are blocked.
@@ -81,6 +82,13 @@ function Test-MPAIGOV1026 {
             continue
         }
 
+        # An explicit empty thresholds array clears every threshold but keeps the alert and its
+        # recipients, so the alert never fires. A response without the property isn't judged.
+        $HasThresholdsProperty = if ($Alert -is [System.Collections.IDictionary]) { $Alert.Contains('thresholds') } else { @($Alert.PSObject.Properties.Name) -contains 'thresholds' }
+        if ($HasThresholdsProperty -and @($Alert.thresholds | Where-Object { $null -ne $_ }).Count -eq 0) {
+            $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'Medium'; Target = '-'; Check = 'Email alert has no thresholds'; Fix = 'Add a threshold, for example at 80% of the limit.' })
+        }
+
         try {
             $Recipients = @(Invoke-MtGraphRequest -ApiVersion 'beta' -RelativeUri "$Base/recipients") |
                 Where-Object { $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.id) }
@@ -126,6 +134,12 @@ function Test-MPAIGOV1026 {
 
     if ($Unread.Count -gt 0 -and $Unread.Count -ge $Policies.Count -and $Findings.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result "Couldn't read alert settings for any enabled spending policy.$UnreadText"
+        return $null
+    }
+
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no alerting problem was found in what could be read.$UnreadText"
         return $null
     }
 

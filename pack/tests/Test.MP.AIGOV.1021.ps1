@@ -116,6 +116,14 @@ function Test-MPAIGOV1021 {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
 
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read (a 403 on every group read used to pass).
+        $Reason = "Partial check: nothing that could be read has a problem, but $($Unread.Count) item(s) couldn't be read: " +
+            "$($Unread -join ', '). Group reads need Group.Read.All and owner reads need GroupMember.Read.All."
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $Reason
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         $Scope = if ($GroupPackages.Count -eq 0) { 'No agent or tool is assigned to a group.' } else { "All $($GroupPackages.Count) group(s) that agents and tools are assigned to exist, have at least $MinOwnerCount owners and a description." }
         Add-MtTestResultDetail -Result "Well done. $Scope$UnreadText"

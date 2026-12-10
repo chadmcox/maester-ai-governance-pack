@@ -156,6 +156,17 @@ function Test-MPAIGOV1034 {
         'Check the roles in Privileged Identity Management.'
     } else { '' }
 
+    if ($Findings.Count -eq 0 -and $Crowded.Count -eq 0 -and $UsedFallback -and $Rows.Count -gt 0) {
+        # Without PIM schedule data every assignment could be permanent, so a pass would claim
+        # something this run couldn't measure.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "Partial check: PIM schedule data wasn't available (Microsoft Entra ID P2 and RoleManagement.Read.Directory are needed), " +
+            "so this run can't tell whether the $($Rows.Count) active assignment(s) to AI administration roles are permanent. " +
+            'No guest, non-human or over-crowded holder was found. Check the roles in Privileged Identity Management.'
+        )
+        return $null
+    }
+
     if ($Findings.Count -eq 0 -and $Crowded.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "Well done. $($Rows.Count) active assignment(s) to AI administration roles; none is permanent, held by a guest " +
