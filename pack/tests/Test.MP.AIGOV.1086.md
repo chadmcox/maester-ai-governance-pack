@@ -9,6 +9,8 @@ In the Microsoft Entra admin center, open **Entra ID** > **Monitoring & health**
 - [Investigate Agent ID autonomous sign-ins](https://learn.microsoft.com/entra/identity/monitoring-health/scenario-health-agent-id-autonomous-sign-ins)
 - [Investigate Agent ID interactive sign-ins](https://learn.microsoft.com/entra/identity/monitoring-health/scenario-health-agent-id-interactive-sign-ins)
 - [List alerts (health monitoring, beta)](https://learn.microsoft.com/graph/api/healthmonitoring-alert-list?view=graph-rest-beta)
+- [Maester MT.1284: High-risk agents should be remediated](https://maester.dev/docs/tests/MT.1284)
+- [Maester MT.1285: Medium-risk agents should be remediated](https://maester.dev/docs/tests/MT.1285)
 - [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1086)
 
 <!--- Results --->

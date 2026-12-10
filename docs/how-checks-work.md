@@ -1903,7 +1903,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Whether a hosted agent uses the guardrail isn't read: hosted agents aren't Azure Resource Manager resources (see `MP.AIGOV.1056`).
 - Preview API: Microsoft says the stable `2026-11-01` version removes `format`, `acs`, `acsRegos` and `customExternalSafetyProviders`, so this test needs the preview version. If Microsoft changes the shape, the test can skip or misjudge.
 - Content-filter guardrails with a tool-call source (`PreToolCall`, `PostToolCall`) aren't read until a live sample confirms their filter names.
-- No Maester core test was found for Foundry guardrails.
+- **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for guardrail, intervention point, `pre_tool_call`, Foundry and Cognitive Services terms. Core has no Foundry or guardrail tests. Open core PRs weren't checked.
 
 Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent goal hijack, including injection through tool results) and ASI02; NIST 800-53 SI-10 (information input validation).
 
@@ -1936,6 +1936,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Which baseline guardrail the assignment points at isn't read, and neither are policy exemptions or whether an initiative disables the policy through a parameter.
 - Both definitions are preview and may not be offered in every region or cloud.
 - Subscriptions without an ACS guardrail aren't checked, so this doesn't tell you to start using ACS.
+- **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for Azure Policy and policy assignment terms. Core's Azure tests (`MT.1056`, `MT.1064`, `MT.1065`, `MT.1227`, `MT.1266`, `MT.1271`, `MT.1272`) don't read Azure Policy assignments. Open core PRs weren't checked.
 
 <a id="mp-aigov-1084"></a>
 
@@ -1966,6 +1967,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Microsoft's agent policy page recommends assigning at the Foundry account scope where possible, because an assignment can evaluate only a limited number of agents. An assignment at account or resource group scope doesn't count here, so a subscription that is covered that way is reported as a finding. Read the result as "no subscription-wide limit".
 - Two Microsoft policies on this page (hosted agent container images, and hosted agent egress) aren't checked here; egress is `MP.AIGOV.1056`.
 - Policies are preview and may not be offered in every region or cloud. Policy exemptions aren't read.
+- **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026, same terms as `MP.AIGOV.1083`. No core test reads Foundry agent kind or tool policies. Open core PRs weren't checked.
 
 <a id="mp-aigov-1085"></a>
 
@@ -1994,7 +1996,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Beta API, subject to change. The values listed in this pack come from Microsoft's documentation (`compliant`, `warning`, `warningNotify`, `nonCompliant`); other values are treated as not a finding.
 - The lifecycle policy itself isn't read, so the test can't say whether one exists, how long its grace period is, or whether it disables identities. Microsoft documents the policy under [agentIdentityLifecyclePolicy](https://learn.microsoft.com/graph/api/resources/identitygovernance-agentidentitylifecyclepolicy?view=graph-rest-1.0) and a policy-level check is a candidate for later.
 - Agent identity blueprint principals have the same properties and aren't read.
-- Maester core's `MT.1204`–`MT.1206` and `MP.AIGOV.1036` check owners, sponsors and sign-in activity, not the lifecycle compliance state. No core test for it was found in the local review. Maester core itself couldn't be searched for this round.
+- Maester core's `MT.1204`–`MT.1206` and `MP.AIGOV.1036` check owners, sponsors and sign-in activity, not the lifecycle compliance state. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for agent identity lifecycle, compliance and attest terms. No core test reads the lifecycle compliance state. Related: [`MT.1205`](https://maester.dev/docs/tests/MT.1205) and [`MT.1206`](https://maester.dev/docs/tests/MT.1206). Open core PRs weren't checked.
 
 <a id="mp-aigov-1086"></a>
 
@@ -2023,6 +2025,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Health monitoring alerts are preview. `alertType` supports `$filter` (`eq`), but this test filters in the script so one call covers both Agent ID types.
 - An alert says failures rose, not why or which agents. It also doesn't alert on a slow, steady rise.
 - Adjacent to the "Entra diagnostic categories" gap: it doesn't tell you whether the agent logs are exported (`MP.AIGOV.1054` does).
+- **Maester core overlap:** adjacent only. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for health monitoring and Agent ID terms. No core test calls `reports/healthMonitoring`. [`MT.1284`](https://maester.dev/docs/tests/MT.1284) and [`MT.1285`](https://maester.dev/docs/tests/MT.1285) check risky agents in Entra ID Protection, and `MT.1181` checks for a Conditional Access policy that blocks high agent risk. Those are a different signal. Open core PRs weren't checked.
 
 <a id="catalog-listing"></a>
 
