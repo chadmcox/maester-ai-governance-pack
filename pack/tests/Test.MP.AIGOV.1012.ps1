@@ -25,7 +25,7 @@ function Test-MPAIGOV1012 {
     .EXAMPLE
     Test-MPAIGOV1012 -MinDescriptionLength 60
     .LINK
-    https://learn.microsoft.com/graph/api/copilotadmin-get-package?view=graph-rest-1.0
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1012',

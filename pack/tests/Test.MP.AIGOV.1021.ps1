@@ -16,7 +16,7 @@ function Test-MPAIGOV1021 {
     .EXAMPLE
     Test-MPAIGOV1021
     .LINK
-    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-get
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1021',

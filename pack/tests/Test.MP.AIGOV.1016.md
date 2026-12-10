@@ -11,7 +11,7 @@ server flagged High or Medium that is also available or deployed tenant-wide.
 #### Related links
 
 - [Configure remote MCP servers for Microsoft 365 Copilot plugins](https://learn.microsoft.com/microsoft-365/copilot/extensibility/configure-plugin-mcp-servers)
-- [Get Copilot package](https://learn.microsoft.com/graph/api/copilotadmin-get-package?view=graph-rest-1.0)
+- [Get Copilot package](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get)
 - [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1016)
 
 <!--- Results --->

@@ -7,7 +7,7 @@ confirm the rollout plan with the agent's sponsor before widening it again.
 
 #### Related links
 
-- [List Copilot packages](https://learn.microsoft.com/graph/api/copilotadmin-list-packages?view=graph-rest-1.0)
+- [List Copilot packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list)
 - [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1007)
 
 <!--- Results --->
