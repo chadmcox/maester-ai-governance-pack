@@ -270,7 +270,7 @@ Resource Graph or `api.powerplatform.com` (checked Dec 4, 2026; see
 | R2-4 | Agents can share SharePoint content with external users | `MP.AIGOV.1049` | SharePoint `Get-MtSpo` (`Get-PnPTenant`): `RestrictExternalSharingForAgents` (preview; confirmed returned Nov 19), `SharingCapability` | OWASP ASI02, ASI03; MCSB v2 AI-4; AC-21 |
 | R2-5 | Site admins can turn off Restricted Content Discovery or Restricted Access Control | `MP.AIGOV.1050` | SharePoint `Get-MtSpo`: `DelegateRestrictedContentDiscoveryConfiguration`, `DelegateRestrictedAccessControlConfiguration` (PnP names; SPO names also read; confirmed returned Nov 19) | Zero Trust for Copilot (oversharing); OWASP LLM02; AC-6 |
 | R2-6 | Users can share sites and content with agents without a disclaimer | `MP.AIGOV.1051` | SharePoint `Get-MtSpo`: `EnableAgentWorkerSharingDisclaimer` (preview; confirmed returned Nov 19) | OWASP ASI09; Zero Trust for Copilot; AT-2 |
-| R2-7 | Agent has an active Defender exposure indicator at or above a set severity | `MP.AIGOV.1052` | `AgentsInfo.RiskIndicators` (property bag; shape confirmed Nov 19) | OWASP ASI10; MCSB v2 AI-6; RA-5 |
+| R2-7 | Agent has an active Defender exposure indicator at or above a set severity | `MP.AIGOV.1052` | `AgentsInfo.RiskIndicators` (property bag; shape confirmed Nov 19; column still present Dec 10, see note below) | OWASP ASI10; MCSB v2 AI-6; RA-5 |
 | R2-8 | MCP server on a Copilot Studio or local agent uses HTTP, an unlisted host, or runs without approval on a published agent | `MP.AIGOV.1053` | `AgentsInfo.McpServers` (JSON strings; shape confirmed Nov 19) | OWASP ASI02, ASI04; MCSB v2 AI-4, AI-5; SC-8 |
 | R2-9 | Entra diagnostic settings don't export `RiskyAgents` / `AgentRiskEvents` | `MP.AIGOV.1054` | ARM `microsoft.aadiam/diagnosticSettings` (categories confirmed Nov 19) | MCSB v2 AI-6; Five Eyes agentic (logging); AU-6 |
 | R2-10 | Local AI agent auto-approves its actions or runs in an untrusted process | `MP.AIGOV.1055` | `AgentsInfo.RawAgentInfo.localAgentMetadata` (`autoApprove`, `trustedProcess`; Microsoft's documented query) | OWASP ASI02, ASI09; MCSB v2 AI-5; CM-7 |
@@ -278,6 +278,13 @@ Resource Graph or `api.powerplatform.com` (checked Dec 4, 2026; see
 Still candidates: agent-to-agent calls to unregistered agents (ASI07, ASI08), autonomous triggers with write tools,
 guardrails and memory. A live `AgentsInfo` sample on Nov 19, 2026 had `ConnectedAgents`, `Triggers`, `Guardrails`,
 `Memory` and `Endpoints` empty for every agent, so there's nothing to check against yet.
+
+Schema check, Dec 10, 2026: a live `AgentsInfo | getschema` in Advanced hunting showed `RiskIndicators` (dynamic),
+`Skills` (dynamic) and `McpServers` (dynamic) present, and `ObservabilityId` absent. 549 agents had a non-empty
+`RiskIndicators` value over the portal's default Last 7 days (`dcount`, an estimate within about 1%). The Microsoft
+Learn AgentsInfo page, as read Dec 7, no longer listed `RiskIndicators` and did list `ObservabilityId`, so the page
+and the table disagree. The table is what the checks query, so `MP.AIGOV.1052` is unaffected and needs no code change.
+Re-check the table, not the Learn page, before changing it.
 
 ### Round 3: Foundry hosted agent egress (Nov 23, 2026)
 
