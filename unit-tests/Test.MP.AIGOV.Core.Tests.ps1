@@ -1,0 +1,153 @@
+BeforeAll {
+    . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCostManagementSkipMessage.ps1"
+    foreach ($Id in '1002', '1004', '1009', '1013', '1014') {
+        . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.$Id.ps1"
+    }
+}
+
+Describe 'Test-MPAIGOV1002' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'reports only blocked packages with an open request and escapes their names' {
+        Mock Get-AIGovCatalogPackage {
+            [pscustomobject]@{ id = 'pending'; displayName = 'Agent | <Review>'; isBlocked = $true; requestStatus = 'pending'; requestType = 'install' }
+            foreach ($Status in 'none', 'completed', 'canceled', 'cancelled', 'denied', '') {
+                [pscustomobject]@{ id = $Status; isBlocked = $true; requestStatus = $Status }
+            }
+            [pscustomobject]@{ id = 'allowed'; isBlocked = $false; requestStatus = 'pending' }
+        }
+        Test-MPAIGOV1002 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -match 'Found 1 blocked' -and $Result -match 'Agent &#124; &lt;Review&gt;'
+        }
+    }
+
+    It 'passes an empty catalog' {
+        Mock Get-AIGovCatalogPackage { @() }
+        Test-MPAIGOV1002 | Should -BeTrue
+    }
+}
+
+Describe 'Test-MPAIGOV1004' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'checks sponsors and owners on identities, blueprints and blueprint principals' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft.graph.agentIdentity$', @(@{ id = 'a'; displayName = 'Agent' }))
+            , @('^servicePrincipals/microsoft.graph.agentIdentityBlueprintPrincipal$', @(@{ id = 'p'; displayName = 'Principal' }))
+            , @('^applications/microsoft.graph.agentIdentityBlueprint$', @(@{ id = 'b'; displayName = 'Blueprint' }))
+            , @('/sponsors$', @(@{ id = 'sponsor' }))
+            , @('/owners$', @())
+        )
+        Test-MPAIGOV1004 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -match 'Found 3 Agent ID' -and
+            $Result -match 'Agent Identity' -and $Result -match 'Blueprint Principal' -and $Result -match 'Agent Blueprint'
+        }
+    }
+
+    It 'passes when the single sponsor has an owner alongside them' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft.graph.agentIdentity$', @(@{ id = 'a' }))
+            , @('^(applications|servicePrincipals)/microsoft.graph.agentIdentityBlueprint', @())
+            , @('/sponsors$', @(@{ id = 'sponsor' }))
+            , @('/owners$', @(@{ id = 'owner' }))
+        )
+        Test-MPAIGOV1004 | Should -BeTrue
+    }
+}
+
+Describe 'Test-MPAIGOV1009' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        Mock Get-Date { [datetime]::new(2026, 12, 8, 12, 0, 0, [DateTimeKind]::Utc) }
+    }
+
+    It 'flags secrets and certificates inside the warning window but excludes expired and later credentials' {
+        Mock Invoke-MtGraphRequest {
+            @{
+                id = 'b'; displayName = 'Blueprint'; appId = 'app'
+                passwordCredentials = @(
+                    @{ keyId = 'near'; endDateTime = '2026-12-09T12:00:00Z' }
+                    @{ keyId = 'expired'; endDateTime = '2026-12-07T12:00:00Z' }
+                    @{ keyId = 'later'; endDateTime = '2027-01-08T12:00:00Z' }
+                )
+                keyCredentials = @(@{ keyId = 'boundary'; endDateTime = '2027-01-07T12:00:00Z' })
+            }
+        }
+        Test-MPAIGOV1009 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -match 'Found 2 Agent Identity' -and $Result -match 'Secret' -and $Result -match 'Certificate' -and
+            $Result -notmatch '\| expired \|' -and $Result -notmatch '\| later \|'
+        }
+    }
+
+    It 'honors a shorter warning window' {
+        Mock Invoke-MtGraphRequest { @{ id = 'b'; passwordCredentials = @(@{ endDateTime = '2026-12-18T12:00:00Z' }) } }
+        Test-MPAIGOV1009 -WarningDays 7 | Should -BeTrue
+    }
+}
+
+Describe 'Test-MPAIGOV1013' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'reports enabled unlimited policies but not disabled policies or finite ceilings' {
+        Mock Invoke-MtGraphRequest {
+            New-AIGovPolicy 'unlimited' 'Uncapped'
+            New-AIGovPolicy 'disabled' 'Disabled' -Status disabled
+            $Limited = New-AIGovPolicy 'limited' 'Capped'
+            $Limited.periodLimit = New-AIGovLimit 100
+            $Limited
+        }
+        Test-MPAIGOV1013 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Found 1 enabled' }
+    }
+
+    It 'passes when there are no policies' {
+        Mock Invoke-MtGraphRequest { @() }
+        Test-MPAIGOV1013 | Should -BeTrue
+    }
+}
+
+Describe 'Test-MPAIGOV1014' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'deduplicates groups shared by policies and reports too few owners or no description' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-AIGovPolicy 'p1' 'One'), (New-AIGovPolicy 'p2' 'Two')))
+            , @('/assignedGroups$', @(@{ id = 'g'; displayName = 'Audience'; description = '' }))
+            , @('^groups/g/owners$', @(@{ id = 'owner' }))
+        )
+        Test-MPAIGOV1014 | Should -BeFalse
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter { [string]$RelativeUri[0] -eq 'groups/g/owners' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 group' -and $Result -match 'One, Two|Two, One' }
+    }
+
+    It 'honors the requested owner minimum for a described group' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-AIGovPolicy 'p1' 'One')))
+            , @('/assignedGroups$', @(@{ id = 'g'; description = 'Approved spending audience' }))
+            , @('^groups/g/owners$', @(@{ id = 'owner' }))
+        )
+        Test-MPAIGOV1014 -MinOwnerCount 1 | Should -BeTrue
+        Test-MPAIGOV1014 | Should -BeFalse
+    }
+}
+
+Describe 'Core check read failures' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It '<Function> skips rather than passing on <Message>' -ForEach @(
+        foreach ($Function in 'Test-MPAIGOV1002', 'Test-MPAIGOV1004', 'Test-MPAIGOV1009', 'Test-MPAIGOV1013', 'Test-MPAIGOV1014') {
+            @{ Function = $Function; Message = '403 Forbidden'; Reason = 'NotAuthorized' }
+            @{ Function = $Function; Message = '503 Service unavailable'; Reason = 'Error' }
+        }
+    ) {
+        Mock Invoke-MtGraphRequest { throw $Message }
+        & $Function | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { [string]$SkippedBecause -eq $Reason }
+    }
+}

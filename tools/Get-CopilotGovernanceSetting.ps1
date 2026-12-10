@@ -12,16 +12,21 @@ Environment IDs come from the PowerPlatformResources table in Azure Resource Gra
 Platform inventory API refuses service principals. Settings are written to a CSV and a JSON file so the
 setting names, valueType, enabledStatus and platformProduct can be reviewed.
 
-The Learn reference doesn't name the permission the caller needs ("Copilot Governance settings read"). A 403
-means the identity lacks it. Run it as a user and as the service principal Maester uses, and compare.
+Delegated permission: CopilotGovernance.Settings.Read. Service principals need a Power Platform RBAC role;
+that access path hasn't been validated here. A 403 alone doesn't identify the missing permission or role.
 
-Needs: Az.Accounts, a signed-in Az context (Connect-AzAccount). Read-only.
+Needs: Az.Accounts, a signed-in Az context (Connect-AzAccount). Read-only. Follows all Resource Graph pages;
+an incomplete inventory stops the export instead of silently omitting environments.
 .PARAMETER OutputPath
 Folder for the CSV and JSON files. Default: the current folder.
 .PARAMETER PlatformProduct
 Keep only settings for this product (for example CopilotStudio). Default: keep all.
 .EXAMPLE
 ./Get-CopilotGovernanceSetting.ps1 -PlatformProduct CopilotStudio
+.LINK
+https://learn.microsoft.com/power-platform/admin/programmability-permission-reference
+.LINK
+https://learn.microsoft.com/azure/governance/resource-graph/concepts/work-with-data#paging-results
 #>
 [CmdletBinding()]
 param(
@@ -30,7 +35,7 @@ param(
 )
 
 $ApiVersion = '2024-10-01'
-$Token = (Get-AzAccessToken -ResourceUrl 'https://api.powerplatform.com').Token
+$Token = (Get-AzAccessToken -ResourceUrl 'https://api.powerplatform.com' -ErrorAction Stop).Token
 if ($Token -is [securestring]) { $Token = $Token | ConvertFrom-SecureString -AsPlainText }
 $Headers = @{ Authorization = "Bearer $Token" }
 
@@ -41,9 +46,29 @@ $Summary = try {
 
 # Environments from Azure Resource Graph (tenant scope)
 $Tenant = (Get-AzContext).Tenant.Id
-$Payload = @{ query = "PowerPlatformResources | where type =~ 'microsoft.powerplatform/environments' | project environmentId = name"; options = @{ '$top' = 1000 } } | ConvertTo-Json
-$Response = Invoke-AzRestMethod -Method POST -Path '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01' -Payload $Payload
-$EnvironmentIds = @(($Response.Content | ConvertFrom-Json).data | ForEach-Object environmentId)
+$Payload = @{
+    query = "PowerPlatformResources | where type =~ 'microsoft.powerplatform/environments' | project id, environmentId = name | order by id asc"
+    options = @{ '$top' = 1000 }
+}
+$SeenTokens = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+$EnvironmentIds = @(
+    do {
+        $Response = Invoke-AzRestMethod -Method POST -Path '/providers/Microsoft.ResourceGraph/resources?api-version=2022-10-01' `
+            -Payload ($Payload | ConvertTo-Json) -ErrorAction Stop
+        if ($Response.StatusCode -lt 200 -or $Response.StatusCode -ge 300) {
+            throw "Resource Graph inventory request failed with HTTP $($Response.StatusCode)."
+        }
+        $Page = $Response.Content | ConvertFrom-Json -ErrorAction Stop
+        $Page.data | ForEach-Object environmentId
+        $Next = [string]$Page.'$skipToken'
+        if ($Next) {
+            if (-not $SeenTokens.Add($Next)) { throw 'Resource Graph returned a repeated continuation token.' }
+            $Payload.options['$skipToken'] = $Next
+        } elseif ([string]$Page.resultTruncated -eq 'true') {
+            throw 'Resource Graph returned a truncated inventory without a continuation token.'
+        }
+    } while ($Next)
+)
 Write-Verbose "Environments found: $($EnvironmentIds.Count) (tenant $Tenant)"
 
 $Settings = foreach ($EnvironmentId in $EnvironmentIds) {

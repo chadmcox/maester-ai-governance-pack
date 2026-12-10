@@ -54,6 +54,32 @@ Describe 'Invoke-AIGovAzureList' {
         $null -eq $Items | Should -Be $false
         $Items.Count | Should -Be 0
     }
+
+    It 'does not return a partial list when a later page is denied' {
+        Mock Invoke-MtAzureRequest {
+            if ($ApiVersion -eq '1') { return @{ value = @('a'); nextLink = 'https://management.azure.com/x?api-version=1&$skiptoken=next' } }
+            return $null
+        }
+        $null -eq (Invoke-AIGovAzureList -RelativeUri '/x' -ApiVersion '1') | Should -BeTrue
+    }
+
+    It 'reads beyond 100 pages without silently truncating the list' {
+        Mock Invoke-MtAzureRequest {
+            $Page = if ($ApiVersion -match 'skiptoken=(\d+)') { [int]$Matches[1] } else { 1 }
+            if ($Page -lt 101) {
+                return @{ value = @($Page); nextLink = "https://management.azure.com/x?api-version=1&`$skiptoken=$($Page + 1)" }
+            }
+            @{ value = @($Page) }
+        }
+        $Items = Invoke-AIGovAzureList -RelativeUri '/x' -ApiVersion '1'
+        $Items.Count | Should -Be 101
+        $Items[-1] | Should -Be 101
+    }
+
+    It 'throws rather than looping on a repeated continuation link' {
+        Mock Invoke-MtAzureRequest { @{ value = @('a'); nextLink = 'https://management.azure.com/x?api-version=1&$skiptoken=same' } }
+        { Invoke-AIGovAzureList -RelativeUri '/x' -ApiVersion '1' } | Should -Throw '*repeated*nextLink*'
+    }
 }
 
 Describe 'Get-AIGovAzureAiDeployment' {
@@ -219,6 +245,17 @@ Describe 'Test-MPAIGOV1048' {
 
     It 'skips when no deployments can be read' {
         Set-AzureRoute @{ '/deployments$' = $null }
+        Test-MPAIGOV1048 -ApprovedModels 'gpt-4.1' | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+
+    It 'does not pass on approved models from only the first page when the next page is denied' {
+        Mock Invoke-MtAzureRequest {
+            if ($ApiVersion -eq '2024-10-01') {
+                return @{ value = @((New-Deployment 'd1' 'gpt-4.1')); nextLink = 'https://management.azure.com/x/deployments?api-version=2024-10-01&$skiptoken=next' }
+            }
+            return $null
+        }
         Test-MPAIGOV1048 -ApprovedModels 'gpt-4.1' | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
     }

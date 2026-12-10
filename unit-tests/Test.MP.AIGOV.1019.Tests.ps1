@@ -131,6 +131,9 @@ Describe 'Test-MPAIGOV1019 high-risk scope list drift check' {
         # elsewhere it skips rather than failing, since the sibling checkout isn't guaranteed.
         $maesterSourcePath = Join-Path $PSScriptRoot '../../maester-src/powershell/internal/services/entra/Get-MtEntraAgentHighRiskGraphPermissionFinding.ps1'
         if (-not (Test-Path $maesterSourcePath)) {
+            if ($env:GITHUB_ACTIONS -eq 'true') {
+                throw "Pinned Maester reference is missing in CI: $maesterSourcePath. Check the maester-src checkout step."
+            }
             Set-ItResult -Skipped -Because (
                 "Maester source not found at $maesterSourcePath (only checked out in CI via " +
                 'test-pack.yml; add a sibling maester-src checkout locally to exercise this check).'

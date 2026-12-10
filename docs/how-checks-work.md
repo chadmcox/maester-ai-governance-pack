@@ -4,6 +4,18 @@ This page holds the details behind each check: what it reads, the exact pass and
 the notes from live and seeded test runs. The test pages in the Maester report only say why each check matters
 and how to fix it.
 
+## Offline validation and Azure list completeness
+
+Run the [repository validation commands](../README.md#validate-this-repository-locally) to exercise all check
+functions with mocked data and validate documentation links. These tests do not rerun the historical live
+results recorded below.
+
+Azure Resource Manager list calls made through `Invoke-AIGovAzureList` follow every `nextLink`, with no
+100-page cutoff. An authorization denial on any page makes that entire list unreadable; repeated links
+throw rather than loop. Callers handle it as an unread account or scope, not as a complete list with no
+findings. For checks that span multiple accounts, readable accounts may still produce a result with an
+explicit unread-account note. A partial result is not tenant-wide assurance.
+
 <a id="mp-aigov-1002"></a>
 
 ## MP.AIGOV.1002: Blocked package has an open pending install or consent request
@@ -1018,8 +1030,8 @@ Framework: CISA/NSA *Careful Adoption of Agentic AI Services* (allow-list tools 
 currency); CIS Controls v8.1 MCP Companion Guide; NIST 800-53 CM-2, CM-3.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Run it against your
-> tenant and check the result before relying on it.
+> Drift comparison remains unit-tested only. The live attempts below exercised metadata availability
+> and baseline output, not changed fingerprints.
 >
 > Live attempt Nov 18, 2026: both reachable MCP packages exposed only `mcpServerUrl`, not tool
 > definitions. The test now skips explicitly rather than printing an empty baseline as usable
@@ -1060,8 +1072,8 @@ Framework: CISA/NSA *Careful Adoption of Agentic AI Services* (standardize tool 
 language, validate tool selection); NIST 800-53 SI-10.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Run it against your
-> tenant and check the result before relying on it.
+> The steering branch was validated in the seeded Nov 19, 2026 run below. Earlier attempts and the
+> remaining branch limitations are retained as validation history.
 >
 > Live attempt Nov 18, 2026: two reachable packages supplied no tool definitions, descriptions or
 > annotations. Corrected an unsupported pass over zero parsed tools to an explicit skip.
@@ -1184,8 +1196,8 @@ Microsoft 365 E5-level Purview; blocking prompts is available to all Copilot use
 Framework: CISA draft SCuBA agent baseline MS.SI.10.2, 10.3, 10.5, 10.6; NIST 800-53 AC-4.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Run it against your
-> tenant and check the result before relying on it.
+> Enforced-rule matching was validated in the Nov 19, 2026 rerun below. The earlier attempts explain
+> why the original rule parsing changed.
 >
 > Live attempt Nov 18, 2026 read 5 policies and 9 rules. The only Copilot policy was in
 > `TestWithNotifications` with `IsSimulationPolicy=true`; the skip for no enforced policy was
@@ -1242,13 +1254,14 @@ Cloud AI plan (`Microsoft.Security/pricings/AI`). An account fails (Medium) when
 - `publicNetworkAccess` is `Enabled` and `networkAcls.defaultAction` isn't `Deny`;
 - the subscription's Defender for AI Services plan isn't `Standard`.
 
-No accounts is a pass. This is the pack's only Azure check; Azure Policy may already enforce these settings.
+No accounts is a pass. Azure Policy may already enforce these settings; the pack's other Azure checks cover
+deployments, logs, hosted-agent egress and agent role assignments.
 
 Framework: NIST 800-53 IA-2, SC-7, SI-4.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Run it against your
-> tenant and check the result before relying on it.
+> Network and Defender findings were validated in the seeded run below. The key-auth failure branch
+> remains unit-tested only.
 >
 > Live attempt Nov 18, 2026 returned no matching AI accounts, and an independent subscription
 > enumeration returned zero accessible subscriptions. The empty-inventory pass is not proof of
@@ -1320,9 +1333,6 @@ Frameworks: MCSB v2 AI-6 (monitoring and detection); Five Eyes Careful Adoption 
 NIST 800-53 AU-2, AU-12.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Run it against your
-> tenant and check the result before relying on it.
->
 > Live run Nov 19, 2026: **Passed** on the one AI account in the test tenant. A direct ARM read confirmed it: a
 > diagnostic setting deployed by Azure Policy sends the `allLogs` category group to Log Analytics (its separate
 > `Audit` group entry was disabled and correctly ignored). The failure branch is still unproven live.
@@ -1378,7 +1388,7 @@ for agent functions); NIST 800-53 AC-21.
 
 > [!NOTE]
 > **Setting confirmed Nov 19, 2026:** `Get-PnPTenant` returned `RestrictExternalSharingForAgents = False` with
-> `SharingCapability = ExternalUserAndGuestSharing` on a test tenant, so this check should fail there. The full
+> `SharingCapability = ExternalUserAndGuestSharing` on a test tenant.
 > **Live run** Nov 19, 2026 (Maester 3.0.0-rc83, PnP.PowerShell 3.5.0): **Failed** (Medium) as expected on the same
 > tenant. Validated live. The setting is in preview.
 
@@ -1463,7 +1473,7 @@ Agentic AI (continuous monitoring); NIST 800-53 RA-5.
 
 > [!NOTE]
 > **Data shape confirmed Nov 19, 2026** from a live `AgentsInfo` sample: `RiskIndicators` is a property bag
-> keyed by indicator ID. The query that expands it hasn't run inside Maester yet.
+> keyed by indicator ID. The subsequent Maester run is recorded below.
 
 **Live run** Nov 19, 2026 (Maester 3.0.0-rc83): the first version errored because `title` is a KQL keyword
 (`Indicator.title` must be written `Indicator['title']`). After the fix it **Failed** (Medium) as expected: 5 agents,
@@ -1496,7 +1506,7 @@ and human-in-the-loop); NIST 800-53 SC-8.
 > [!NOTE]
 > **Data shape confirmed Nov 19, 2026** from a live `AgentsInfo` sample: `McpServers` holds JSON strings with
 > `name`, `type`, `endpoint`, and for Copilot Studio `approvalModeKind` and `authenticationUsed`. Only the value
-> `always_allow` has been seen; what other values mean is unconfirmed. The query hasn't run inside Maester yet.
+> `always_allow` has been seen; what other values mean is unconfirmed. The subsequent Maester run is recorded below.
 
 **Live run** Nov 19, 2026: **Passed**, 1 MCP server on an agent in use (a Copilot Studio draft with `always_allow`,
 correctly not flagged because the agent isn't published). The fail branches are unit-tested only.
@@ -1525,7 +1535,7 @@ Frameworks: MCSB v2 AI-6 (monitoring and detection); Five Eyes Careful Adoption 
 
 > [!NOTE]
 > **Categories confirmed Nov 19, 2026:** a test tenant's `diagnosticSettingsCategories` listed `RiskyAgents` and
-> `AgentRiskEvents`. There is no separate agent sign-in category. The check hasn't run inside Maester yet.
+> `AgentRiskEvents`. There is no separate agent sign-in category. The subsequent Maester run is recorded below.
 
 **Live run** Nov 19, 2026: **Failed** (Medium) on the test tenant: neither `RiskyAgents` nor `AgentRiskEvents` is
 exported. The fail branch is validated live.
@@ -1554,8 +1564,8 @@ Frameworks: OWASP ASI02 (tool misuse) and ASI09 (human-agent trust); MCSB v2 AI-
 Careful Adoption of Agentic AI (human oversight); NIST 800-53 CM-7.
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). The query follows Microsoft's
-> documented example; the sample from the test tenant had local agents but didn't include `RawAgentInfo`.
+> The initial tenant sample didn't include `RawAgentInfo`; the later live pass is recorded below. The fail
+> branch remains unit-tested only.
 
 **Live run** Nov 19, 2026: **Passed**, 3 local AI agents, none auto-approving or in an untrusted process. The fail
 branch is unit-tested only.
@@ -1601,6 +1611,8 @@ ASI02 (tool misuse and exploitation); NIST 800-53 SC-7 (boundary protection).
 > Microsoft's reference, not a live sample. Validate with a hosted agent whose guardrail has egress rules: run once in
 > `Audit` (expect Fail), then `Enforced` with default `Deny` (expect Pass).
 
+<a id="mp-aigov-1057"></a>
+
 ## MP.AIGOV.1057: Published Copilot Studio agents should require authentication
 
 Checks Copilot Studio agents that have been published (`lastPublishedAt` is set) and whose `authentication` is `None`.
@@ -1641,6 +1653,8 @@ relates to 1057, MT.1113 to 1058, MT.1118 to 1059 and MT.1122 to 1061; each sect
 > running `PowerPlatformResources | where type =~ 'microsoft.powerplatform/environments' | count` as the identity
 > Maester uses; expect at least 1.
 
+<a id="mp-aigov-1058"></a>
+
 ## MP.AIGOV.1058: Published Copilot Studio agents should not be shared with the entire tenant
 
 Flags published agents whose `sharedWithViewers.entireTenant` is true. Microsoft notes the flag is set when a maker
@@ -1650,6 +1664,8 @@ shared the agent with the whole tenant, even if an admin didn't approve it. The 
 
 > [!NOTE]
 > Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
+
+<a id="mp-aigov-1059"></a>
 
 ## MP.AIGOV.1059: Published Copilot Studio agents should not run connector operations on the maker's credentials
 
@@ -1663,6 +1679,8 @@ per-operation fields are preview, and an agent with more than 200 operations of 
 > [!NOTE]
 > Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
 
+<a id="mp-aigov-1060"></a>
+
 ## MP.AIGOV.1060: Published Copilot Studio agents should run in managed environments, not the default environment
 
 Joins each published agent's `environmentId` to its environment record and flags `environmentType` `Default` or
@@ -1671,6 +1689,8 @@ environment isn't in the inventory is flagged as unknown.
 
 > [!NOTE]
 > Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
+
+<a id="mp-aigov-1061"></a>
 
 ## MP.AIGOV.1061: Published Copilot Studio agents should have an active owner
 
@@ -1681,12 +1701,16 @@ Looks up each distinct `ownerId` of published agents in Microsoft Graph (`users/
 > [!NOTE]
 > Validated live Dec 1, 2026: passed (2 agents, both owners active). The Fail branches are covered by unit tests only.
 
+<a id="mp-aigov-1062"></a>
+
 ## MP.AIGOV.1062: Published Copilot Studio agents should only use approved channels
 
 Compares each published agent's `channels` (preview field, display names) with `AIGOV.ApprovedAgentChannels` (default: Teams, SharePoint, Microsoft 365 Copilot; wildcards allowed). The default list is my recommendation, not a Microsoft baseline. Channel names other than Teams, SharePoint and `Direct Line Channels` haven't been seen live, so an unexpected name needs a decision from you. An empty list skips.
 
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for one agent published to `Direct Line Channels`.
+
+<a id="mp-aigov-1063"></a>
 
 ## MP.AIGOV.1063: Published Copilot Studio agents in Production should be deployed as managed solutions
 
@@ -1695,12 +1719,16 @@ Flags published agents in `Production` environments whose `isManaged` (preview) 
 > [!NOTE]
 > Validated live Dec 1, 2026: passed, but the test tenant has no Production environment, so nothing was evaluated (0 agents). The Fail branch is covered by unit tests only.
 
+<a id="mp-aigov-1064"></a>
+
 ## MP.AIGOV.1064: Environments that host published Copilot Studio agents should belong to an environment group
 
 Flags environments with at least one published agent and an empty `environmentGroupId`. Environment groups apply rules (sharing limits, connector policies) to many environments at once. See [environment groups](https://learn.microsoft.com/power-platform/admin/environment-groups).
 
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for the Default and one Developer environment (no groups in the tenant).
+
+<a id="mp-aigov-1065"></a>
 
 ## MP.AIGOV.1065: Published Copilot Studio agents should not use public web search unless approved
 
@@ -1709,12 +1737,16 @@ Lists published agents with `isWebSearchEnabledForKnowledge` (preview) true whos
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for one agent (`TestEntraID`). The approval list was added Dec 4, 2026 and is covered by unit tests only.
 
+<a id="mp-aigov-1066"></a>
+
 ## MP.AIGOV.1066: Copilot governance settings should match your baseline in every environment
 
 Reads each environment's settings from the [Copilot Settings API](https://learn.microsoft.com/rest/api/power-platform/copilotgovernance/copilot-settings/list-copilot-settings) with the Azure sign-in and compares them with `AIGOV.CopilotSettingBaseline` (`settingName=value`). The default baseline (computer use off, cross-geography data movement off) is my recommendation, not a Microsoft default; change it to fit your policy. Environments that return 401, 403 or 404 are listed; if none can be read the test skips. A baseline name the API doesn't return is listed, not failed.
 
 > [!NOTE]
 > Validated live Dec 1, 2026 as a user: failed for 2 environments (4 settings, both `True`). **Permission:** a signed-in user's app needs the delegated permission `CopilotGovernance.Settings.Read` ([permission reference](https://learn.microsoft.com/power-platform/admin/programmability-permission-reference)). The Power Platform API uses delegated permissions only; a service principal is given a [Power Platform RBAC role](https://learn.microsoft.com/power-platform/admin/programmability-authentication-v2) instead. **Open:** which role is enough hasn't been tested.
+
+<a id="mp-aigov-1067"></a>
 
 ## MP.AIGOV.1067: Published Copilot Studio agents should have an active Microsoft Entra agent identity
 
@@ -1723,12 +1755,16 @@ Looks up each published agent's `entraAgentId` (preview) as a service principal 
 > [!NOTE]
 > Validated live Dec 1, 2026: passed (2 agents, both identities active).
 
+<a id="mp-aigov-1068"></a>
+
 ## MP.AIGOV.1068: Teams apps with a bot in the organization catalog should be reviewed
 
 Reads `GET appCatalogs/teamsApps?$filter=distributionMethod eq 'organization'` with `appDefinitions` (and `bot`) expanded, and lists apps whose **published** definition contains a bot. It is a Low review list, not proof of a misconfiguration. Needs `AppCatalog.Read.All`. Microsoft's [List teamsApp](https://learn.microsoft.com/graph/api/appcatalogs-list-teamsapps) reference says the API is supported in user context and not in the admin view, yet lists `AppCatalog.Read.All` as the application permission. **Service principal behavior hasn't been tested**; a refused call skips the test. The API only returns apps that comply with the admin's app management policies, and it can take 24-48 hours for a newly published app to appear.
 
 > [!NOTE]
 > Validated live Dec 1, 2026 as a user: passed (3 organization apps, no bots). In that tenant `createdBy` and `lastModifiedDateTime` came back empty, so the owner columns may be blank. The Fail branch is covered by unit tests only.
+
+<a id="mp-aigov-1069"></a>
 
 ## MP.AIGOV.1069: Teams apps in the organization catalog should not request application resource-specific permissions
 
@@ -2027,8 +2063,6 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Adjacent to the "Entra diagnostic categories" gap: it doesn't tell you whether the agent logs are exported (`MP.AIGOV.1054` does).
 - **Maester core overlap:** adjacent only. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for health monitoring and Agent ID terms. No core test calls `reports/healthMonitoring`. [`MT.1284`](https://maester.dev/docs/tests/MT.1284) and [`MT.1285`](https://maester.dev/docs/tests/MT.1285) check risky agents in Entra ID Protection, and `MT.1181` checks for a Conditional Access policy that blocks high agent risk. Those are a different signal. Open core PRs weren't checked.
 
-<a id="catalog-listing"></a>
-
 ## Information-only reports
 
 | Field | Source | Status |
@@ -2050,6 +2084,8 @@ Live, Dec 4, 2026 (one test tenant, read-only):
 - No joined agent had connectors, so connector and maker-credential signals are unit-tested only.
 - Local agents: 4, none auto-approving or in an untrusted process.
 - Usage: 4 rows, all details read; 2 agents used. 21 enabled group spending policies, no all-users policy.
+
+<a id="catalog-listing"></a>
 
 ## How the package catalog is listed
 
