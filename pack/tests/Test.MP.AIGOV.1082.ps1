@@ -1,4 +1,4 @@
-function Test-MPAIGOV1074 {
+function Test-MPAIGOV1082 {
     <#
     .SYNOPSIS
     Finds Microsoft Foundry guardrails in ACS format that don't check tool calls and tool results.
@@ -21,7 +21,7 @@ function Test-MPAIGOV1074 {
     stable 2026-11-01 version doesn't, so a region or cloud without the preview version can't be read and
     the test skips. No accounts, or no ACS guardrail, is a pass.
     .EXAMPLE
-    Test-MPAIGOV1074
+    Test-MPAIGOV1082
     .LINK
     https://learn.microsoft.com/azure/foundry/guardrails/intervention-points
     .LINK
@@ -30,7 +30,7 @@ function Test-MPAIGOV1074 {
     https://learn.microsoft.com/security/benchmark/azure/mcsb-v2-artificial-intelligence-security
     #>
     [MaesterTest(
-        Id           = 'MP.AIGOV.1074',
+        Id           = 'MP.AIGOV.1082',
         Title        = 'Foundry ACS guardrails should check tool calls and tool results',
         Product      = 'azure',
         Feature      = 'tools',

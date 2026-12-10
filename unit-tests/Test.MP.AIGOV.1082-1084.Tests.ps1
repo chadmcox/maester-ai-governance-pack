@@ -5,9 +5,9 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Invoke-AIGovAzureList.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovAccountRaiPolicy.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPolicyCoverage.ps1"
-    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1074.ps1"
-    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1075.ps1"
-    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1076.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1082.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1083.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1084.ps1"
 
     $script:AcsBaseline = '9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf'
     $script:AllowedKinds = '85455646-5d02-433e-a42d-265151140427'
@@ -45,7 +45,7 @@ BeforeAll {
     }
 }
 
-Describe 'Test-MPAIGOV1074' {
+Describe 'Test-MPAIGOV1082' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1')) }
@@ -53,24 +53,24 @@ Describe 'Test-MPAIGOV1074' {
 
     It 'passes when there are no AI accounts' {
         Mock Invoke-MtAzureResourceGraphRequest { @() }
-        Test-MPAIGOV1074 | Should -Be $true
+        Test-MPAIGOV1082 | Should -Be $true
     }
 
     It 'reads RAI policies with api-version 2026-11-15-preview' {
         Mock Invoke-MtAzureRequest { @{ value = @() } }
-        Test-MPAIGOV1074 | Should -Be $true
+        Test-MPAIGOV1082 | Should -Be $true
         Should -Invoke Invoke-MtAzureRequest -Times 1 -ParameterFilter { $RelativeUri -match '/raiPolicies$' -and $ApiVersion -eq '2026-11-15-preview' }
     }
 
     It 'passes when no guardrail is in ACS format, and counts the others' {
         Set-AzureRoute @{ '/raiPolicies$' = @{ value = @((New-FilterPolicy 'Filter1')) } }
-        Test-MPAIGOV1074 | Should -Be $true
+        Test-MPAIGOV1082 | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No RAI policy in 1 AI account.* is in ACS format' -and $Result -match '1 RAI policy or policies are content-filter' }
     }
 
     It 'passes an ACS guardrail that binds both tool intervention points' {
         Set-AzureRoute @{ '/raiPolicies$' = @{ value = @((New-AcsPolicy 'Acs1' @('input', 'pre_tool_call', 'post_tool_call', 'output'))) } }
-        Test-MPAIGOV1074 | Should -Be $true
+        Test-MPAIGOV1082 | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done. All 1 ACS guardrail' }
     }
 
@@ -81,7 +81,7 @@ Describe 'Test-MPAIGOV1074' {
                     (New-AcsPolicy 'InputOnly' @('input', 'output'))
                     (New-AcsPolicy 'Complete' @('pre_tool_call', 'post_tool_call'))
                 ) } }
-        Test-MPAIGOV1074 | Should -Be $false
+        Test-MPAIGOV1082 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Severity -eq 'Medium' -and $Result -match 'Found 3 of 4' -and $Result -match 'NoCall' -and $Result -match 'NoResult' -and $Result -match 'InputOnly' -and $Result -notmatch 'Complete'
         }
@@ -89,7 +89,7 @@ Describe 'Test-MPAIGOV1074' {
 
     It 'fails an ACS guardrail whose manifest wasn''t returned' {
         Set-AzureRoute @{ '/raiPolicies$' = @{ value = @(@{ name = 'Bare'; properties = @{ format = 'ACS' } }) } }
-        Test-MPAIGOV1074 | Should -Be $false
+        Test-MPAIGOV1082 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "manifest wasn't returned" }
     }
 
@@ -99,24 +99,24 @@ Describe 'Test-MPAIGOV1074' {
             'accounts/a1/raiPolicies$' = @{ value = @((New-AcsPolicy 'InputOnly' @('input'))) }
             'accounts/a2/raiPolicies$' = $null
         }
-        Test-MPAIGOV1074 | Should -Be $false
+        Test-MPAIGOV1082 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 of 1' -and $Result -match "Couldn't read the RAI policies of 1 account\(s\): a2" }
     }
 
     It 'skips when no account can be read' {
         Set-AzureRoute @{ '/raiPolicies$' = 'throw' }
-        Test-MPAIGOV1074 | Should -BeNullOrEmpty
+        Test-MPAIGOV1082 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '2026-11-15-preview' }
     }
 
     It 'skips when Resource Graph fails' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
-        Test-MPAIGOV1074 | Should -BeNullOrEmpty
+        Test-MPAIGOV1082 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
     }
 }
 
-Describe 'Test-MPAIGOV1075' {
+Describe 'Test-MPAIGOV1083' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1' 's1'), (New-Account 'a2' 's2')) }
@@ -124,12 +124,12 @@ Describe 'Test-MPAIGOV1075' {
 
     It 'passes when there are no AI accounts' {
         Mock Invoke-MtAzureResourceGraphRequest { @() }
-        Test-MPAIGOV1075 | Should -Be $true
+        Test-MPAIGOV1083 | Should -Be $true
     }
 
     It 'passes without reading policy assignments when no guardrail is in ACS format' {
         Set-AzureRoute @{ '/raiPolicies$' = @{ value = @((New-FilterPolicy 'Filter1')) } }
-        Test-MPAIGOV1075 | Should -Be $true
+        Test-MPAIGOV1083 | Should -Be $true
         Should -Invoke Invoke-MtAzureRequest -Times 0 -ParameterFilter { $RelativeUri -match 'policyAssignments' }
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'no baseline to enforce' }
     }
@@ -140,7 +140,7 @@ Describe 'Test-MPAIGOV1075' {
             'accounts/a2/raiPolicies$' = @{ value = @((New-FilterPolicy 'Filter1')) }
             '/subscriptions/s1/providers/Microsoft.Authorization/policyAssignments$' = @{ value = @((New-Assignment 'ACS baseline' $AcsBaseline)) }
         }
-        Test-MPAIGOV1075 | Should -Be $true
+        Test-MPAIGOV1083 | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done. All 1 subscription' }
     }
 
@@ -150,7 +150,7 @@ Describe 'Test-MPAIGOV1075' {
             'accounts/a2/raiPolicies$' = @{ value = @() }
             '/policyAssignments$'      = @{ value = @((New-Assignment 'Something else' '00000000-0000-0000-0000-000000000000')) }
         }
-        Test-MPAIGOV1075 | Should -Be $false
+        Test-MPAIGOV1083 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Found 1 of 1' -and $Result -match 's1' -and $Result -match 'a1' }
     }
 
@@ -160,18 +160,18 @@ Describe 'Test-MPAIGOV1075' {
             'accounts/a2/raiPolicies$' = @{ value = @() }
             '/policyAssignments$'      = $null
         }
-        Test-MPAIGOV1075 | Should -BeNullOrEmpty
+        Test-MPAIGOV1083 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'policy assignments' }
     }
 
     It 'skips when no RAI policy can be read' {
         Set-AzureRoute @{ '/raiPolicies$' = 'throw' }
-        Test-MPAIGOV1075 | Should -BeNullOrEmpty
+        Test-MPAIGOV1083 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '2026-11-15-preview' }
     }
 }
 
-Describe 'Test-MPAIGOV1076' {
+Describe 'Test-MPAIGOV1084' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1' 's1'), (New-Account 'oai1' 's2' 'OpenAI')) }
@@ -179,31 +179,31 @@ Describe 'Test-MPAIGOV1076' {
 
     It 'passes when there are no Foundry accounts, ignoring plain Azure OpenAI accounts' {
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'oai1' 's2' 'OpenAI')) }
-        Test-MPAIGOV1076 | Should -Be $true
+        Test-MPAIGOV1084 | Should -Be $true
     }
 
     It 'passes when an agent kinds or tools policy is assigned' {
         Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Allowed kinds' $AllowedKinds)) } }
-        Test-MPAIGOV1076 | Should -Be $true
+        Test-MPAIGOV1084 | Should -Be $true
         Should -Invoke Invoke-MtAzureRequest -Times 1 -Exactly -ParameterFilter { $RelativeUri -match '/subscriptions/s1/' }
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done. All 1 subscription' }
     }
 
     It 'fails Low when none is assigned' {
         Set-AzureRoute @{ '/policyAssignments$' = @{ value = @() } }
-        Test-MPAIGOV1076 | Should -Be $false
+        Test-MPAIGOV1084 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Found 1 of 1' -and $Result -match 'a1' -and $Result -notmatch 'oai1' }
     }
 
     It 'skips when the policy assignments can''t be read' {
         Set-AzureRoute @{ '/policyAssignments$' = 'throw' }
-        Test-MPAIGOV1076 | Should -BeNullOrEmpty
+        Test-MPAIGOV1084 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
     }
 
     It 'skips when Resource Graph fails' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
-        Test-MPAIGOV1076 | Should -BeNullOrEmpty
+        Test-MPAIGOV1084 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
     }
 }

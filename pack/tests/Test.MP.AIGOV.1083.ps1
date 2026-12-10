@@ -1,4 +1,4 @@
-function Test-MPAIGOV1075 {
+function Test-MPAIGOV1083 {
     <#
     .SYNOPSIS
     Finds subscriptions with ACS guardrails but no Azure Policy that enforces an ACS baseline.
@@ -21,7 +21,7 @@ function Test-MPAIGOV1075 {
 
     No accounts, or no ACS guardrail, is a pass. Skips when no account's RAI policies can be read.
     .EXAMPLE
-    Test-MPAIGOV1075
+    Test-MPAIGOV1083
     .LINK
     https://learn.microsoft.com/azure/ai-services/policy-reference#foundry-tools
     .LINK
@@ -30,7 +30,7 @@ function Test-MPAIGOV1075 {
     https://learn.microsoft.com/security/benchmark/azure/mcsb-v2-artificial-intelligence-security
     #>
     [MaesterTest(
-        Id           = 'MP.AIGOV.1075',
+        Id           = 'MP.AIGOV.1083',
         Title        = 'Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy',
         Product      = 'azure',
         Feature      = 'tools',

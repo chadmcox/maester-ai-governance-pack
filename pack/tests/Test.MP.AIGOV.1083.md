@@ -9,7 +9,7 @@ In Azure Policy, assign **[Preview]: Microsoft Foundry Guardrails should automat
 - [Azure Policy built-in definitions for Foundry Tools](https://learn.microsoft.com/azure/ai-services/policy-reference#foundry-tools)
 - [Azure Policy assignment structure](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure)
 - [MCSB v2: Artificial Intelligence Security](https://learn.microsoft.com/security/benchmark/azure/mcsb-v2-artificial-intelligence-security)
-- [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1075)
+- [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1083)
 
 <!--- Results --->
 %TestResult%

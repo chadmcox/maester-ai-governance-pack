@@ -9,7 +9,7 @@ For each agent identity listed, confirm with its sponsor that it is still needed
 - [agentIdentity resource type (beta)](https://learn.microsoft.com/graph/api/resources/agentidentity?view=graph-rest-beta)
 - [agentIdentity: attest](https://learn.microsoft.com/graph/api/agentidentity-attest?view=graph-rest-1.0)
 - [agentIdentityLifecyclePolicy resource type](https://learn.microsoft.com/graph/api/resources/identitygovernance-agentidentitylifecyclepolicy?view=graph-rest-1.0)
-- [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1077)
+- [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1085)
 
 <!--- Results --->
 %TestResult%

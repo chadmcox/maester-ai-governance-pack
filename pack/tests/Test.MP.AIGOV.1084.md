@@ -9,7 +9,7 @@ In Azure Policy, assign one or more of **[Preview]: Microsoft Foundry agents sho
 - [Govern agent kinds and hosted agent container images](https://learn.microsoft.com/azure/foundry/how-to/agent-deployment-policy)
 - [Govern tools in Microsoft Foundry](https://learn.microsoft.com/azure/foundry/control-plane/govern-tools)
 - [Azure Policy built-in definitions for Foundry Tools](https://learn.microsoft.com/azure/ai-services/policy-reference#foundry-tools)
-- [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1076)
+- [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1084)
 
 <!--- Results --->
 %TestResult%

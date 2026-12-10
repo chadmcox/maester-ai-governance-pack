@@ -2,7 +2,7 @@ BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownTable.ps1"
-    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1077.ps1"
+    . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1085.ps1"
 
     function New-AgentIdentity([string]$Name, [string]$State, [object]$Enabled = $true) {
         $Identity = @{ id = "id-$Name"; displayName = $Name; accountEnabled = $Enabled }
@@ -15,14 +15,14 @@ BeforeAll {
     }
 }
 
-Describe 'Test-MPAIGOV1077' {
+Describe 'Test-MPAIGOV1085' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
     }
 
     It 'reads agent identities from beta with the lifecycle properties selected' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @((New-AgentIdentity 'Good' 'compliant'))))
-        Test-MPAIGOV1077 | Should -Be $true
+        Test-MPAIGOV1085 | Should -Be $true
         Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter {
             $ApiVersion -eq 'beta' -and $Select -contains 'lifecyclePolicyComplianceState' -and $Select -contains 'lifecyclePolicyNonComplianceDisablementDateTime'
         }
@@ -30,7 +30,7 @@ Describe 'Test-MPAIGOV1077' {
 
     It 'passes when no agent identity exists' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @()))
-        Test-MPAIGOV1077 | Should -Be $true
+        Test-MPAIGOV1085 | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No agent identities' }
     }
 
@@ -43,7 +43,7 @@ Describe 'Test-MPAIGOV1077' {
                     (New-AgentIdentity 'Fine' 'compliant')
                     (New-AgentIdentity 'No state' $null)
                 )))
-        Test-MPAIGOV1077 | Should -Be $false
+        Test-MPAIGOV1085 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Severity -eq 'Medium' -and $Result -match 'Found 1 enabled' -and $Result -match 'Stale agent' -and $Result -match 'Stale agent reason' -and
             $Result -notmatch 'Already off' -and $Result -notmatch '\| Warned' -and
@@ -53,25 +53,25 @@ Describe 'Test-MPAIGOV1077' {
 
     It 'passes when the only non-compliant identities are already disabled' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @((New-AgentIdentity 'Already off' 'nonCompliant' $false), (New-AgentIdentity 'Fine' 'compliant'))))
-        Test-MPAIGOV1077 | Should -Be $true
+        Test-MPAIGOV1085 | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done. None of the 2' }
     }
 
     It 'skips when no identity returns a compliance state' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @((New-AgentIdentity 'A' $null), (New-AgentIdentity 'B' $null))))
-        Test-MPAIGOV1077 | Should -BeNullOrEmpty
+        Test-MPAIGOV1085 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'None of the 2' }
     }
 
     It 'skips as not authorized on a 403' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', 'throw:403 Forbidden'))
-        Test-MPAIGOV1077 | Should -BeNullOrEmpty
+        Test-MPAIGOV1085 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
     }
 
     It 'skips with an error on any other failure' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', 'throw:500 Internal Server Error'))
-        Test-MPAIGOV1077 | Should -BeNullOrEmpty
+        Test-MPAIGOV1085 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
     }
 }

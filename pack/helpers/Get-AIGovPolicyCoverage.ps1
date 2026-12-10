@@ -18,7 +18,7 @@ function Get-AIGovPolicyCoverage {
 
     Returns one row per subscription: Subscription, Accounts (names), Covered, Assignments (the
     assignments that cover it, with the effect parameter) and ReadError. ReadError is 'no access' when
-    Azure Resource Manager answered 401 or 403. Used by MP.AIGOV.1075 and 1076.
+    Azure Resource Manager answered 401 or 403. Used by MP.AIGOV.1083 and 1084.
     .PARAMETER DefinitionId
     One or more built-in policy definition GUIDs. An assignment of any of them counts.
     .PARAMETER Account

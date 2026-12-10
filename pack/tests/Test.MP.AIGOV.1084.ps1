@@ -1,4 +1,4 @@
-function Test-MPAIGOV1076 {
+function Test-MPAIGOV1084 {
     <#
     .SYNOPSIS
     Finds subscriptions with Foundry accounts that have no Azure Policy limiting agent kinds or agent tools.
@@ -23,7 +23,7 @@ function Test-MPAIGOV1076 {
 
     No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
     .EXAMPLE
-    Test-MPAIGOV1076
+    Test-MPAIGOV1084
     .LINK
     https://learn.microsoft.com/azure/foundry/how-to/agent-deployment-policy
     .LINK
@@ -32,7 +32,7 @@ function Test-MPAIGOV1076 {
     https://learn.microsoft.com/security/benchmark/azure/mcsb-v2-artificial-intelligence-security
     #>
     [MaesterTest(
-        Id           = 'MP.AIGOV.1076',
+        Id           = 'MP.AIGOV.1084',
         Title        = 'Subscriptions with Foundry accounts should assign an Azure Policy that limits agent kinds or tools',
         Product      = 'azure',
         Feature      = 'tools',

@@ -1864,9 +1864,9 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Which users or groups are in `allowedForSome` isn't compared, so adding a group isn't detected.
 - No Maester core test was found that compares agent packages with a baseline.
 
-<a id="mp-aigov-1074"></a>
+<a id="mp-aigov-1082"></a>
 
-## MP.AIGOV.1074: Foundry ACS guardrails should check tool calls and tool results
+## MP.AIGOV.1082: Foundry ACS guardrails should check tool calls and tool results
 
 > [!NOTE]
 > **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data), and the guardrail shape follows Microsoft's reference, not a live sample. Validate with an ACS-format guardrail: one that binds `input` and `output` only (expect Fail), then one that also binds `pre_tool_call` and `post_tool_call` (expect Pass).
@@ -1897,9 +1897,9 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent goal hijack, including injection through tool results) and ASI02; NIST 800-53 SI-10 (information input validation).
 
-<a id="mp-aigov-1075"></a>
+<a id="mp-aigov-1083"></a>
 
-## MP.AIGOV.1075: Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy
+## MP.AIGOV.1083: Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy
 
 > [!NOTE]
 > **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Validate on a subscription with an ACS guardrail: with no assignment (expect Fail), then with either built-in policy assigned in `Audit` (expect Pass).
@@ -1908,7 +1908,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 
 | What | Call | Documentation |
 |---|---|---|
-| Accounts with an ACS-format guardrail | Azure Resource Graph, then `GET {account}/raiPolicies`, api-version `2026-11-15-preview` | As `MP.AIGOV.1074` |
+| Accounts with an ACS-format guardrail | Azure Resource Graph, then `GET {account}/raiPolicies`, api-version `2026-11-15-preview` | As `MP.AIGOV.1082` |
 | Policy assignments of those subscriptions, including inherited ones | `GET /subscriptions/{id}/providers/Microsoft.Authorization/policyAssignments`, api-version `2023-04-01` | [Policy Assignments - List](https://learn.microsoft.com/rest/api/policy/policy-assignments/list) |
 | Contents of an assigned initiative | `GET` its `policySetDefinitions` id, once per initiative | [Policy Set Definitions - Get](https://learn.microsoft.com/rest/api/policy/policy-set-definitions/get) |
 
@@ -1927,9 +1927,9 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Both definitions are preview and may not be offered in every region or cloud.
 - Subscriptions without an ACS guardrail aren't checked, so this doesn't tell you to start using ACS.
 
-<a id="mp-aigov-1076"></a>
+<a id="mp-aigov-1084"></a>
 
-## MP.AIGOV.1076: Subscriptions with Foundry accounts should assign an Azure Policy that limits agent kinds or tools
+## MP.AIGOV.1084: Subscriptions with Foundry accounts should assign an Azure Policy that limits agent kinds or tools
 
 > [!NOTE]
 > **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Validate on a subscription with a Foundry account: with no assignment (expect Fail), then with one of the three policies assigned in `Audit` (expect Pass).
@@ -1944,7 +1944,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 **Rules**
 
 - A subscription is covered when an enforced assignment of at least one of these preview built-ins applies to all of it: allowed agent kinds (`85455646-5d02-433e-a42d-265151140427`), denied agent kinds (`b6ca2367-8597-4a3f-ab19-48f58d6d9278`), or approved tools (`e7352ad2-6c86-4a07-9573-47f67b557ba8`). Direct assignments and assignments through an initiative count.
-- The same exclusions as `MP.AIGOV.1075`: `DoNotEnforce`, a `Disabled` effect, `notScopes`, resource group scope. `Audit` counts.
+- The same exclusions as `MP.AIGOV.1083`: `DoNotEnforce`, a `Disabled` effect, `notScopes`, resource group scope. `Audit` counts.
 - **Low:** a subscription with a Foundry account and no covering assignment. Plain Azure OpenAI accounts don't have Foundry agents and aren't counted.
 - No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
 
@@ -1957,9 +1957,9 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Two Microsoft policies on this page (hosted agent container images, and hosted agent egress) aren't checked here; egress is `MP.AIGOV.1056`.
 - Policies are preview and may not be offered in every region or cloud. Policy exemptions aren't read.
 
-<a id="mp-aigov-1077"></a>
+<a id="mp-aigov-1085"></a>
 
-## MP.AIGOV.1077: Agent identities that fail the lifecycle policy should not stay enabled
+## MP.AIGOV.1085: Agent identities that fail the lifecycle policy should not stay enabled
 
 > [!NOTE]
 > **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). The properties were added to Microsoft Graph beta in November 2026. Validate on a tenant with an agent identity lifecycle policy and an identity that has missed attestation.
@@ -1986,9 +1986,9 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Agent identity blueprint principals have the same properties and aren't read.
 - Maester core's `MT.1204`–`MT.1206` and `MP.AIGOV.1036` check owners, sponsors and sign-in activity, not the lifecycle compliance state. No core test for it was found in the local review. Maester core itself couldn't be searched for this round.
 
-<a id="mp-aigov-1078"></a>
+<a id="mp-aigov-1086"></a>
 
-## MP.AIGOV.1078: There should be no active Microsoft Entra health alerts for Agent ID sign-in failures
+## MP.AIGOV.1086: There should be no active Microsoft Entra health alerts for Agent ID sign-in failures
 
 > [!NOTE]
 > **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). An Agent ID alert only exists when failures actually spike, so a live fail branch needs a real spike. The pass branch can be validated on any tenant that is licensed for health monitoring.

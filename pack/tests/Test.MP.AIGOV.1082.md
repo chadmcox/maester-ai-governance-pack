@@ -9,7 +9,7 @@ In the Foundry portal, open the guardrail the agent uses. Add a policy to the **
 - [Guardrails and controls overview](https://learn.microsoft.com/azure/foundry/guardrails/guardrails-overview)
 - [Intervention points and controls](https://learn.microsoft.com/azure/foundry/guardrails/intervention-points)
 - [MCSB v2: Artificial Intelligence Security](https://learn.microsoft.com/security/benchmark/azure/mcsb-v2-artificial-intelligence-security)
-- [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1074)
+- [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1082)
 
 <!--- Results --->
 %TestResult%

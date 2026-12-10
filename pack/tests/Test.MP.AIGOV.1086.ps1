@@ -1,4 +1,4 @@
-function Test-MPAIGOV1078 {
+function Test-MPAIGOV1086 {
     <#
     .SYNOPSIS
     Finds active Microsoft Entra health alerts for large increases in Agent ID sign-in failures.
@@ -18,7 +18,7 @@ function Test-MPAIGOV1078 {
     Microsoft Entra health monitoring alerts are in preview and need a Microsoft Entra ID P1 or P2
     license. The test skips when the alerts can't be read.
     .EXAMPLE
-    Test-MPAIGOV1078
+    Test-MPAIGOV1086
     .LINK
     https://learn.microsoft.com/graph/api/healthmonitoring-alert-list?view=graph-rest-beta
     .LINK
@@ -27,7 +27,7 @@ function Test-MPAIGOV1078 {
     https://learn.microsoft.com/entra/identity/monitoring-health/scenario-health-agent-id-interactive-sign-ins
     #>
     [MaesterTest(
-        Id           = 'MP.AIGOV.1078',
+        Id           = 'MP.AIGOV.1086',
         Title        = 'There should be no active Microsoft Entra health alerts for Agent ID sign-in failures',
         Product      = 'entra',
         Feature      = 'agent-identities',

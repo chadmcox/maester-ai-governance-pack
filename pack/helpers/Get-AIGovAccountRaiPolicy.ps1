@@ -7,7 +7,7 @@ function Get-AIGovAccountRaiPolicy {
     Id, Account, Subscription, Policies (all of its RAI policies) and ReadError. ReadError is empty when the
     policies were read, 'no access' when Azure Resource Manager answered 401 or 403, and the error text
     for any other failure, so callers can tell "no policies" apart from "couldn't look".
-    Used by MP.AIGOV.1074 and 1075. MP.AIGOV.1056 reads the same list inline.
+    Used by MP.AIGOV.1082 and 1083. MP.AIGOV.1056 reads the same list inline.
     .PARAMETER Account
     Accounts from Get-AIGovAzureAiAccount (id, name, subscriptionId).
     .PARAMETER ApiVersion

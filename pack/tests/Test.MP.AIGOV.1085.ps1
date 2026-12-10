@@ -1,4 +1,4 @@
-function Test-MPAIGOV1077 {
+function Test-MPAIGOV1085 {
     <#
     .SYNOPSIS
     Finds agent identities that Microsoft Entra marks as out of lifecycle policy compliance and that are still enabled.
@@ -22,7 +22,7 @@ function Test-MPAIGOV1077 {
 
     Agent identity blueprint principals have the same properties and aren't read here.
     .EXAMPLE
-    Test-MPAIGOV1077
+    Test-MPAIGOV1085
     .LINK
     https://learn.microsoft.com/graph/api/resources/agentidentity?view=graph-rest-beta
     .LINK
@@ -31,7 +31,7 @@ function Test-MPAIGOV1077 {
     https://learn.microsoft.com/graph/whats-new-overview#november-2026-new-in-preview-only
     #>
     [MaesterTest(
-        Id           = 'MP.AIGOV.1077',
+        Id           = 'MP.AIGOV.1085',
         Title        = 'Agent identities that fail the lifecycle policy should not stay enabled',
         Product      = 'entra',
         Feature      = 'agent-identities',
