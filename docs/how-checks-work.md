@@ -431,23 +431,37 @@ Checks whether any enabled Conditional Access policy targets agent identities. R
 /identity/conditionalAccess/policies` (`graph-rest-beta` — the properties below do not exist on the
 v1.0 `conditionalAccessClientApplications` or `conditionalAccessConditionSet` resources, confirmed
 by comparing the beta and v1.0 schema reference pages). A policy "targets agent identities" when its
-`conditions.clientApplications.includeAgentIdServicePrincipals` is non-empty, its
+`conditions.clientApplications.includeAgentIdServicePrincipals` lists at least one value, its
 `conditions.clientApplications.agentIdServicePrincipalFilter.rule` is set, or its
-`conditions.agentIdRiskLevels` is non-empty.
+`conditions.agentIdRiskLevels` names a risk level (a flags string such as `high` or `medium,high`;
+`none` doesn't count). The check tests the values themselves. A missing or `null` property never counts
+as agent targeting.
 
 Reports three independent outcomes:
 
-- **Full pass**: at least one enabled policy targets agent identities dynamically, via
-  `agentIdServicePrincipalFilter` or `agentIdRiskLevels`, so current and future agent identities are
-  automatically covered.
+- **Full pass**: at least one enabled policy targets agent identities dynamically, so current and future
+  agent identities are covered: `includeAgentIdServicePrincipals` is `All` (the portal's **All agent
+  identities** option, which Microsoft's own templates use in
+  [Disable agent identities](https://learn.microsoft.com/entra/agent-id/disable-agent-identities)), or the
+  policy uses `agentIdServicePrincipalFilter` or `agentIdRiskLevels`. A passing policy that excludes agent
+  identities (`excludeAgentIdServicePrincipals`) is listed with its exclusion count so the exclusions can
+  be reviewed.
 - **Partial coverage (Medium)**: enabled policies target agent identities, but only by a static
-  `includeAgentIdServicePrincipals` ID list — no filter or risk condition. There is no "All"
-  sentinel value for this property (confirmed against the `conditionalAccessClientApplications` beta
-  schema reference), so a newly created agent identity is not automatically covered until an admin
-  adds its ID to the policy.
+  `includeAgentIdServicePrincipals` ID list, so a newly created agent identity is not covered until an
+  admin adds its ID to the policy.
 - **No coverage (High)**: either no policy targets agent identities at all, or agent-targeting
   policies exist but every one has `state` `disabled` or `enabledForReportingButNotEnforced`
   (report-only), so none is actually enforced.
+
+**Limits:** a static list that names agent identity blueprint principals covers every agent created from
+those blueprints, but the check can't tell a blueprint principal ID from an agent identity ID without
+another read, so such a policy still reports Partial coverage. Agent users (`AllAgentIdUsers`) and agent
+resources aren't checked.
+
+**Fixed Dec 10, 2026 (issues #71 and #42):** the check wrapped the agent properties in `@()` before
+counting them. In PowerShell `@($null).Count` is 1, so every enabled policy with no agent settings
+counted as dynamic agent targeting and the check passed in almost any tenant. `All agent identities`
+was also treated as a static list. Both are fixed, with unit tests for `null`, missing, `none` and `All`.
 
 This intentionally does not duplicate `MT.1181` ("Conditional Access policy is present that blocks
 high agent risk sign-ins"), confirmed by reading its source
@@ -462,8 +476,9 @@ outside `MT.1181`'s narrower scope.
 
 > [!NOTE]
 > **Validated** 2026-11-06 against a real Microsoft 365 test tenant (F7-licensed). The run
-> correctly **Passed** (true negative): of 57 total Conditional Access policies, 6 enabled
-> policies already target agent identities, so condition (a) does not apply. This run also
+> **Passed**: of 57 total Conditional Access policies, 6 enabled policies were counted as targeting
+> agent identities. That run used the code fixed on Dec 10 (issue #71), so the count may have
+> included ordinary user policies. Re-run live before relying on it. This run also
 > caught and fixed a wrong endpoint path (`identity/conditionalAccessPolicies` instead of the
 > correct `identity/conditionalAccess/policies`), confirming the request is well-formed against
 > real data, not just schema documentation.
