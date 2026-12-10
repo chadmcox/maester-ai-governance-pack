@@ -435,23 +435,37 @@ Checks whether any enabled Conditional Access policy targets agent identities. R
 /identity/conditionalAccess/policies` (`graph-rest-beta` — the properties below do not exist on the
 v1.0 `conditionalAccessClientApplications` or `conditionalAccessConditionSet` resources, confirmed
 by comparing the beta and v1.0 schema reference pages). A policy "targets agent identities" when its
-`conditions.clientApplications.includeAgentIdServicePrincipals` is non-empty, its
+`conditions.clientApplications.includeAgentIdServicePrincipals` lists at least one value, its
 `conditions.clientApplications.agentIdServicePrincipalFilter.rule` is set, or its
-`conditions.agentIdRiskLevels` is non-empty.
+`conditions.agentIdRiskLevels` names a risk level (a flags string such as `high` or `medium,high`;
+`none` doesn't count). The check tests the values themselves. A missing or `null` property never counts
+as agent targeting.
 
 Reports three independent outcomes:
 
-- **Full pass**: at least one enabled policy targets agent identities dynamically, via
-  `agentIdServicePrincipalFilter` or `agentIdRiskLevels`, so current and future agent identities are
-  automatically covered.
+- **Full pass**: at least one enabled policy targets agent identities dynamically, so current and future
+  agent identities are covered: `includeAgentIdServicePrincipals` is `All` (the portal's **All agent
+  identities** option, which Microsoft's own templates use in
+  [Disable agent identities](https://learn.microsoft.com/entra/agent-id/disable-agent-identities)), or the
+  policy uses `agentIdServicePrincipalFilter` or `agentIdRiskLevels`. A passing policy that excludes agent
+  identities (`excludeAgentIdServicePrincipals`) is listed with its exclusion count so the exclusions can
+  be reviewed.
 - **Partial coverage (Medium)**: enabled policies target agent identities, but only by a static
-  `includeAgentIdServicePrincipals` ID list — no filter or risk condition. There is no "All"
-  sentinel value for this property (confirmed against the `conditionalAccessClientApplications` beta
-  schema reference), so a newly created agent identity is not automatically covered until an admin
-  adds its ID to the policy.
+  `includeAgentIdServicePrincipals` ID list, so a newly created agent identity is not covered until an
+  admin adds its ID to the policy.
 - **No coverage (High)**: either no policy targets agent identities at all, or agent-targeting
   policies exist but every one has `state` `disabled` or `enabledForReportingButNotEnforced`
   (report-only), so none is actually enforced.
+
+**Limits:** a static list that names agent identity blueprint principals covers every agent created from
+those blueprints, but the check can't tell a blueprint principal ID from an agent identity ID without
+another read, so such a policy still reports Partial coverage. Agent users (`AllAgentIdUsers`) and agent
+resources aren't checked.
+
+**Fixed Dec 10, 2026 (issues #71 and #42):** the check wrapped the agent properties in `@()` before
+counting them. In PowerShell `@($null).Count` is 1, so every enabled policy with no agent settings
+counted as dynamic agent targeting and the check passed in almost any tenant. `All agent identities`
+was also treated as a static list. Both are fixed, with unit tests for `null`, missing, `none` and `All`.
 
 This intentionally does not duplicate `MT.1181` ("Conditional Access policy is present that blocks
 high agent risk sign-ins"), confirmed by reading its source
@@ -466,8 +480,9 @@ outside `MT.1181`'s narrower scope.
 
 > [!NOTE]
 > **Validated** 2026-11-06 against a real Microsoft 365 test tenant (F7-licensed). The run
-> correctly **Passed** (true negative): of 57 total Conditional Access policies, 6 enabled
-> policies already target agent identities, so condition (a) does not apply. This run also
+> **Passed**: of 57 total Conditional Access policies, 6 enabled policies were counted as targeting
+> agent identities. That run used the code fixed on Dec 10 (issue #71), so the count may have
+> included ordinary user policies. Re-run live before relying on it. This run also
 > caught and fixed a wrong endpoint path (`identity/conditionalAccessPolicies` instead of the
 > correct `identity/conditionalAccess/policies`), confirming the request is well-formed against
 > real data, not just schema documentation.
@@ -549,6 +564,8 @@ so a partial-evaluation result is never mistaken for a clean Pass.
 > user-consented (non-admin) delegated permission grant, so the High-severity path (a scope on
 > MT.1223's high-risk list) was not exercised against real data this round.
 
+**Fixed Dec 10, 2026 (issue #72):** when a grant read fails and nothing is found in the rest, the check now skips as a partial check instead of passing. A run where every grant read failed (for example, `Directory.Read.All` missing) used to pass.
+
 <a id="mp-aigov-1020"></a>
 
 ## MP.AIGOV.1020: Custom agent or tool that nobody uses should be blocked or removed
@@ -608,6 +625,8 @@ who gets the agent, so someone has to own its membership.
 | Low | An assigned group has no description. |
 
 Agents assigned directly to users are `MP.AIGOV.1003`.
+
+**Fixed Dec 10, 2026 (issue #75):** when a group or owners read fails and nothing is found in the rest, the check now skips as a partial check instead of passing. A 403 on every group read used to pass.
 
 <a id="mp-aigov-1022"></a>
 
@@ -730,6 +749,8 @@ Without a working alert, nobody hears about a policy nearing its limit until use
 | Medium | The policy has no email alert. |
 | Medium | An alert recipient is disabled or no longer exists. |
 | Low | The alert has only one recipient. |
+
+**Fixed Dec 10, 2026 (issue #81):** an enabled alert whose `thresholds` collection is empty now fails Medium, because it never fires ([costManagementAlertSetting](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/costmanagementalertsetting)). A response without the `thresholds` property isn't judged. A run with no findings but an unread alert, recipient or user now skips as a partial check instead of passing.
 
 <a id="mp-aigov-1027"></a>
 
@@ -857,6 +878,8 @@ admin center under **Copilot > Connectors > Your connections**. Federated (live,
 connectors aren't external connections; MP.AIGOV.1007, 1008, 1010, 1011 and 1016 cover them through
 the agent catalog.
 
+**Fixed Dec 10, 2026 (issue #82):** the check reads `organization` for the tenant ID, so it now declares `Organization.Read.All`. When the tenant ID or an authorized app lookup can't be read and nothing is found, it skips as a partial check instead of passing with the outside-app rule turned off.
+
 <a id="mp-aigov-1034"></a>
 
 ## MP.AIGOV.1034: AI administration roles should be eligible through PIM and held by a small number of internal users
@@ -891,6 +914,8 @@ Framework: CISA draft SCuBA agent baseline MS.SI.6.4 (AI admin roles by least pr
 >
 > **Seeded rerun** Nov 18, 2026: an agent identity given AI Administrator as a permanent active assignment (a test object created for this run and removed afterwards)
 > was reported as a non-human holder, as expected. The guest branch is still unproven: the test tenant blocks guest invites.
+
+**Fixed Dec 10, 2026 (issue #73):** without PIM schedule data the check can't tell permanent assignments from activated ones. It used to pass and say *none is permanent*. It now skips as a partial check when there are active assignments and no other finding. Guest, non-human and crowded-role findings still fail in fallback mode. Group-held role assignments still aren't expanded.
 
 <a id="mp-aigov-1035"></a>
 
