@@ -61,6 +61,7 @@ function Test-MPAIGOV1026 {
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
     $Unread = [System.Collections.Generic.List[string]]::new()
     $UserCache = @{}
+    $UnreadAlertCount = 0
 
     foreach ($Policy in $Policies) {
         $Name = [string]$Policy.displayName
@@ -73,6 +74,7 @@ function Test-MPAIGOV1026 {
             if (-not (Test-AIGovNotFoundError -ErrorRecord $_)) {
                 Write-Verbose "Couldn't read alert settings for $($Policy.id): $($_.Exception.Message)"
                 $Unread.Add($Name)
+                $UnreadAlertCount++
                 continue
             }
         }
@@ -132,7 +134,7 @@ function Test-MPAIGOV1026 {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
 
-    if ($Unread.Count -gt 0 -and $Unread.Count -ge $Policies.Count -and $Findings.Count -eq 0) {
+    if ($UnreadAlertCount -gt 0 -and $UnreadAlertCount -ge $Policies.Count -and $Findings.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result "Couldn't read alert settings for any enabled spending policy.$UnreadText"
         return $null
     }
