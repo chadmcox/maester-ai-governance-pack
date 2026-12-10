@@ -11,6 +11,38 @@ repo root. [`unit-tests/`](unit-tests/) holds this repo's own Pester unit tests 
 the installed pack -- see the comment in
 [`.github/workflows/test-pack.yml`](.github/workflows/test-pack.yml) for why.
 
+Requires PowerShell 7.4 or later and Maester 3.0 or later. All 76 checks are Preview. After installing and
+connecting the services you need, include Preview and long-running checks explicitly:
+
+```powershell
+Invoke-Maester -Pack AIGOV -SkipBuiltIn -IncludePreview -IncludeLongRunning
+```
+
+## Validate this repository locally
+
+These checks use mocked data and do not sign in to a tenant. Run them from the repository root in
+PowerShell 7.4 or later; the versions match CI:
+
+```powershell
+Install-Module Maester -RequiredVersion 3.0.0 -Scope CurrentUser
+Install-Module Pester -RequiredVersion 6.2.0 -Scope CurrentUser
+Import-Module Maester -RequiredVersion 3.0.0
+Import-Module Pester -RequiredVersion 6.2.0
+
+$Pack = Test-MtPack -Path .\pack
+if (-not $Pack.IsValid) { throw ($Pack.Errors | ConvertTo-Json -Depth 5) }
+$Tests = Invoke-Pester -Path .\unit-tests -PassThru
+if ($Tests.Result -ne 'Passed' -or $Tests.TotalCount -eq 0) { throw 'Repository validation failed.' }
+```
+
+The suite covers all 76 check functions, shared helpers and all four scripts in `tools/`. It also checks
+local Markdown links, check-detail anchors, the README check index and manifest settings index. Offline
+coverage does not prove that a live API, tenant permission, license or service connection works. Historical
+tenant results below were not rerun by these tests; remaining live gaps are kept explicit.
+
+CI also compares the copied high-risk permission list with a pinned Maester source file. That parity check
+requires a sibling `maester-src` checkout locally; it skips when absent locally but fails if missing in CI.
+
 ## Tests
 
 [`catalog.csv`](catalog.csv) lists every test in plain language: severity, area, title, why it matters, action, Microsoft Learn link and permissions.
@@ -143,7 +175,7 @@ before any Maester command works, and Maester reuses that session. Run the Share
 
 ```powershell
 Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app client ID>' -Interactive
-Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
+Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
 **Settings.** Twenty-five tests read `GlobalSettings` from `maester-config.json`:
@@ -196,7 +228,15 @@ classification. It names agents, so treat exports as internal.
 ```
 
 Permissions are named in each script's help. Local agents are listed separately because they don't join to catalog
-packages. The tiers cover agents in the package catalog: an inventory agent with no matching package isn't listed.
+packages. The usage script requests both package and spending-policy permissions when either is missing from
+the current Graph sign-in. The tiers cover agents in the package catalog: an inventory agent with no matching
+package isn't listed.
+
+Two developer probes also live in `tools/`: `Get-PackageOpenQuestion.ps1` samples package-list differences and
+owners; `Get-CopilotGovernanceSetting.ps1` exports Power Platform Copilot settings. The latter follows Resource
+Graph continuation tokens and stops before export if the environment inventory is incomplete. Its delegated
+permission is [`CopilotGovernance.Settings.Read`](https://learn.microsoft.com/power-platform/admin/programmability-permission-reference);
+service-principal access remains unvalidated. These probes are not installed with the pack.
 
 ## Manual checks
 

@@ -8,6 +8,11 @@ uses Maester's real 5-value scale (`Critical/High/Medium/Low/Info`). Framework
 mapping types: **Direct** = Direct requirement, **Support** = Supporting alignment,
 **Org** = Organization policy, **Unmapped**.
 
+This is a research and mapping history: older rows retain their original validation notes. Current check
+behavior and later live results are in [how checks work](how-checks-work.md); the [README](../README.md)
+lists all 76 checks and the offline validation command. A framework mapping or passing unit test is not
+evidence that a tenant satisfies that control.
+
 ## GAP — no existing Maester test touches this condition
 
 | # | Surface | Candidate finding | Trigger | Data source + permission | Existing test(s) | Coverage | Severity | Framework mapping | Type | Notes |

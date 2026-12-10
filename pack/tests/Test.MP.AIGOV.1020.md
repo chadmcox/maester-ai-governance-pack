@@ -9,7 +9,7 @@ Confirm with the owner that the agent or tool isn't needed, then block it in the
 
 #### Related links
 
-- [Get a Copilot package](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-get)
+- [Get a Copilot package](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get)
 - [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1020)
 
 <!--- Results --->
