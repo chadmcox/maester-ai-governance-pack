@@ -93,6 +93,15 @@ function Test-MPAIGOV1066 {
         if ($Missing.Count -gt 0) { "Not returned by the API (check the setting name): $($Missing -join '; ')." }
     )
 
+    if ($Findings.Count -eq 0 -and ($Missing.Count -gt 0 -or $Unread.Count -gt 0)) {
+        # Settings the API didn't return, or environments that couldn't be read, weren't compared, so
+        # the check can't say every baseline setting matches.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            (@("Partial check: no setting that could be compared differs from the baseline, but not every baseline setting could be compared.") + $Notes) -join ' '
+        )
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result ((@("Well done. All $($Expected.Count) baseline setting(s) match in $Read environment(s).") + $Notes) -join "`n`n")
         return $true

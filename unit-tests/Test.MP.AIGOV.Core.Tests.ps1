@@ -11,23 +11,36 @@ BeforeAll {
 Describe 'Test-MPAIGOV1002' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
 
-    It 'reports only blocked packages with an open request and escapes their names' {
-        Mock Get-AIGovCatalogPackage {
-            [pscustomobject]@{ id = 'pending'; displayName = 'Agent | <Review>'; isBlocked = $true; requestStatus = 'pending'; requestType = 'install' }
-            foreach ($Status in 'none', 'completed', 'canceled', 'cancelled', 'denied', '') {
-                [pscustomobject]@{ id = $Status; isBlocked = $true; requestStatus = $Status }
-            }
+    It 'reads the pending request queue and reports only blocked pending packages, escaping their names (issue #77)' {
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages' -and $Filter -eq "requestStatus eq 'pending'" } {
+            [pscustomobject]@{ id = 'pending'; displayName = 'Agent | <Review>'; isBlocked = $true; requestStatus = 'pending'; requestType = 'access' }
             [pscustomobject]@{ id = 'allowed'; isBlocked = $false; requestStatus = 'pending' }
         }
         Test-MPAIGOV1002 | Should -BeFalse
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -ParameterFilter { $Filter -eq "requestStatus eq 'pending'" }
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Severity -eq 'Low' -and $Result -match 'Found 1 blocked' -and $Result -match 'Agent &#124; &lt;Review&gt;'
         }
     }
 
-    It 'passes an empty catalog' {
-        Mock Get-AIGovCatalogPackage { @() }
+    It 'does not treat approved or rejected requests as open' {
+        Mock Invoke-MtGraphRequest {
+            foreach ($Status in 'approved', 'rejected', '') {
+                [pscustomobject]@{ id = "p-$Status"; isBlocked = $true; requestStatus = $Status }
+            }
+        }
         Test-MPAIGOV1002 | Should -BeTrue
+    }
+
+    It 'passes an empty request queue' {
+        Mock Invoke-MtGraphRequest { @() }
+        Test-MPAIGOV1002 | Should -BeTrue
+    }
+
+    It 'skips NotAuthorized on a 403' {
+        Mock Invoke-MtGraphRequest { throw '403 Forbidden' }
+        Test-MPAIGOV1002 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
     }
 }
 

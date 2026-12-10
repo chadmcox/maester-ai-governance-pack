@@ -91,6 +91,45 @@ AgentsInfo
         return $null
     }
 
+    $Probe = $null
+    if ($Indicators.Count -eq 0) {
+        # No row can mean no risk, or no risk data: the RiskIndicators column is missing, or the tenant
+        # lacks Microsoft 365 E7 or Agent 365, which risk indicators need. Microsoft also says an indicator
+        # that isn't shown doesn't establish that the condition is absent. Pass only when some agent has
+        # risk indicator data at all.
+        $ProbeQuery = @'
+AgentsInfo
+| summarize arg_max(Timestamp, *) by AgentId
+| extend LifecycleStatus_ = tostring(column_ifexists("LifecycleStatus", "")),
+    Risk_ = tostring(column_ifexists("RiskIndicators", dynamic(null)))
+| where LifecycleStatus_ !in~ ("Deleted", "Uninstalled", "Blocked")
+| summarize Agents = count(), AgentsWithRiskData = countif(isnotempty(Risk_) and Risk_ !in ("{}", "[]", "null"))
+'@
+        try {
+            $Probe = @(Invoke-MtGraphSecurityQuery -Query $ProbeQuery -Timespan 'P30D' | Where-Object { $null -ne $_ }) | Select-Object -First 1
+        } catch {
+            Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
+            return $null
+        }
+        if ($null -eq $Probe -or $null -eq $Probe.Agents) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "Couldn't confirm that AgentsInfo has risk indicator data, so no risk result can be given."
+            )
+            return $null
+        }
+        if ([int]$Probe.Agents -eq 0) {
+            Add-MtTestResultDetail -Result 'Well done. Defender lists no active agents in the last 30 days, so no agent has a risk indicator.'
+            return $true
+        }
+        if ([int]$Probe.AgentsWithRiskData -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "None of the $([int]$Probe.Agents) agent(s) in AgentsInfo has risk indicator data. Risk indicators need " +
+                'Microsoft 365 E7 or Microsoft Agent 365, and the RiskIndicators column must be present. No data is not the same as no risk.'
+            )
+            return $null
+        }
+    }
+
     $Rank = @{ 'Low' = 1; 'Medium' = 2; 'High' = 3 }
     $Floor = $Rank[$MinSeverity]
     $InScope = @(
@@ -104,6 +143,7 @@ AgentsInfo
 
     if ($Findings.Count -eq 0) {
         $Result = "Well done. No agent has an active Defender risk indicator at $MinSeverity severity or above."
+        if ($Probe) { $Result = "$Result $([int]$Probe.AgentsWithRiskData) of $([int]$Probe.Agents) agent(s) have risk indicator data." }
         if ($Below -gt 0) { $Result = "$Result $Below lower-severity indicator(s) were not counted." }
         Add-MtTestResultDetail -Result $Result
         return $true

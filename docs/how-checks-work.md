@@ -31,6 +31,8 @@ consent request (`requestStatus`/`requestType`). A pending request against a blo
 user can still be waiting on, or an admin can still approve, an install the tenant already decided to
 block.
 
+**Fixed Dec 10, 2026 (issue #77):** the check now reads the request queue with `$filter=requestStatus eq 'pending'` and counts only `pending` as open. It used to list the ordinary catalog and treat anything except `none`, `completed`, `cancelled` or `denied` as open, so `approved` and `rejected` requests would have been reported. Learn: only a `requestStatus` or `requestType` filter returns the requested packages, and the values are `pending`, `approved` and `rejected` ([List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list), [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)). Not yet confirmed: whether the pending filter also returns tool-only (MCP server) requests.
+
 <a id="mp-aigov-1003"></a>
 
 ## MP.AIGOV.1003: Agent is assigned directly to users instead of via a group
@@ -170,6 +172,8 @@ carry tenant- or tool-specific identifiers. If a package's detail call or defini
 it is counted but does not fail the whole test; the result notes how many packages could not be
 evaluated. If every package with an MCP server element fails to evaluate, the test skips with
 `Error` rather than reporting a false pass.
+
+**Fixed Dec 10, 2026 (issue #93):** the MCP server URL comes from the undocumented `definition` JSON. When packages list `MCPServers` but no URL can be read from any definition, the check now skips (the shape may have changed) instead of passing. A detail-read or parse failure with no finding now skips as a partial check. URLs are parsed with `[uri]::TryCreate` (absolute only), and `ws://` counts as unencrypted like `http://`.
 
 <a id="mp-aigov-1009"></a>
 
@@ -1480,6 +1484,8 @@ Agentic AI (continuous monitoring); NIST 800-53 RA-5.
 three local agents "Running on a Device with Vulnerabilities" (High) and two Copilot Studio agents "Dormant agent"
 (Medium); one Low "Published Agent" indicator was counted in the note only. Validated live.
 
+**Fixed Dec 10, 2026 (issue #79):** when the query returns no indicator, the check runs a second query that counts agents with any `RiskIndicators` value. It skips when no agent has risk data (column missing, or no Microsoft 365 E7 or Agent 365) instead of saying *Well done*, because no data isn't the same as no risk ([AI agent risk indicators](https://learn.microsoft.com/defender-xdr/security-for-ai/ai-agent-risk-indicators-recommendations)). It passes when Defender lists no agents at all.
+
 <a id="mp-aigov-1053"></a>
 
 ## MP.AIGOV.1053: MCP servers on agents found by Microsoft Defender should use HTTPS, trusted hosts and approval
@@ -1745,6 +1751,8 @@ Reads each environment's settings from the [Copilot Settings API](https://learn.
 
 > [!NOTE]
 > Validated live Dec 1, 2026 as a user: failed for 2 environments (4 settings, both `True`). **Permission:** a signed-in user's app needs the delegated permission `CopilotGovernance.Settings.Read` ([permission reference](https://learn.microsoft.com/power-platform/admin/programmability-permission-reference)). The Power Platform API uses delegated permissions only; a service principal is given a [Power Platform RBAC role](https://learn.microsoft.com/power-platform/admin/programmability-authentication-v2) instead. **Open:** which role is enough hasn't been tested.
+
+**Fixed Dec 10, 2026 (issue #91):** when a baseline setting isn't returned by the API, or an environment can't be read, and nothing differs, the check now skips as a partial check. It used to say *All N baseline setting(s) match* even when nothing was compared. `invertValue` handling hasn't been changed; it needs a live response to confirm first.
 
 <a id="mp-aigov-1067"></a>
 

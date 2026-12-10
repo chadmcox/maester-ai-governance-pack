@@ -4,10 +4,13 @@ function Test-MPAIGOV1002 {
     Finds blocked packages with an open pending install or consent request.
     .DESCRIPTION
     A package the tenant has blocked (isBlocked) should have no live path to installation. A pending
-    request against it (requestStatus/requestType) means a user can still be waiting on, or an admin
+    request against it means a user can still be waiting on, or an admin
     can still approve, an install the tenant already decided to block. Reading this endpoint may
     require a Microsoft Agent 365 license depending on tenant -- validated 2026-11-05 against an
     F7-licensed test tenant where CopilotPackages.Read.All alone was sufficient.
+    Reads the request queue with $filter=requestStatus eq 'pending'. The List packages page says only
+    a requestStatus or requestType filter returns the packages users requested, and the documented
+    requestStatus values are pending, approved and rejected.
     .EXAMPLE
     Test-MPAIGOV1002
     .LINK
@@ -31,9 +34,12 @@ function Test-MPAIGOV1002 {
     param()
 
     try {
-        Write-Verbose 'Reading the Copilot package catalog for blocked packages with a pending request.'
+        # Only a requestStatus or requestType filter returns the request queue; an unfiltered list is
+        # the ordinary catalog. requestStatus is pending, approved or rejected, so only pending is open.
+        Write-Verbose 'Reading the open package request queue (requestStatus eq pending).'
         $Packages = @(
-            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'isBlocked', 'requestStatus', 'requestType')
+            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
+                -Filter "requestStatus eq 'pending'" -Select @('id', 'displayName', 'isBlocked', 'requestStatus', 'requestType')
         )
     } catch {
         $ErrorRecord = $_
@@ -48,13 +54,12 @@ function Test-MPAIGOV1002 {
     }
 
     $PendingBlocked = @($Packages | Where-Object {
-        $_.isBlocked -eq $true -and -not [string]::IsNullOrWhiteSpace([string]$_.requestStatus) -and
-        [string]$_.requestStatus -notmatch '(?i)^(none|completed|cancell?ed|denied)$'
+        $_ -and $_.isBlocked -eq $true -and [string]$_.requestStatus -eq 'pending'
     })
 
     if ($PendingBlocked.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            'Well done. No blocked package has an open pending install or consent request.'
+            "Well done. No blocked package has an open pending install or consent request ($($Packages.Count) pending request(s) checked)."
         )
         return $true
     }

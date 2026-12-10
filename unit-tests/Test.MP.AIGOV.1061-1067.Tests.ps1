@@ -193,10 +193,24 @@ Describe 'Test-MPAIGOV1066' {
         Mock Get-AIGovCopilotSetting { @(@{ settingName = 'CopilotStudio_CodeInterpreter'; displayName = 'Code'; value = $true }) }
         Test-MPAIGOV1066 -Baseline @('CopilotStudio_CodeInterpreter=true') | Should -Be $true
     }
-    It 'lists a setting the API did not return instead of failing' {
+    It 'skips instead of saying all settings match when a baseline setting is not returned (issue #91)' {
         Mock Get-AIGovCopilotSetting { @(@{ settingName = 'Other'; value = $true }) }
-        Test-MPAIGOV1066 -Baseline @('Nope=false') | Should -Be $true
+        Test-MPAIGOV1066 -Baseline @('Nope=false') | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'Not returned by the API'
+        }
+        Should -Invoke Add-MtTestResultDetail -Times 0 -ParameterFilter { $Result -match 'Well done' }
+    }
+    It 'still fails on a mismatch when another setting is not returned' {
+        Mock Get-AIGovCopilotSetting { @(@{ settingName = 'CopilotStudio_CUAEnabled'; displayName = 'Computer use'; value = $true }) }
+        Test-MPAIGOV1066 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Not returned by the API' }
+    }
+    It 'skips as partial when one environment cannot be read and the other matches' {
+        Mock Get-AIGovCopilotSetting -ParameterFilter { $EnvironmentId -eq 'e1' } { @(@{ settingName = 'CopilotStudio_CUAEnabled'; displayName = 'Computer use'; value = $false }, @{ settingName = '__CrossGeoDataMovement__'; displayName = 'Geo'; value = $false }) }
+        Mock Get-AIGovCopilotSetting -ParameterFilter { $EnvironmentId -ne 'e1' } { $null }
+        Test-MPAIGOV1066 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match "Couldn't read the settings of 1 environment" }
     }
     It 'skips with an empty baseline' {
         Test-MPAIGOV1066 -Baseline @() | Should -BeNullOrEmpty
