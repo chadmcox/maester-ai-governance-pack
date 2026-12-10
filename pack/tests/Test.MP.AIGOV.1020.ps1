@@ -22,7 +22,7 @@ function Test-MPAIGOV1020 {
     .EXAMPLE
     Test-MPAIGOV1020 -StaleDays 90
     .LINK
-    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-get
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1020',

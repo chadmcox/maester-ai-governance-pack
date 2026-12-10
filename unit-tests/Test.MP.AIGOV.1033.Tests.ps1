@@ -56,14 +56,26 @@ Describe 'Test-MPAIGOV1033' {
         }
     }
 
-    It 'skips the outside-app rule, and says so, when the tenant ID cannot be read' {
+    It 'skips as a partial check when the tenant ID cannot be read and nothing else was found (issue #82)' {
         Set-AIGovGraphRoute @(
             , @('^external/connections$', @((New-Connection 'c1' -AppIds @('vendor-app'))))
             , @('^organization$', 'throw:boom')
             , @('^servicePrincipals$', @([pscustomobject]@{ id = 'sp2'; displayName = 'Vendor Indexer'; appOwnerOrganizationId = '22222222-2222-2222-2222-222222222222' }))
         )
-        Test-MPAIGOV1033 | Should -BeTrue
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "outside-owned apps weren't checked" }
+        Test-MPAIGOV1033 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match "outside-owned apps weren't checked"
+        }
+    }
+
+    It 'skips as a partial check when an authorized app lookup fails and nothing was found' {
+        Set-AIGovGraphRoute @(
+            , @('^external/connections$', @((New-Connection 'c1' -AppIds @('vendor-app'))))
+            , @('^organization$', @([pscustomobject]@{ id = '11111111-1111-1111-1111-111111111111' }))
+            , @('^servicePrincipals$', 'throw:503 Service Unavailable')
+        )
+        Test-MPAIGOV1033 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match '1 authorized app lookup' }
     }
 
     It 'skips as NotAuthorized on a 403' {

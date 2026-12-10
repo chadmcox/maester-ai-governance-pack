@@ -87,13 +87,26 @@ Describe 'Test-MPAIGOV1034' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'AI Administrator \| 4' }
     }
 
-    It 'falls back to roleAssignments and says permanence is unknown' {
+    It 'skips as partial in fallback mode instead of claiming no assignment is permanent (issue #73)' {
         Set-AIGovGraphRoute @(
             , @('roleAssignmentScheduleInstances', 'throw:AadPremiumLicenseRequired')
             , @('roleAssignments', @(New-RoleInstance $AiAdmin 'u1' 'a@contoso.com' -AssignmentType $null -End $null), $AiAdmin)
             , @('roleAssignments', @())
         )
-        Test-MPAIGOV1034 | Should -Be $true
+        Test-MPAIGOV1034 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match "can't tell whether"
+        }
+        Should -Invoke Add-MtTestResultDetail -Times 0 -ParameterFilter { $Result -match 'none is permanent' }
+    }
+
+    It 'still fails in fallback mode when a guest holds a role' {
+        Set-AIGovGraphRoute @(
+            , @('roleAssignmentScheduleInstances', 'throw:AadPremiumLicenseRequired')
+            , @('roleAssignments', @(New-RoleInstance $AiAdmin 'g1' 'guest@fabrikam.com' -UserType 'Guest' -AssignmentType $null -End $null), $AiAdmin)
+            , @('roleAssignments', @())
+        )
+        Test-MPAIGOV1034 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "can't tell permanent" }
     }
 

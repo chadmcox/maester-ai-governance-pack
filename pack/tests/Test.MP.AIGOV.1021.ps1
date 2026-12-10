@@ -16,7 +16,7 @@ function Test-MPAIGOV1021 {
     .EXAMPLE
     Test-MPAIGOV1021
     .LINK
-    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-get
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1021',
@@ -114,6 +114,14 @@ function Test-MPAIGOV1021 {
     $UnreadText = ''
     if ($Unread.Count -gt 0) {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
+    }
+
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read (a 403 on every group read used to pass).
+        $Reason = "Partial check: nothing that could be read has a problem, but $($Unread.Count) item(s) couldn't be read: " +
+            "$($Unread -join ', '). Group reads need Group.Read.All and owner reads need GroupMember.Read.All."
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason $Reason
+        return $null
     }
 
     if ($Findings.Count -eq 0) {

@@ -63,7 +63,7 @@ Describe 'Test-MPAIGOV1019' {
         }
     }
 
-    It 'counts and excludes an agent whose grant read fails, without failing the whole test' {
+    It 'skips as a partial check when a grant read fails and nothing was found (issue #72)' {
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'servicePrincipals/microsoft.graph.agentIdentity' } {
             @(
                 [pscustomobject]@{ id = 'agent-1'; displayName = 'Broken agent'; appId = 'app-1' }
@@ -75,7 +75,29 @@ Describe 'Test-MPAIGOV1019' {
 
         $result = Test-MPAIGOV1019
 
-        $result | Should -Be $true
+        $result | Should -Be $null
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match '1 of 1 agent'
+        }
+    }
+
+    It 'still reports findings when some grant reads fail' {
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'servicePrincipals/microsoft.graph.agentIdentity' } {
+            @(
+                [pscustomobject]@{ id = 'agent-1'; displayName = 'Broken agent'; appId = 'app-1' }
+                [pscustomobject]@{ id = 'agent-2'; displayName = 'Consented agent'; appId = 'app-2' }
+            )
+        }
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'oauth2PermissionGrants' -and $Filter -match 'agent-1' } {
+            throw 'Simulated grant-read failure'
+        }
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'oauth2PermissionGrants' -and $Filter -match 'agent-2' } {
+            @([pscustomobject]@{ principalId = 'user-1'; scope = 'User.Read' })
+        }
+
+        $result = Test-MPAIGOV1019
+
+        $result | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Result -match '1 agent identity\(ies\) could not be evaluated'
         }
@@ -131,6 +153,9 @@ Describe 'Test-MPAIGOV1019 high-risk scope list drift check' {
         # elsewhere it skips rather than failing, since the sibling checkout isn't guaranteed.
         $maesterSourcePath = Join-Path $PSScriptRoot '../../maester-src/powershell/internal/services/entra/Get-MtEntraAgentHighRiskGraphPermissionFinding.ps1'
         if (-not (Test-Path $maesterSourcePath)) {
+            if ($env:GITHUB_ACTIONS -eq 'true') {
+                throw "Pinned Maester reference is missing in CI: $maesterSourcePath. Check the maester-src checkout step."
+            }
             Set-ItResult -Skipped -Because (
                 "Maester source not found at $maesterSourcePath (only checked out in CI via " +
                 'test-pack.yml; add a sibling maester-src checkout locally to exercise this check).'

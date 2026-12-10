@@ -66,6 +66,30 @@ Describe 'Test-MPAIGOV1021' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
     }
 
+    It 'skips as a partial check when a group read is denied and nothing was found (issue #75)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', $script:Catalog)
+            , @('^copilot/admin/catalog/packages/p1$', (New-Audience @('g1')))
+            , @('^groups/g1', 'throw:403 Forbidden: Authorization_RequestDenied')
+        )
+        Test-MPAIGOV1021 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'group g1'
+        }
+    }
+
+    It 'still reports findings when another group could not be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', $script:Catalog)
+            , @('^copilot/admin/catalog/packages/p1$', (New-Audience @('g1', 'g2')))
+            , @('^groups/g2', 'throw:403 Forbidden: Authorization_RequestDenied')
+            , @('^groups/g1/owners$', @([pscustomobject]@{ id = 'o1' }))
+            , @('^groups/g1$', [pscustomobject]@{ id = 'g1'; displayName = 'Finance'; description = 'Finance team' })
+        )
+        Test-MPAIGOV1021 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "couldn't be read" -and $Result -match 'Has 1 owner' }
+    }
+
     It 'skips with NotAuthorized on a 403' {
         Mock Invoke-MtGraphRequest { throw [System.Exception]::new('403 Forbidden') }
         Test-MPAIGOV1021 | Should -BeNullOrEmpty

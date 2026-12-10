@@ -1,5 +1,9 @@
 # Phase 0 notes — Maester AI-governance pack
 
+Historical research, not the current installation guide. The installable content now lives in `pack/`:
+use `Install-MtPack chadmcox/maester-ai-governance-pack/pack`. See the [README](../README.md) for current
+validation commands and [how checks work](how-checks-work.md) for current behavior.
+
 All claims below are verified against `maester365/maester` at commit
 `616559854634e5150dbde69850c4224191635bb1` (shallow clone, main branch) unless an
 external URL is cited. File paths are relative to the repo root.
@@ -37,11 +41,11 @@ Key mechanics of `Install-MtPack`:
   installing — this is what our pack repo's own CI should run on every PR.
 - Publishing to `packs.maester.cloud/publish` is **entirely optional** — it only
   adds discoverability in Maester's pack catalog UI. `Install-MtPack
-  chadmcox/maester-ai-governance-pack` works against our repo the moment it has a
+  chadmcox/maester-ai-governance-pack/pack` works against our repo the moment it has a
   release, whether or not we ever publish there.
 
 **Recommendation:** install method for users is `Install-MtPack
-chadmcox/maester-ai-governance-pack`. No submission to Maester core, no PR against
+chadmcox/maester-ai-governance-pack/pack`. No submission to Maester core, no PR against
 `maester365/maester` is needed or wanted.
 
 **Test ID scheme (reserved prefix list from `powershell/assets/MaesterTestSchema.psd1`):**

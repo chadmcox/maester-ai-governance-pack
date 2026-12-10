@@ -23,7 +23,7 @@ function Test-MPAIGOV1010 {
     .EXAMPLE
     Test-MPAIGOV1010 -AllowedHosts @('microsoft.com', 'asana.com', 'factset.com')
     .LINK
-    https://learn.microsoft.com/graph/api/copilotadmin-get-package?view=graph-rest-1.0
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1010',
