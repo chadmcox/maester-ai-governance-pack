@@ -38,7 +38,7 @@ function Test-MPAIGOV1033 {
         ResourceType = 'Tenant',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SI-7',
-        Permission   = 'Graph:Application:ExternalConnection.Read.All|Graph:Application:Application.Read.All',
+        Permission   = 'Graph:Application:ExternalConnection.Read.All|Graph:Application:Application.Read.All|Graph:Application:Organization.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'
@@ -163,6 +163,16 @@ function Test-MPAIGOV1033 {
         $AppCount = @($Connection.configuration.authorizedAppIds | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }).Count
         $Inventory += "`n| $(ConvertTo-AIGovMarkdownCell -Text $Name) | $(ConvertTo-AIGovMarkdownCell -Text $Connection.id) | " +
             "$(ConvertTo-AIGovMarkdownCell -Text $Connection.state) | $AppCount |"
+    }
+
+    $CheckedAppCount = @($AppCache.Values | Where-Object { $_ -isnot [string] -and $null -ne $_ }).Count
+    if ($Findings.Count -eq 0 -and ($UnreadApps -gt 0 -or (-not $TenantId -and $CheckedAppCount -gt 0))) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "Partial check: no issue was found in what could be read, but not everything could be checked.$Notes " +
+            'The tenant ID read needs Organization.Read.All and the app lookups need Application.Read.All.'
+        )
+        return $null
     }
 
     if ($Findings.Count -eq 0) {

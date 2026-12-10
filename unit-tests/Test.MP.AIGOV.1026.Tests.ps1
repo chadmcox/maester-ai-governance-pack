@@ -19,11 +19,35 @@ Describe 'Test-MPAIGOV1026' {
         Set-AIGovGraphRoute @(
             , @('^copilot/costManagement/spendingPolicies$', @($script:Policy))
             , @('emailThresholdSettings/recipients$', @([pscustomobject]@{ id = 'u1' }, [pscustomobject]@{ id = 'u2' }))
-            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true })
+            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true; thresholds = @([pscustomobject]@{ '@odata.type' = '#microsoft.graph.costManagementAlertThreshold' }) })
             , @('^users/u1$', $script:Alice)
             , @('^users/u2$', $script:Bob)
         )
         Test-MPAIGOV1026 | Should -BeTrue
+    }
+
+    It 'flags an enabled alert whose thresholds were cleared (issue #81)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @($script:Policy))
+            , @('emailThresholdSettings/recipients$', @([pscustomobject]@{ id = 'u1' }, [pscustomobject]@{ id = 'u2' }))
+            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true; thresholds = @() })
+            , @('^users/u1$', $script:Alice)
+            , @('^users/u2$', $script:Bob)
+        )
+        Test-MPAIGOV1026 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Email alert has no thresholds' }
+    }
+
+    It 'skips as a partial check when a recipient read fails and nothing was found' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @($script:Policy))
+            , @('emailThresholdSettings/recipients$', @([pscustomobject]@{ id = 'u1' }, [pscustomobject]@{ id = 'u2' }))
+            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true })
+            , @('^users/u1$', $script:Alice)
+            , @('^users/u2$', 'throw:503 Service Unavailable')
+        )
+        Test-MPAIGOV1026 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
     }
 
     It 'flags a policy with no alert (404 or isEnabled false)' {

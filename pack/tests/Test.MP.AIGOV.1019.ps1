@@ -138,12 +138,19 @@ function Test-MPAIGOV1019 {
     }
 
     if ($Findings.Count -eq 0) {
+        # A check never passes on data it couldn't read. oauth2PermissionGrants needs a different
+        # permission (Directory.Read.All) from the agent identity list, so every grant read can fail
+        # while the list succeeds.
+        if ($FailedAgentCount -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "Partial check: the delegated permission grants of $FailedAgentCount of " +
+                "$($AgentIdentities.Count) agent identity(ies) couldn't be read, and none of the rest has a " +
+                'user-consented grant. Confirm Directory.Read.All (List oauth2PermissionGrants) and re-run.'
+            )
+            return $null
+        }
         $Result = 'Well done. No agent identity has a user-consented (non-admin) delegated permission ' +
             "($($AgentIdentities.Count) agent identity(ies) checked)."
-        if ($FailedAgentCount -gt 0) {
-            $Result += "`n`n$FailedAgentCount agent identity(ies) could not be evaluated (grant-read error) " +
-                'and are not reflected in this result.'
-        }
         Add-MtTestResultDetail -Result $Result
         return $true
     }
