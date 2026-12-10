@@ -8,10 +8,12 @@ function Test-MPAIGOV1071 {
     - Catalog packages with isBlocked true that are still available to users (availableTo
       allowedForSome or allowedForAll) or deployed (deployedTo acquiredForSome or acquiredForAll). Low.
     - Disabled (accountEnabled false) agent identities, agent identity blueprint principals and agent
-      users that still hold app role assignments or delegated permission grants (all consent types),
+      users that still hold app role assignments, delegated permission grants (all consent types) or group
+      and directory role memberships,
       and disabled blueprint principals whose blueprint still has an unexpired secret or certificate,
       or a federated identity credential. Medium.
 
+    Memberships are transitive for agent identities and agent users, direct for blueprint principals.
     Only direct assignments and grants are read for agent identities and blueprint principals; for
     agent users, Graph also returns app roles from groups they're a direct member of. Inherited
     permissions aren't read. A source that can't be read is listed, and a run with no findings but an
@@ -32,7 +34,7 @@ function Test-MPAIGOV1071 {
         ResourceType = 'ServicePrincipal',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = ('Graph:Application:CopilotPackages.Read.All', 'Graph:Application:Application.Read.All', 'Graph:Application:Directory.Read.All', 'Graph:Application:User.Read.All'),
+        Permission   = ('Graph:Application:CopilotPackages.Read.All', 'Graph:Application:Application.Read.All', 'Graph:Application:Directory.Read.All', 'Graph:Application:User.Read.All', 'Graph:Application:GroupMember.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview',
@@ -126,6 +128,20 @@ function Test-MPAIGOV1071 {
             $Unread.Add("access of $Label")
         }
 
+        $MemberUri = switch ($Principal.Kind) {
+            'Agent identity' { "servicePrincipals/$($Principal.Id)/microsoft.graph.agentIdentity/transitiveMemberOf" }
+            'Blueprint principal' { "servicePrincipals/$($Principal.Id)/microsoft.graph.agentIdentityBlueprintPrincipal/memberOf" }
+            default { "users/$($Principal.Id)/transitiveMemberOf" }
+        }
+        try {
+            $Memberships = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri $MemberUri |
+                    Where-Object { $_ -and [string]$_.'@odata.type' -in '#microsoft.graph.group', '#microsoft.graph.directoryRole' })
+            if ($Memberships.Count -gt 0) { $Held.Add("$($Memberships.Count) group or role membership(s)") }
+        } catch {
+            Write-Verbose "Couldn't read memberships for $($Principal.Id): $($_.Exception.Message)"
+            $Unread.Add("memberships of $Label")
+        }
+
         $Blueprint = if ($Principal.Kind -eq 'Blueprint principal') { $Blueprints[$Principal.AppId] }
         if ($Blueprint) {
             $Active = @(@($Blueprint.passwordCredentials) + @($Blueprint.keyCredentials) | Where-Object {
@@ -152,7 +168,7 @@ function Test-MPAIGOV1071 {
 
     if ($Findings.Count -gt 0) {
         $Result = @(
-            "Found $($Findings.Count) blocked or disabled agent object(s) that still have access. Remove the assignments, grants and credentials, or record why they stay."
+            "Found $($Findings.Count) blocked or disabled agent object(s) that still have access. Remove the assignments, grants, memberships and credentials, or record why they stay."
             $Findings | Sort-Object @{ Expression = { if ($_.Severity -eq 'Medium') { 0 } else { 1 } } }, Kind, Object |
                 ConvertTo-AIGovMarkdownTable -Property 'Object', 'Kind', 'Severity', 'Still has'
         ) -join "`n`n"

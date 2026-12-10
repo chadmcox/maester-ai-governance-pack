@@ -76,6 +76,8 @@ classic service principal into an Agent ID.
 
 Graph only — this test does not need a Microsoft Agent 365 license.
 
+**Added Dec 8, 2026 (not yet validated live):** `AIGOV.KnownAgentAppIds` reports listed apps that run as ordinary service principals (Medium).
+
 <a id="mp-aigov-1006"></a>
 
 ## MP.AIGOV.1006: Agent display name or description is empty or a placeholder value
@@ -639,6 +641,8 @@ Checks names and descriptions on Entra Agent ID objects (`MP.AIGOV.1006` does th
 
 The word list is chadmcox/Copilot's; Microsoft recommends a naming convention but publishes no list.
 
+**Added Dec 8, 2026 (not yet validated live):** `AIGOV.RequireServiceManagementReference` also flags blueprints with no `serviceManagementReference`.
+
 <a id="mp-aigov-1024"></a>
 
 ## MP.AIGOV.1024: Classic Copilot Studio service principal should have an owner and be in use
@@ -1129,6 +1133,8 @@ origin); NIST 800-53 SR-3, SA-9; AI RMF GOVERN 6.1.
 > returned empty publisher IDs. All owner-organization fields were populated; no foreign principal
 > was present. The test now skips with an explicit availability reason. Foreign-publisher
 > classification is not established by this tenant.
+
+**Added Dec 8, 2026 (run live by calling the test directly: a non-matching list failed High, a wildcard list fell back to the publisher result):** `AIGOV.ApprovedForeignBlueprints` fails (High) any other-organization blueprint that is not listed, even when publisher data is missing.
 
 <a id="mp-aigov-1042"></a>
 
@@ -1769,6 +1775,8 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 **Licensing note:** Microsoft says access reviews need Entra ID Governance or Entra Suite, and some capabilities work with Entra ID P2.
 
+**Added Dec 8, 2026 (not yet validated live):** also reports access package assignment policies for all agent identities that never expire. Needs `EntitlementManagement.Read.All`.
+
 <a id="mp-aigov-1071"></a>
 
 ## MP.AIGOV.1071: Blocked or disabled agents should not keep access
@@ -1803,6 +1811,8 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - Blocking can leave `availableTo` set: live, 2 of 6 blocked packages were still `allowedForAll`. Microsoft says an unblocked agent [returns to its previous availability and deployment state](https://learn.microsoft.com/microsoft-agent-365/admin/manage-agents#actions-for-agent-365-agents), so a Low row means "who gets it back if someone unblocks it", not current access.
 - Whether blueprint credentials remain usable while the principal is disabled isn't claimed; they're reported as access left behind.
 - Maester core's agent identity tests (`MT.1204`–`MT.1206`) check owners, sponsors and sign-in activity, not what a disabled object still holds.
+
+**Added Dec 8, 2026 (not yet validated live):** also reports group and directory role memberships of disabled agent objects. Needs `GroupMember.Read.All`.
 
 <a id="mp-aigov-1072"></a>
 
@@ -2061,3 +2071,145 @@ Live comparison, 2026-12-04, one test tenant (before → after the second call):
 
 `MP.AIGOV.1003` and `1006` are about agents and still use the unfiltered list.
 
+<a id="mp-aigov-1074"></a>
+
+## MP.AIGOV.1074: Agent identity blueprint owners should be protected like privileged accounts
+
+Owners of a blueprint or blueprint principal can create and change its agent identities without holding an
+Agent ID role, so their accounts should be protected like administrator accounts. Reads the owners of every
+agent identity blueprint and blueprint principal (v1.0), then each owner's accountEnabled and userType, and
+reports/authenticationMethods/userRegistrationDetails/{id} for the registered methods.
+
+A user owner fails when the account is disabled, is a guest, or has no phishing-resistant method registered
+(FIDO2 security key, passkey, Windows Hello for Business or macOS Secure Enclave key). This is registration,
+not enforcement: it doesn't show that Conditional Access requires the method. Certificate-based
+authentication isn't read from this report, so an owner who uses only a certificate is reported.
+Owners that aren't users (for example service principals) are listed for review but don't fail the test.
+
+Permissions: `Application.Read.All`, `User.Read.All`, `AuditLog.Read.All`.
+
+> [!NOTE]
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass with 1 user owner. The fail branch has unit tests only.
+
+<a id="mp-aigov-1075"></a>
+
+## MP.AIGOV.1075: Agent identity blueprint federated credentials should match approved workloads
+
+A federated identity credential lets an outside token (issuer and subject) sign in as the blueprint, and so as
+its agents. Reads every agent identity blueprint and its federatedIdentityCredentials (v1.0).
+
+A credential fails when "issuer|subject" doesn't match an entry in AIGOV.ApprovedBlueprintFederatedCredentials
+(wildcards allowed), or when an audience doesn't start with api://AzureADTokenExchange. A credential with no
+subject (one that uses a claims matching expression) is compared as "issuer|".
+
+With no approved list the test skips and prints the current values so you can review them and paste the ones
+you approve.
+
+Permissions: `Application.Read.All`.
+
+> [!NOTE]
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). With no list it skipped and listed 2 credentials; a wildcard list passed; a non-matching list failed (High, 2 rows).
+
+<a id="mp-aigov-1076"></a>
+
+## MP.AIGOV.1076: Agent identities sharing one blueprint credential should stay under your limit
+
+The blueprint holds the credentials for all of its agent identities, so it is the boundary that one stolen
+credential reaches. Counts agent identities by agentIdentityBlueprintId (v1.0) and fails each blueprint with
+more than MaxIdentitiesPerBlueprint (AIGOV.MaxAgentIdentitiesPerBlueprint, default 10). The default is this
+pack's, not a Microsoft limit.
+
+The test can't tell whether agents that share a blueprint handle data of different sensitivity. Review that
+by hand.
+
+Permissions: `Application.Read.All`.
+
+> [!NOTE]
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass with 12 identities and the default limit of 10. The fail branch has unit tests only.
+
+<a id="mp-aigov-1077"></a>
+
+## MP.AIGOV.1077: Agent identity blueprints should not list high-impact inheritable scopes
+
+Reads each blueprint's inheritablePermissions (v1.0). For entries that list scopes (kind enumerated), a scope
+fails when Test-AIGovHighImpactScope treats it as high impact and it doesn't match an entry in
+AIGOV.ApprovedInheritableScopes.
+
+Entries that inherit every scope (kind allAllowed) are MT.1211 and aren't reported here. A scope is only
+inherited when it is also granted to the blueprint principal; this test reports the configuration.
+
+Permissions: `Application.Read.All`.
+
+> [!NOTE]
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass across 6 blueprints, but none listed inheritable permissions, so scope matching has unit tests only.
+
+<a id="mp-aigov-1078"></a>
+
+## MP.AIGOV.1078: Grants on agent identity blueprint principals should be approved
+
+A grant on a blueprint principal can be inherited by its agent identities, so review it as a grant to all of
+them. Reads appRoleAssignments and oauth2PermissionGrants of every agent identity blueprint principal (v1.0),
+for every resource API, and names app roles from the resource service principal.
+
+A grant fails when "blueprint app ID|resource name|permission" doesn't match an entry in
+AIGOV.ApprovedBlueprintPrincipalGrants (wildcards allowed, for example *|Microsoft Graph|User.Read). With no
+approved list the test skips and prints the current grants.
+
+MP.AIGOV.1022 reports broad Microsoft Graph permissions; this test covers every grant on every API.
+
+Permissions: `Application.Read.All`, `Directory.Read.All`.
+
+> [!NOTE]
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). With no list it skipped and listed 9 grants; a wildcard list passed; a non-matching list failed (High, 9 rows).
+
+<a id="mp-aigov-1079"></a>
+
+## MP.AIGOV.1079: Agent identities should only be members of approved groups
+
+Reads each agent identity's transitiveMemberOf (v1.0), so nested groups count. Membership of a role-assignable
+group always fails (High). Any other group fails (Medium) unless its object ID or display name matches an
+entry in AIGOV.ApprovedAgentGroups; use object IDs, because display names can repeat.
+
+With no approved list, role-assignable groups still fail; if there are only other memberships, the test skips
+and lists them. Directory roles are left to MT.1209, and agent users to MT.1210.
+
+Permissions: `Application.Read.All`, `GroupMember.Read.All`.
+
+> [!NOTE]
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass across 12 identities, none of them in a group, so group findings have unit tests only.
+
+<a id="mp-aigov-1080"></a>
+
+## MP.AIGOV.1080: Agent identities should not hold broad Azure roles at subscription or management group scope
+
+Looks for Owner, Contributor, User Access Administrator and Role Based Access Control Administrator held by an
+agent identity or agent user:
+
+- Subscription scope: Azure Resource Graph (authorizationresources), for the subscriptions Maester can read.
+- Management group and root scope: Azure Resource Manager role assignments of each management group
+  Maester can read.
+
+Needs Reader at the scopes to check. Only direct assignments are matched: a role held through a group isn't
+found (see MP.AIGOV.1079 for memberships). Eligible (PIM) assignments that aren't active aren't read, and
+custom roles aren't evaluated. If management groups can't be read, a run with no findings is skipped.
+
+Permissions: `Application.Read.All`, `User.Read.All`. Azure Reader at the scopes to check.
+
+> [!NOTE]
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). The Resource Graph query ran with no findings; listing management groups returned 403, so the check skipped as designed. Findings and management group reads have unit tests only.
+
+<a id="mp-aigov-1081"></a>
+
+## MP.AIGOV.1081: Agent users should exist only where a user account is needed
+
+An agent user is a second account that can hold licenses, a mailbox and group memberships. Create one only when
+the agent needs a user object. Reads users/microsoft.graph.agentUser (v1.0).
+
+An agent user fails when neither its object ID nor its userPrincipalName matches an entry in
+AIGOV.ApprovedAgentUsers (wildcards allowed). With no approved list the test skips and lists the agent users.
+An agent user with no parent agent identity is MT.1201.
+
+Permissions: `User.Read.All`.
+
+> [!NOTE]
+> Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). The tenant had no agent users, so findings have unit tests only.

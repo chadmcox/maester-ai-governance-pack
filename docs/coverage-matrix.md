@@ -509,8 +509,8 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Area | Topic | Tests | Coverage | What isn't covered |
 |---|---|---|---|---|
 | IdentityOwnership | Named owners and sponsors | 1004, 1024, 1036, 1061 | Partial | No record that separates a business owner from an executive sponsor |
-| IdentityOwnership | Agent identities | 1005, 1009, 1035, 1037, 1059, 1067 | Covered | |
-| AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069, 1084† | Covered | |
+| IdentityOwnership | Agent identities | 1005, 1009, 1035, 1037, 1059, 1067, 1075, 1076 | Covered | |
+| AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069, 1074, 1077, 1078, 1079, 1080, 1084† | Covered | |
 | AccessControl | Periodic access reviews | 1070 | Partial | Reviewers, recurrence and applied decisions aren't judged; MCP and resource-based access isn't covered |
 | DataProtection | Data policies and connectors | 1008, 1010, 1011, 1016, 1033, 1039, 1042, 1043, 1046†, 1053, 1056†, 1059, 1065, 1082†, 1083† | Partial | Power Platform data (DLP) policies and tenant isolation aren't read ([design note](design-power-platform-connection.md)) |
 | DataProtection | Labels and oversharing | 1040, 1043, 1049, 1050, 1051 | Partial | Per-site review is manual |
@@ -518,7 +518,7 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Environments | Managed environments and maker access | 1060, 1064, 1066 | Partial | Who can make agents in each environment, and sharing limits, aren't read |
 | Lifecycle | Intake, approval and go-live | 1002, 1006†, 1012, 1023†, 1041†, 1048, 1062, 1068, 1072 | Partial | Go-live approval is a process; the age of agent package requests isn't checked |
 | Lifecycle | Change and version control | 1038, 1048, 1063, 1066, 1073 | Partial | Agent instructions, knowledge sources and actions aren't compared |
-| Lifecycle | Retirement | 1020, 1024, 1071, 1085 | Partial | Directory, Azure and group access of retired agents isn't checked |
+| Lifecycle | Retirement | 1020, 1024, 1071, 1081, 1085 | Partial | Azure roles of retired agents are checked only for broad roles (1080) |
 | ComplianceAudit | Responsible AI review | none | Gap | Process control |
 | ComplianceAudit | Audit logs captured and retained | 1044, 1047, 1054 | Covered | |
 | Monitoring | Usage, quality and adoption | 1018, 1020, 1052, 1054 | Partial | Answer quality and tenant-wide adoption aren't measured |
@@ -544,3 +544,20 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 
 G8, G10 and G11 near the top of this file name the "Power Platform API" as their data source. That was not
 borne out for classic data policies: see the [design note](design-power-platform-connection.md).
+
+### Added Dec 8, 2026: Entra Agent ID access and lifecycle
+
+| Condition | Test | Existing Maester test | Status |
+|---|---|---|---|
+| Blueprint owner is disabled, a guest or has no phishing-resistant method | `MP.AIGOV.1074` | none found for owner protection | Built; pass run live (1 user owner); fail not yet validated |
+| Blueprint federated credential not on the approved list | `MP.AIGOV.1075` | `MT.1208` looks at secrets kept beside federated credentials, not at trust values | Built; pass and fail run live |
+| More agent identities per blueprint than the limit | `MP.AIGOV.1076` | none found | Built; pass run live; fail not yet validated |
+| High-impact scope listed as inheritable | `MP.AIGOV.1077` | `MT.1211` covers allAllowed only | Built; run live with no inheritable entries; fail not yet validated |
+| Unapproved grant on a blueprint principal | `MP.AIGOV.1078` | none found; `MP.AIGOV.1022` covers broad Graph permissions only | Built; pass and fail run live |
+| Agent identity in an unapproved or role-assignable group | `MP.AIGOV.1079` | `MT.1210` covers agent users; `MT.1209` covers directory roles | Built; run live with no group memberships; fail not yet validated |
+| Broad Azure role held by an agent at subscription or management group scope | `MP.AIGOV.1080` | none found | Built; partial-read skip run live; fail not yet validated |
+| Agent user without an approved need | `MP.AIGOV.1081` | `MT.1201` covers a missing parent only | Built; run live with no agent users; fail not yet validated |
+| Agent running as an ordinary app (known list); missing service record; unapproved foreign blueprint | `MP.AIGOV.1005`, `1023`, `1041` (extended) | as before | Built, not yet validated |
+| Disabled agent keeps memberships; agent access package never expires | `MP.AIGOV.1071`, `1070` (extended) | as before | Built, not yet validated |
+| Agent ID Administrator held permanently | no change: `MP.AIGOV.1034` already fails it | n/a | Already covered |
+| Direct and inherited high-risk Graph permissions on agent identities | no change | `MT.1223` (its list) with `MP.AIGOV.1022` (other broad permissions); both read inherited grants | Already covered |

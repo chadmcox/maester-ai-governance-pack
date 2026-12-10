@@ -10,6 +10,8 @@ function Test-MPAIGOV1023 {
         dummy, delete me, do not use), "new/my agent" and similar, or a trailing number or copy marker.
         The " (Microsoft Copilot Studio)" suffix is ignored.
       - Poor description (blueprints): empty, under 20 characters, or the same as the name.
+      - Missing service record (blueprints, only when AIGOV.RequireServiceManagementReference is true):
+        serviceManagementReference is empty.
     The word list is that repo's, not Microsoft's; Microsoft recommends a naming convention but publishes
     no list. A reviewer who can't tell what an agent does or who owns it can't judge its access.
     .EXAMPLE
@@ -32,12 +34,15 @@ function Test-MPAIGOV1023 {
     )]
     [CmdletBinding()]
     [OutputType([bool])]
-    param()
+    param(
+        [MaesterParameter(Setting = 'AIGOV.RequireServiceManagementReference')]
+        [bool]$RequireServiceManagementReference = $false
+    )
 
     try {
         Write-Verbose 'Reading agent identities and agent identity blueprints.'
         $Identities = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'servicePrincipals/microsoft.graph.agentIdentity' -Select @('id', 'displayName'))
-        $Blueprints = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'applications/microsoft.graph.agentIdentityBlueprint' -Select @('id', 'displayName', 'description'))
+        $Blueprints = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'applications/microsoft.graph.agentIdentityBlueprint' -Select @('id', 'displayName', 'description', 'serviceManagementReference'))
     } catch {
         $ErrorRecord = $_
     }
@@ -63,6 +68,7 @@ function Test-MPAIGOV1023 {
         $Issues = [System.Collections.Generic.List[string]]::new()
         if (Test-AIGovUnclearName -Name $Blueprint.displayName) { $Issues.Add('Unclear name') }
         if (Test-AIGovPoorDescription -Description $Blueprint.description -Name $Blueprint.displayName) { $Issues.Add('Poor description') }
+        if ($RequireServiceManagementReference -and [string]::IsNullOrWhiteSpace([string]$Blueprint.serviceManagementReference)) { $Issues.Add('No service record') }
         if ($Issues.Count -gt 0) {
             $Findings.Add([pscustomobject]@{ Kind = 'Blueprint'; Id = [string]$Blueprint.id; Name = [string]$Blueprint.displayName; Issues = $Issues -join '; ' })
         }

@@ -13,6 +13,8 @@ the installed pack -- see the comment in
 
 ## Tests
 
+[`catalog.csv`](catalog.csv) lists every test in plain language: severity, area, title, why it matters, action, Microsoft Learn link and permissions.
+
 In the Maester report, each test's page says why the check matters and how to fix it. What each check reads,
 its exact pass and fail rules, its settings and the notes from live test runs are in
 [`docs/how-checks-work.md`](docs/how-checks-work.md).
@@ -87,6 +89,14 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Blocked-package branch validated, Graph |
 | MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Only the skip path run live, Graph |
 | MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Only the skip path run live, Graph |
+| MP.AIGOV.1074 | Agent identity blueprint owners should be protected like privileged accounts | Preview | Pass run live (1 user owner); fail not yet validated, Graph |
+| MP.AIGOV.1075 | Agent identity blueprint federated credentials should match approved workloads | Preview | Pass and fail run live, Graph |
+| MP.AIGOV.1076 | Agent identities sharing one blueprint credential should stay under your limit | Preview | Pass run live; fail not yet validated, Graph |
+| MP.AIGOV.1077 | Agent identity blueprints should not list high-impact inheritable scopes | Preview | Run live with no inheritable entries; fail not yet validated, Graph |
+| MP.AIGOV.1078 | Grants on agent identity blueprint principals should be approved | Preview | Pass and fail run live, Graph |
+| MP.AIGOV.1079 | Agent identities should only be members of approved groups | Preview | Run live with no group memberships; fail not yet validated, Graph |
+| MP.AIGOV.1080 | Agent identities should not hold broad Azure roles at subscription or management group scope | Preview | Partial-read skip run live; fail not yet validated, Graph and Azure |
+| MP.AIGOV.1081 | Agent users should exist only where a user account is needed | Preview | Run live with no agent users; fail not yet validated, Graph |
 | MP.AIGOV.1082 | Foundry ACS guardrails should check tool calls and tool results | Preview | Not yet validated, Azure |
 | MP.AIGOV.1083 | Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy | Preview | Not yet validated, Azure |
 | MP.AIGOV.1084 | Subscriptions with Foundry accounts should assign an Azure Policy that limits agent kinds or tools | Preview | Not yet validated, Azure |
@@ -101,7 +111,7 @@ packages users can reach: a package that is blocked (`isBlocked`) or allowed for
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 
-**Connections.** Tests 1002–1042 need only Microsoft Graph. Twenty-two tests reach other services Maester already
+**Connections.** Tests 1002–1042 need only Microsoft Graph. Twenty-three tests reach other services Maester already
 connects to; they skip when that service isn't connected:
 
 ```powershell
@@ -114,6 +124,7 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 | MP.AIGOV.1044 | Security & Compliance | Audit log retention policies aren't in Graph |
 | MP.AIGOV.1045 | Azure | Azure OpenAI and AI Services accounts and Defender plans |
 | MP.AIGOV.1046–1048 | Azure | Model deployments, content filters (RAI policies) and diagnostic settings of those accounts. Reader on the subscriptions is enough |
+| MP.AIGOV.1080 | Azure + Microsoft Graph | Azure role assignments held by agents, from Resource Graph and management groups. Reader at the scopes to check |
 | MP.AIGOV.1056 | Azure | Hosted agent egress rules on the same accounts' RAI policies (api-version `2026-09-01`). Reader is enough |
 | MP.AIGOV.1082–1084 | Azure | Guardrails (RAI policies, api-version `2026-11-15-preview`) and Azure Policy assignments, including inherited ones, on the same accounts' subscriptions. Reader is enough. Both policy sets are preview |
 | MP.AIGOV.1057–1067 | Azure (1061 and 1067 also Microsoft Graph; 1066 also the Power Platform API with the Azure sign-in) | Copilot Studio agents and environments from the `PowerPlatformResources` table in Azure Resource Graph. The Power Platform inventory API refuses service principals, so these tests don't use it. Whether a service principal with Azure read access can see the table is **not yet confirmed**; the tests skip (not pass) when no environment is visible |
@@ -135,7 +146,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
 ```
 
-**Settings.** Sixteen tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** Twenty-five tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -155,6 +166,15 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050'
 | `AIGOV.CopilotSettingBaseline` | `CopilotStudio_CUAEnabled=false`, `__CrossGeoDataMovement__=false`; empty skips | MP.AIGOV.1066 |
 | `AIGOV.MaxPendingRequestDays` | `14` days (1 to 365). Keep it shorter than the consent request expiry, or the test skips | MP.AIGOV.1072 |
 | `AIGOV.AgentPackageBaseline` | empty (test skips and prints current values) | MP.AIGOV.1073 |
+| `AIGOV.ApprovedBlueprintFederatedCredentials` | empty (test skips and lists current values) | MP.AIGOV.1075 |
+| `AIGOV.MaxAgentIdentitiesPerBlueprint` | 10 | MP.AIGOV.1076 |
+| `AIGOV.ApprovedInheritableScopes` | empty | MP.AIGOV.1077 |
+| `AIGOV.ApprovedBlueprintPrincipalGrants` | empty (test skips and lists current grants) | MP.AIGOV.1078 |
+| `AIGOV.ApprovedAgentGroups` | empty (only role-assignable groups fail) | MP.AIGOV.1079 |
+| `AIGOV.ApprovedAgentUsers` | empty (test skips and lists agent users) | MP.AIGOV.1081 |
+| `AIGOV.KnownAgentAppIds` | empty | MP.AIGOV.1005 |
+| `AIGOV.RequireServiceManagementReference` | `false` | MP.AIGOV.1023 |
+| `AIGOV.ApprovedForeignBlueprints` | empty | MP.AIGOV.1041 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)

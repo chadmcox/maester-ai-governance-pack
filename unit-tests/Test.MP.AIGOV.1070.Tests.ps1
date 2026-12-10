@@ -20,6 +20,7 @@ BeforeAll {
     function Set-ReviewRoute([object[]]$Reviews, [object[]]$Extra = @()) {
         Set-AIGovGraphRoute ($Extra + @(
                 , @('^identityGovernance/accessReviews/definitions$', $Reviews)
+                , @('assignmentPolicies$', @())
                 , @('roleAssignmentScheduleInstances$', @(@{ id = 'a1' }), $AiAdmin)
                 , @('roleAssignmentScheduleInstances$', @())
                 , @('roleEligibilityScheduleInstances$', @())
@@ -62,6 +63,14 @@ Describe 'Test-MPAIGOV1070' {
         Set-ReviewRoute @()
         Test-MPAIGOV1070 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -notmatch 'Agent Registry Administrator' }
+    }
+
+    It 'fails for an agent access package policy that never expires' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(
+            , @('assignmentPolicies$', @(@{ displayName = 'Agents'; allowedTargetScope = 'allDirectoryAgentIdentities'; expiration = @{ type = 'noExpiration' }; accessPackage = @{ displayName = 'Data access' } }))
+        )
+        Test-MPAIGOV1070 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Data access / Agents' }
     }
 
     It 'ignores completed reviews and guest-only reviews' {
