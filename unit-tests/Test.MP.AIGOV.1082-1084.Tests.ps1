@@ -90,7 +90,7 @@ Describe 'Test-MPAIGOV1082' {
     It 'fails an ACS guardrail whose manifest wasn''t returned' {
         Set-AzureRoute @{ '/raiPolicies$' = @{ value = @(@{ name = 'Bare'; properties = @{ format = 'ACS' } }) } }
         Test-MPAIGOV1082 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "manifest wasn't returned" }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "manifest wasn(&#39;|')t returned" }
     }
 
     It 'notes accounts it could not read and still checks the rest' {
