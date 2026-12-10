@@ -54,6 +54,36 @@ Describe 'Test-MPAIGOV1052' {
         Test-MPAIGOV1052 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
     }
+
+    It 'skips when no agent has risk indicator data, instead of saying Well done (issue #79)' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'AgentsWithRiskData' } { @([pscustomobject]@{ Agents = 12; AgentsWithRiskData = 0 }) }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'AgentsWithRiskData' } { @() }
+        Test-MPAIGOV1052 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'None of the 12 agent' -and $SkippedCustomReason -match 'E7'
+        }
+        Should -Invoke Add-MtTestResultDetail -Times 0 -ParameterFilter { $Result -match 'Well done' }
+    }
+
+    It 'passes when agents have risk data but no active exposure indicator' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'AgentsWithRiskData' } { @([pscustomobject]@{ Agents = 12; AgentsWithRiskData = 9 }) }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'AgentsWithRiskData' } { @() }
+        Test-MPAIGOV1052 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done' -and $Result -match '9 of 12 agent' }
+    }
+
+    It 'passes when Defender lists no agents' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'AgentsWithRiskData' } { @([pscustomobject]@{ Agents = 0; AgentsWithRiskData = 0 }) }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'AgentsWithRiskData' } { @() }
+        Test-MPAIGOV1052 | Should -Be $true
+    }
+
+    It 'skips with Error when the risk data probe fails' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'AgentsWithRiskData' } { throw 'Query timed out' }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'AgentsWithRiskData' } { @() }
+        Test-MPAIGOV1052 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+    }
 }
 
 Describe 'Test-MPAIGOV1053' {

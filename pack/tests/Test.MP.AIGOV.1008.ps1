@@ -66,6 +66,7 @@ function Test-MPAIGOV1008 {
 
     $InsecureUrls = [System.Collections.Generic.List[pscustomobject]]::new()
     $FailedPackageCount = 0
+    $ParsedUrlCount = 0
     foreach ($Package in $McpPackages) {
         $PackageId = [string]$Package.id
         if ([string]::IsNullOrWhiteSpace($PackageId)) { continue }
@@ -97,15 +98,16 @@ function Test-MPAIGOV1008 {
                 $McpServerUrl = $Parsed.toolSource.remoteMcpServer.mcpServerUrl
                 if ([string]::IsNullOrWhiteSpace($McpServerUrl)) { continue }
 
-                try {
-                    $Uri = [uri]$McpServerUrl
-                } catch {
+                $Uri = $null
+                if (-not [uri]::TryCreate([string]$McpServerUrl, [System.UriKind]::Absolute, [ref]$Uri)) {
                     Write-Verbose "Could not parse MCP server URL for package $PackageId."
                     $PackageHadParseFailure = $true
                     continue
                 }
+                $ParsedUrlCount++
 
-                if ($Uri.Scheme -eq 'http') {
+                # ws:// is unencrypted like http://.
+                if ($Uri.Scheme -in @('http', 'ws')) {
                     $InsecureUrls.Add([pscustomobject]@{
                         PackageId   = $PackageId
                         DisplayName = [string]$Package.displayName
@@ -127,18 +129,35 @@ function Test-MPAIGOV1008 {
         return $null
     }
 
+    # The URL comes from the package definition JSON, whose shape isn't documented. If packages that
+    # declare an MCP server exist but no URL could be read from any of them, the shape has changed,
+    # and a pass would mean nothing.
+    $DeclaredMcpCount = @($McpPackages | Where-Object { $_.elementTypes -contains 'MCPServers' }).Count
+    if ($InsecureUrls.Count -eq 0 -and $ParsedUrlCount -eq 0 -and $DeclaredMcpCount -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "$DeclaredMcpCount package(s) list an MCP server, but no MCP server URL could be read from any package " +
+            'definition. The definition shape may have changed, so this check could not measure anything.'
+        )
+        return $null
+    }
+
+    if ($InsecureUrls.Count -eq 0 -and $FailedPackageCount -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "Partial check: no plain HTTP MCP endpoint was found, but $FailedPackageCount of $($McpPackages.Count) " +
+            "package(s) couldn't be evaluated (detail-read or parse error).$ScopeNote"
+        )
+        return $null
+    }
+
     if ($InsecureUrls.Count -eq 0) {
-        $Result = "Well done. No MCP server endpoint is reachable over plain HTTP " +
-            "($($McpPackages.Count) package(s) with an MCP server or agent connector element that users can reach checked).$ScopeNote"
-        if ($FailedPackageCount -gt 0) {
-            $Result += "`n`n$FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
-                'and are not reflected in this result.'
-        }
+        $Result = "Well done. No MCP server endpoint is reachable over plain HTTP or ws " +
+            "($ParsedUrlCount MCP server URL(s) in $($McpPackages.Count) package(s) with an MCP server or agent connector element that users can reach checked).$ScopeNote"
         Add-MtTestResultDetail -Result $Result
         return $true
     }
 
-    $Result = "Found $($InsecureUrls.Count) MCP server endpoint(s) reachable over plain HTTP."
+    $Result = "Found $($InsecureUrls.Count) MCP server endpoint(s) reachable over plain HTTP or ws."
     $Result += $ScopeNote
     if ($FailedPackageCount -gt 0) {
         $Result += " $FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
