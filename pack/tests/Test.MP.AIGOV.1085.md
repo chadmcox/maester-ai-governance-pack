@@ -9,6 +9,8 @@ For each agent identity listed, confirm with its sponsor that it is still needed
 - [agentIdentity resource type (beta)](https://learn.microsoft.com/graph/api/resources/agentidentity?view=graph-rest-beta)
 - [agentIdentity: attest](https://learn.microsoft.com/graph/api/agentidentity-attest?view=graph-rest-1.0)
 - [agentIdentityLifecyclePolicy resource type](https://learn.microsoft.com/graph/api/resources/identitygovernance-agentidentitylifecyclepolicy?view=graph-rest-1.0)
+- [Maester MT.1205: Agent ID blueprints should have sponsors](https://maester.dev/docs/tests/MT.1205)
+- [Maester MT.1206: Agent identities should have recent sign-in activity](https://maester.dev/docs/tests/MT.1206)
 - [How this check works](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#mp-aigov-1085)
 
 <!--- Results --->
