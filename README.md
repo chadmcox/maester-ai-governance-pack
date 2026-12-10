@@ -36,7 +36,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1014 | Group backing a spending policy should have owners and a description | Preview | Validated, Graph only |
 | MP.AIGOV.1015 | Spending policy cap should not be overridden by a more permissive overlapping policy | Preview | Validated, Graph only |
 | MP.AIGOV.1016 | MCP server should not use weak or no authentication | Preview | Validated, Graph only |
-| MP.AIGOV.1017 | Conditional Access should cover agent identities | Preview | Validated, Graph only |
+| MP.AIGOV.1017 | Conditional Access should cover agent identities | Preview | Not yet validated, Graph only |
 | MP.AIGOV.1018 | Agent identity currently at risk should be remediated or dismissed | Preview | Validated, Graph only |
 | MP.AIGOV.1019 | Agent identity should not have user-consented delegated permissions | Preview | Validated, Graph only |
 | MP.AIGOV.1020 | Custom agent or tool that nobody uses should be blocked or removed | Preview | Validated, Graph only |
