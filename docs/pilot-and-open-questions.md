@@ -4,7 +4,7 @@
 > about it is the original plan.
 
 The pilot and build-order sections are historical decisions, not the current pack scope. The pack now contains
-76 Preview checks, including billing, MCP and non-Graph checks. Use the [README](../README.md) and
+81 Preview checks, including billing, MCP and non-Graph checks. Use the [README](../README.md) and
 [check details](how-checks-work.md) for current behavior; the [open-items table](#open-items-dec-4-2026)
 records remaining live questions. Offline unit tests do not close those questions.
 

@@ -10,7 +10,7 @@ mapping types: **Direct** = Direct requirement, **Support** = Supporting alignme
 
 This is a research and mapping history: older rows retain their original validation notes. Current check
 behavior and later live results are in [how checks work](how-checks-work.md); the [README](../README.md)
-lists all 76 checks and the offline validation command. A framework mapping or passing unit test is not
+lists all 81 checks and the offline validation command. A framework mapping or passing unit test is not
 evidence that a tenant satisfies that control.
 
 ## GAP — no existing Maester test touches this condition

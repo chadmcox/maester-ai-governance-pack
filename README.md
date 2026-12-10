@@ -11,7 +11,7 @@ repo root. [`unit-tests/`](unit-tests/) holds this repo's own Pester unit tests 
 the installed pack -- see the comment in
 [`.github/workflows/test-pack.yml`](.github/workflows/test-pack.yml) for why.
 
-Requires PowerShell 7.4 or later and Maester 3.0 or later. All 76 checks are Preview. After installing and
+Requires PowerShell 7.4 or later and Maester 3.0 or later. All 81 checks are Preview. After installing and
 connecting the services you need, include Preview and long-running checks explicitly:
 
 ```powershell
@@ -35,7 +35,7 @@ $Tests = Invoke-Pester -Path .\unit-tests -PassThru
 if ($Tests.Result -ne 'Passed' -or $Tests.TotalCount -eq 0) { throw 'Repository validation failed.' }
 ```
 
-The suite covers all 76 check functions, shared helpers and all four scripts in `tools/`. It also checks
+The suite covers all 81 check functions, shared helpers and all four scripts in `tools/`. It also checks
 local Markdown links, check-detail anchors, the README check index and manifest settings index. Offline
 coverage does not prove that a live API, tenant permission, license or service connection works. Historical
 tenant results below were not rerun by these tests; remaining live gaps are kept explicit.
