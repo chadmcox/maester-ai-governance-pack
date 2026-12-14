@@ -2019,6 +2019,8 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 
 ## MP.AIGOV.1083: Subscriptions with Foundry ACS guardrails should assign an ACS baseline Azure Policy
 
+**Fixed Dec 14, 2026 (issue #111):** when no ACS guardrail is found but some accounts couldn't be read, the check now skips as a partial check instead of passing.
+
 > [!NOTE]
 > **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Validate on a subscription with an ACS guardrail: with no assignment (expect Fail), then with either built-in policy assigned in `Audit` (expect Pass).
 

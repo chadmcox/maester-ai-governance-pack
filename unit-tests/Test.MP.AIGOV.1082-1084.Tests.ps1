@@ -154,6 +154,15 @@ Describe 'Test-MPAIGOV1083' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Found 1 of 1' -and $Result -match 's1' -and $Result -match 'a1' }
     }
 
+    It 'skips as partial when no ACS guardrail is found but an account could not be read (issue #111)' {
+        Set-AzureRoute @{
+            'accounts/a1/raiPolicies$' = @{ value = @((New-FilterPolicy 'Filter1')) }
+            'accounts/a2/raiPolicies$' = $null
+        }
+        Test-MPAIGOV1083 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+    }
+
     It 'skips when the policy assignments can''t be read' {
         Set-AzureRoute @{
             'accounts/a1/raiPolicies$' = @{ value = @((New-AcsPolicy 'Acs1' @('pre_tool_call'))) }

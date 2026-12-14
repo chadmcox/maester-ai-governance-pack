@@ -76,6 +76,13 @@ function Test-MPAIGOV1083 {
         if ($Unread.Count -gt 0) { "Couldn't read the RAI policies of $($Unread.Count) account(s): $(@($Unread.Account) -join ', '). Those accounts may have ACS guardrails that aren't counted." }
         'Both policy definitions are in preview and may not be offered in every region or cloud. The test doesn''t read which baseline an assignment points at, or Azure Policy exemptions.'
     )
+    if ($AcsAccounts.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            (@('Partial check: no ACS guardrail was found in the accounts that could be read, but not every account could be read.') + @($Notes)) -join ' '
+        )
+        return $null
+    }
     if ($AcsAccounts.Count -eq 0) {
         Add-MtTestResultDetail -Result (@("No RAI policy in $($Read.Count) AI account(s) is in ACS format, so there is no baseline to enforce.") + $Notes -join "`n`n")
         return $true
