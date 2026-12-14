@@ -61,6 +61,19 @@ Describe 'Test-MPAIGOV1012' {
         }
     }
 
+    It 'skips when <Name> (issue #127)' -ForEach @(
+        @{ Name = 'the detail has no AgentSkills element'; Detail = @{ elementDetails = @() } }
+        @{ Name = 'the skill definition is empty'; Detail = @{ elementDetails = @(@{ elementType = 'AgentSkills'; elements = @(@{ definition = '' }) }) } }
+    ) {
+        $script:Detail = [pscustomobject]$Detail
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @([pscustomobject]@{ id = 'p1'; displayName = 'Skills'; type = 'lob'; elementTypes = @('AgentSkills') }))
+            , @('^copilot/admin/catalog/packages/p1$', $script:Detail)
+        )
+        Test-MPAIGOV1012 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+    }
+
     It 'skips with NotAuthorized on a 403' {
         Mock Invoke-MtGraphRequest { throw [System.Exception]::new('403 Forbidden') }
         Test-MPAIGOV1012 | Should -BeNullOrEmpty
