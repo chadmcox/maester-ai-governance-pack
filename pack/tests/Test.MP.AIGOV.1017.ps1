@@ -20,8 +20,8 @@ function Test-MPAIGOV1017 {
     identities, but no enabled policy covers all of them. Full coverage needs
     includeAgentIdServicePrincipals 'All' (the portal's "All agent identities" option, used by
     Microsoft's own templates), no include-mode agentIdServicePrincipalFilter and no
-    agentIdRiskLevels condition. An ID list, an include filter or a risk condition covers only some
-    agents. One full-coverage policy drives a pass regardless of other partial policies.
+    agentIdRiskLevels condition, plus target resources All with nothing excluded. An ID list, an
+    include filter, a risk condition or a narrower resource scope is partial. One full-coverage policy drives a pass regardless of other partial policies.
 
     This intentionally does not duplicate MT.1181 (Maester's own "Conditional Access policy is
     present that blocks high agent risk sign-ins"), confirmed by reading its source
@@ -108,6 +108,19 @@ function Test-MPAIGOV1017 {
             if ($HasAgentIdFilter -and -not $ExcludesByFilter) { 'include filter: only matching agents' }
             if ($HasAgentRiskCondition) { 'risk condition: only risky agents' }
         )
+        # Target resources: only 'All' (All resources) with nothing excluded covers everything an agent can call.
+        $Apps = $Policy.conditions.applications
+        $IncludedApps = @($Apps.includeApplications | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+        $ExcludedApps = @($Apps.excludeApplications | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+        $Gaps = @(
+            $Gaps
+            if ($IncludedApps -notcontains 'All') {
+                $Scope = if ($IncludedApps.Count -gt 0) { $IncludedApps -join ', ' } else { 'none listed' }
+                "target resources aren't All resources ($Scope)"
+            }
+            if ($ExcludedApps.Count -gt 0) { "excluded resources: $($ExcludedApps -join ', ')" }
+            if (-not [string]::IsNullOrWhiteSpace([string]$Apps.applicationFilter.rule)) { 'resource filter' }
+        )
 
         $AgentTargeting.Add([pscustomobject]@{
             PolicyId        = [string]$Policy.id
@@ -130,10 +143,10 @@ function Test-MPAIGOV1017 {
 
     if ($EnabledFullTargeting.Count -gt 0) {
         $Result = "Well done. $($EnabledFullTargeting.Count) enabled Conditional Access policy(ies) " +
-            'target All agent identities with no include filter or risk condition, which covers current and ' +
-            "future agent identities (checked $($Policies.Count) polic(ies) total)."
+            'target All agent identities and All resources with no include filter or risk condition, which covers ' +
+            "current and future agent identities (checked $($Policies.Count) polic(ies) total)."
         if ($EnabledPartialTargeting.Count -gt 0) {
-            $Result += " $($EnabledPartialTargeting.Count) additional enabled polic(ies) cover only some agent identities."
+            $Result += " $($EnabledPartialTargeting.Count) additional enabled polic(ies) cover only some agents or resources."
         }
         $WithExclusions = @($EnabledFullTargeting | Where-Object { $_.Excluded })
         if ($WithExclusions.Count -gt 0) {
@@ -155,8 +168,8 @@ function Test-MPAIGOV1017 {
 
     if ($EnabledPartialTargeting.Count -gt 0) {
         $Result = "Found $($EnabledPartialTargeting.Count) enabled Conditional Access policy(ies) " +
-            'that target agent identities, but none covers all of them. Partial coverage: some current or ' +
-            'newly created agent identities are not covered.'
+            'that target agent identities, but none covers all agent identities and all resources. Partial ' +
+            'coverage: some agents or some resources are not covered.'
         $Result += "`n`n| Policy ID | Display name | Agent identity ID(s) listed | Why partial |"
         $Result += "`n| --- | --- | --- | --- |"
         foreach ($Item in $EnabledPartialTargeting) {
