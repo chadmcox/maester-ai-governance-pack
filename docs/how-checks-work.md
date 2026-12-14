@@ -16,6 +16,8 @@ throw rather than loop. Callers handle it as an unread account or scope, not as 
 findings. For checks that span multiple accounts, readable accounts may still produce a result with an
 explicit unread-account note. A partial result is not tenant-wide assurance.
 
+**Fixed Dec 14, 2026 (issue #108):** `Invoke-MtAzureRequest` returns `$null` only for 401 and 403. For other errors it returns the error body, which the helper read as an empty list. A response without `value` now throws, so callers report the data as unread. An initiative definition read that returns an error body is treated as unread too.
+
 <a id="mp-aigov-1002"></a>
 
 ## MP.AIGOV.1002: Blocked package has an open pending install or consent request

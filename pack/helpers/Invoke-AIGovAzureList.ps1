@@ -6,8 +6,9 @@ function Invoke-AIGovAzureList {
     Calls Invoke-MtAzureRequest and follows nextLink until the last page. Returns $null when Azure
     Resource Manager answers 401 or 403 on any page (Invoke-MtAzureRequest returns $null for those),
     and an empty array when the list is empty, so callers can tell "no items" apart from "couldn't look".
-    A repeated nextLink throws instead of looping or returning partial data. Other errors are left to
-    the caller.
+    A repeated nextLink throws instead of looping or returning partial data. Invoke-MtAzureRequest
+    returns the parsed error body for other errors (400, 404, 429, 5xx), so a response without a
+    'value' property throws too.
 
     Invoke-MtAzureRequest always adds ?api-version=, so the rest of the nextLink query (the skip token)
     rides along in -ApiVersion.
@@ -37,6 +38,9 @@ function Invoke-AIGovAzureList {
             $Next = $null
             $Response = Invoke-MtAzureRequest -RelativeUri $Path -ApiVersion $Version
             if ($null -eq $Response) { $Denied = $true; break }
+            if ($null -eq $Response.value) {
+                throw "Azure list request failed: $Path $($Response.error.code) $($Response.error.message)"
+            }
             $Response.value | Where-Object { $null -ne $_ }
             $Next = [string]$Response.nextLink
             if ($Next) {
