@@ -86,13 +86,15 @@ function Test-MPAIGOV1027 {
     }
 
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
+    $CheckedCount = 0
     foreach ($Id in $GroupPolicies.Keys) {
         $PolicyText = ($GroupPolicies[$Id] | Sort-Object -Unique) -join ', '
         try {
             $Group = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "groups/$Id" -Select @('id', 'displayName', 'groupTypes', 'securityEnabled')
             $Nested = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "groups/$Id/members/microsoft.graph.group" -Select @('id', 'displayName'))
-            $AnyMember = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "groups/$Id/members" -Select @('id') `
-                    -QueryParameters @{ '$top' = 1 } -DisablePaging)
+            # -DisablePaging returns the response body ({ value, @odata.nextLink }), not the members.
+            $MemberPage = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "groups/$Id/members" -Select @('id') `
+                -QueryParameters @{ '$top' = 1 } -DisablePaging
         } catch {
             if (-not (Test-AIGovNotFoundError -ErrorRecord $_)) {
                 Write-Verbose "Couldn't read group $Id`: $($_.Exception.Message)"
@@ -101,6 +103,16 @@ function Test-MPAIGOV1027 {
             # A group that no longer exists is reported by MP.AIGOV.1025.
             continue
         }
+
+        $Members = @($MemberPage.value | Where-Object { $_ })
+        # No 'value' property, or an empty page that says there is more, doesn't prove the group is empty.
+        if ($null -eq $MemberPage.value -or ($Members.Count -eq 0 -and $MemberPage.'@odata.nextLink')) {
+            $Unread.Add("members of group $Id")
+            $MembershipUnknown = $true
+        } else {
+            $MembershipUnknown = $false
+        }
+        $CheckedCount++
 
         $Name = if ([string]::IsNullOrWhiteSpace([string]$Group.displayName)) { $Id } else { "$($Group.displayName) ($Id)" }
         $Types = @($Group.groupTypes | ForEach-Object { [string]$_ })
@@ -117,7 +129,7 @@ function Test-MPAIGOV1027 {
                 Fix = "Add people directly; Microsoft doesn't document whether spending policies count nested members."
             })
         }
-        if (@($AnyMember | Where-Object { $_ }).Count -eq 0) {
+        if (-not $MembershipUnknown -and $Members.Count -eq 0) {
             $Findings.Add([pscustomobject]@{ Group = $Name; Policies = $PolicyText; Severity = 'Low'; Check = 'Group is empty'; Fix = 'Retire the policy, or fill the group.' })
         }
         if ($Types -contains 'DynamicMembership') {
@@ -140,7 +152,7 @@ function Test-MPAIGOV1027 {
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($GroupPolicies.Count) group(s) behind enabled spending policies are populated security groups without nesting.$UnreadText"
+        Add-MtTestResultDetail -Result "Well done. All $CheckedCount group(s) behind enabled spending policies are populated security groups without nesting.$UnreadText"
         return $true
     }
 
