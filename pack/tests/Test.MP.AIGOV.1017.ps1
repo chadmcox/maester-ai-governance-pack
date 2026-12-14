@@ -17,11 +17,11 @@ function Test-MPAIGOV1017 {
     agent identities at all; (b) agent-targeting policies exist, but every one of them has state
     'disabled' or 'enabledForReportingButNotEnforced' (report-only), so none is actually enforced.
     A third, narrower outcome is Partial coverage: at least one enabled policy targets agent
-    identities, but only via a static includeAgentIdServicePrincipals ID list. The value 'All'
-    (the portal's "All agent identities" option, used by Microsoft's own templates) covers future
-    agent identities, so it counts as full coverage, as do agentIdServicePrincipalFilter and
-    agentIdRiskLevels. A dynamic policy
-    drives a full pass regardless of any other static-only policies also present.
+    identities, but no enabled policy covers all of them. Full coverage needs
+    includeAgentIdServicePrincipals 'All' (the portal's "All agent identities" option, used by
+    Microsoft's own templates), no include-mode agentIdServicePrincipalFilter and no
+    agentIdRiskLevels condition. An ID list, an include filter or a risk condition covers only some
+    agents. One full-coverage policy drives a pass regardless of other partial policies.
 
     This intentionally does not duplicate MT.1181 (Maester's own "Conditional Access policy is
     present that blocks high agent risk sign-ins"), confirmed by reading its source
@@ -100,34 +100,42 @@ function Test-MPAIGOV1017 {
 
         if (-not ($IncludedIds.Count -gt 0 -or $HasAgentIdFilter -or $HasAgentRiskCondition)) { continue }
 
+        # Why this policy doesn't cover every current and future agent identity. An exclude-mode filter
+        # on top of 'All' is an exclusion; every other filter or a risk condition narrows the policy.
+        $ExcludesByFilter = $HasAgentIdFilter -and [string]$ClientApps.agentIdServicePrincipalFilter.mode -eq 'exclude'
+        $Gaps = @(
+            if (-not $IncludesAllAgents) { 'not All agent identities' }
+            if ($HasAgentIdFilter -and -not $ExcludesByFilter) { 'include filter: only matching agents' }
+            if ($HasAgentRiskCondition) { 'risk condition: only risky agents' }
+        )
+
         $AgentTargeting.Add([pscustomobject]@{
             PolicyId        = [string]$Policy.id
             DisplayName     = [string]$Policy.displayName
             State           = [string]$Policy.state
             IsEnabled       = ([string]$Policy.state -eq 'enabled')
-            # 'All', a filter or a risk condition applies to any current or future matching agent
-            # identity. A policy that only lists agent identity IDs covers nothing it wasn't
-            # explicitly updated to include -- partial coverage, even though it targets agents.
-            IsDynamic       = ($IncludesAllAgents -or $HasAgentIdFilter -or $HasAgentRiskCondition)
+            IsFull          = ($Gaps.Count -eq 0)
+            Gaps            = $Gaps -join '; '
             IncludedIdCount = if ($IncludesAllAgents) { 'All' } else { $IncludedIds.Count }
-            ExcludedIdCount = $ExcludedIds.Count
+            Excluded        = @(
+                if ($ExcludedIds.Count -gt 0) { "$($ExcludedIds.Count) listed" }
+                if ($ExcludesByFilter) { 'by filter' }
+            ) -join ', '
         })
     }
 
     $EnabledAgentTargeting = @($AgentTargeting | Where-Object { $_.IsEnabled })
-    $EnabledDynamicTargeting = @($EnabledAgentTargeting | Where-Object { $_.IsDynamic })
-    $EnabledStaticOnlyTargeting = @($EnabledAgentTargeting | Where-Object { -not $_.IsDynamic })
+    $EnabledFullTargeting = @($EnabledAgentTargeting | Where-Object { $_.IsFull })
+    $EnabledPartialTargeting = @($EnabledAgentTargeting | Where-Object { -not $_.IsFull })
 
-    if ($EnabledDynamicTargeting.Count -gt 0) {
-        $Result = "Well done. $($EnabledDynamicTargeting.Count) enabled Conditional Access policy(ies) " +
-            'target agent identities dynamically (All agent identities, a filter or a risk condition), which ' +
-            "covers current and future agent identities (checked $($Policies.Count) polic(ies) total)."
-        if ($EnabledStaticOnlyTargeting.Count -gt 0) {
-            $Result += " $($EnabledStaticOnlyTargeting.Count) additional enabled polic(ies) target " +
-                'agent identities by a static ID list only; see the Partial-coverage condition for ' +
-                'what that means on its own.'
+    if ($EnabledFullTargeting.Count -gt 0) {
+        $Result = "Well done. $($EnabledFullTargeting.Count) enabled Conditional Access policy(ies) " +
+            'target All agent identities with no include filter or risk condition, which covers current and ' +
+            "future agent identities (checked $($Policies.Count) polic(ies) total)."
+        if ($EnabledPartialTargeting.Count -gt 0) {
+            $Result += " $($EnabledPartialTargeting.Count) additional enabled polic(ies) cover only some agent identities."
         }
-        $WithExclusions = @($EnabledDynamicTargeting | Where-Object { $_.ExcludedIdCount -gt 0 })
+        $WithExclusions = @($EnabledFullTargeting | Where-Object { $_.Excluded })
         if ($WithExclusions.Count -gt 0) {
             $Result += "`n`n$($WithExclusions.Count) of these polic(ies) exclude agent identities. Review that " +
                 'each exclusion is still needed:'
@@ -138,26 +146,25 @@ function Test-MPAIGOV1017 {
                 if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
                 $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
                 $Name = $Name -replace "`r?`n", ' '
-                $Result += "`n| $($Item.PolicyId) | $Name | $($Item.ExcludedIdCount) |"
+                $Result += "`n| $($Item.PolicyId) | $Name | $($Item.Excluded) |"
             }
         }
         Add-MtTestResultDetail -Result $Result
         return $true
     }
 
-    if ($EnabledStaticOnlyTargeting.Count -gt 0) {
-        $Result = "Found $($EnabledStaticOnlyTargeting.Count) enabled Conditional Access policy(ies) " +
-            'that target agent identities, but only by a static includeAgentIdServicePrincipals ID ' +
-            'list -- not All agent identities, a filter or a risk condition. Partial coverage: a newly created agent identity ' +
-            'is not automatically covered until an admin adds its ID to the policy.'
-        $Result += "`n`n| Policy ID | Display name | Agent identity ID(s) listed |"
-        $Result += "`n| --- | --- | --- |"
-        foreach ($Item in $EnabledStaticOnlyTargeting) {
+    if ($EnabledPartialTargeting.Count -gt 0) {
+        $Result = "Found $($EnabledPartialTargeting.Count) enabled Conditional Access policy(ies) " +
+            'that target agent identities, but none covers all of them. Partial coverage: some current or ' +
+            'newly created agent identities are not covered.'
+        $Result += "`n`n| Policy ID | Display name | Agent identity ID(s) listed | Why partial |"
+        $Result += "`n| --- | --- | --- | --- |"
+        foreach ($Item in $EnabledPartialTargeting) {
             $Name = [string]$Item.DisplayName
             if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
             $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
             $Name = $Name -replace "`r?`n", ' '
-            $Result += "`n| $($Item.PolicyId) | $Name | $($Item.IncludedIdCount) |"
+            $Result += "`n| $($Item.PolicyId) | $Name | $($Item.IncludedIdCount) | $($Item.Gaps) |"
         }
         Add-MtTestResultDetail -Result $Result -Severity 'Medium'
         return $false

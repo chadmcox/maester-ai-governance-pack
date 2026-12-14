@@ -2,10 +2,10 @@ Agent identities sign in and reach your data like users and apps do. Without a C
 
 #### Remediation action
 
-Create at least one enabled Conditional Access policy that targets agent identities dynamically
-(via `agentIdServicePrincipalFilter` or an agent risk condition), rather than relying solely on a
-static `includeAgentIdServicePrincipals` ID list, and move any existing report-only agent-targeting
-policy to enabled once you've confirmed it works as intended.
+Create at least one enabled Conditional Access policy that includes **All agent identities** with no
+include filter and no agent risk condition; exclude approved agents if you need to. Policies that use
+an ID list, an include filter or agent risk can sit alongside it. Move report-only agent policies to
+enabled once you've confirmed they work as intended.
 
 #### Related links
 
