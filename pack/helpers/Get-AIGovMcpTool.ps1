@@ -40,10 +40,14 @@ function Get-AIGovMcpTool {
                 Where-Object { -not [string]::IsNullOrWhiteSpace($_.definition) }
         )
 
+        $Recognised = $false
         foreach ($Element in $Definitions) {
             try {
-                $Server = ($Element.definition | ConvertFrom-Json -ErrorAction Stop).toolSource.remoteMcpServer
+                $Parsed = $Element.definition | ConvertFrom-Json -ErrorAction Stop
+                $Server = $Parsed.toolSource.remoteMcpServer
+                if ($null -ne $Parsed.toolSource -and ($null -ne $Server -or $Package.elementTypes -notcontains 'MCPServers')) { $Recognised = $true }
             } catch {
+                $Recognised = $true  # reported as a failed row below
                 Write-Verbose "Could not parse an AgentConnectors definition for package $PackageId`: $_"
                 $Package | Select-Object @{ n = 'PackageId'; e = { $PackageId } }, @{ n = 'PackageName'; e = { $PackageName } }, @{ n = 'Failed'; e = { $true } }
                 continue
@@ -64,6 +68,12 @@ function Get-AIGovMcpTool {
                 @{ n = 'InputSchema'; e = { $_.inputSchema } },
                 @{ n = 'Annotations'; e = { $_.annotations } },
                 @{ n = 'Failed'; e = { $false } }
+        }
+
+        if (-not $Recognised) {
+            # Nothing readable: report it, so callers don't treat the package as having no tools.
+            $Package | Select-Object @{ n = 'PackageId'; e = { $PackageId } }, @{ n = 'PackageName'; e = { $PackageName } },
+                @{ n = 'Failed'; e = { $true } }, @{ n = 'FailureReason'; e = { 'DefinitionUnreadable' } }
         }
     }
 }

@@ -147,6 +147,8 @@ agent should get.
 
 ## MP.AIGOV.1008: MCP server endpoint should not be reachable over plain HTTP
 
+**Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
+
 > [!NOTE]
 > **Validated** 2026-11-06 against a real Microsoft 365 test tenant (F7-licensed), and re-validated
 > after adding scheme/host-only redaction and failure counting. The run correctly **Passed** (true
@@ -209,6 +211,8 @@ excludes any `endDateTime` in the past.
 
 ## MP.AIGOV.1010: MCP server should be hosted on an allowlisted domain
 
+**Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
+
 Checks whether any MCP server endpoint referenced by an installed package is hosted on a domain
 outside a configurable allowlist (`-AllowedHosts`). The URL comes from the per-package detail call
 (`GET /copilot/admin/catalog/packages/{id}`), specifically the `elementDetails` entry with
@@ -235,6 +239,8 @@ failure skips with `Error` instead of reporting a false pass.
 <a id="mp-aigov-1011"></a>
 
 ## MP.AIGOV.1011: MCP tool with a destructive or open-world effect should not be in a tenant-wide package
+
+**Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 Checks whether any MCP tool with a `destructiveHint` or `openWorldHint` annotation is reachable
 through a package that's available or deployed tenant-wide (`availableTo` indicating
@@ -387,6 +393,8 @@ Microsoft 365 admin center.
 <a id="mp-aigov-1016"></a>
 
 ## MP.AIGOV.1016: MCP server should not use weak or no authentication
+
+**Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 Checks each MCP server's `toolSource.remoteMcpServer.authorization.type`, read from the same
 per-package detail call (`GET /copilot/admin/catalog/packages/{id}`) and JSON path
@@ -1054,6 +1062,8 @@ unregistered agents); NIST 800-53 CM-8; AI RMF GOVERN 1.6.
 
 ## MP.AIGOV.1038: MCP tools should match the definitions you approved
 
+**Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
+
 Detects MCP tools that changed after you approved them (a "rug pull"). Reads every MCP tool in Copilot catalog
 packages users can reach, fingerprints each tool's name, description, input schema and annotations with SHA-256, and
 compares them with the baseline in the `AIGOV.McpToolBaseline` setting.
@@ -1103,6 +1113,8 @@ independent read of the raw package definitions agreed. The skip reason now name
 <a id="mp-aigov-1039"></a>
 
 ## MP.AIGOV.1039: MCP tool descriptions should describe the tool, not instruct the model
+
+**Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 Checks MCP tool descriptions for text aimed at the model rather than the reader (tool poisoning), and for tools with
 no behavior annotations. Reads every MCP tool in Copilot catalog packages users can reach.

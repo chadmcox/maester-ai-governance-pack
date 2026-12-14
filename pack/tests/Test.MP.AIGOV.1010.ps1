@@ -98,6 +98,8 @@ function Test-MPAIGOV1010 {
 
         $AgentConnectorDetails = @($Detail.elementDetails | Where-Object { $_.elementType -eq 'AgentConnectors' })
         $PackageHadParseFailure = $false
+        # Set once a definition has a shape this check understands.
+        $Recognised = $false
         foreach ($ConnectorDetail in $AgentConnectorDetails) {
             foreach ($Element in @($ConnectorDetail.elements)) {
                 if ([string]::IsNullOrWhiteSpace($Element.definition)) { continue }
@@ -108,6 +110,12 @@ function Test-MPAIGOV1010 {
                     Write-Verbose "Could not parse an AgentConnectors definition for package $PackageId`: $_"
                     $PackageHadParseFailure = $true
                     continue
+                }
+
+                # A connector with another kind of tool source isn't MCP. No tool source, or a declared MCP
+                # server without one, means the definition couldn't be read.
+                if ($null -ne $Parsed.toolSource -and ($null -ne $Parsed.toolSource.remoteMcpServer -or $Package.elementTypes -notcontains 'MCPServers')) {
+                    $Recognised = $true
                 }
 
                 $McpServerUrl = $Parsed.toolSource.remoteMcpServer.mcpServerUrl
@@ -141,13 +149,13 @@ function Test-MPAIGOV1010 {
                 }
             }
         }
-        if ($PackageHadParseFailure) { $FailedPackageCount++ }
+        if ($PackageHadParseFailure -or -not $Recognised) { $FailedPackageCount++ }
     }
 
-    if ($McpPackages.Count -gt 0 -and $FailedPackageCount -eq $McpPackages.Count) {
+    if ($McpPackages.Count -gt 0 -and $FailedPackageCount -eq $McpPackages.Count -and $NonAllowlisted.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result (
             "Could not evaluate any of the $($McpPackages.Count) package(s) with an MCP server or agent connector element " +
-            "-- every detail call or definition parse failed. See verbose logs for details."
+            "-- no server definition could be read from any of them. See verbose logs for details."
         )
         return $null
     }
@@ -159,7 +167,7 @@ function Test-MPAIGOV1010 {
             # A check never passes on data it couldn't read.
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
                 "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
-                'evaluated (detail-read or parse error).'
+                'evaluated (detail read failed, or a definition or tool list was missing or unreadable).'
             )
             return $null
         }
@@ -170,7 +178,7 @@ function Test-MPAIGOV1010 {
     $Result = "Found $($NonAllowlisted.Count) MCP server endpoint(s) hosted on a domain not on the configured allowlist."
     $Result += $ScopeNote
     if ($FailedPackageCount -gt 0) {
-        $Result += " $FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
+        $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a definition or tool list was missing or unreadable) " +
             'and are not reflected below.'
     }
     $Result += "`n`n| Package ID | Display name | MCP server host |"

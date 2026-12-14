@@ -84,6 +84,8 @@ function Test-MPAIGOV1011 {
 
         $AgentConnectorDetails = @($Detail.elementDetails | Where-Object { $_.elementType -eq 'AgentConnectors' })
         $PackageHadParseFailure = $false
+        # Set once a definition has a shape this check understands.
+        $Recognised = $false
         foreach ($ConnectorDetail in $AgentConnectorDetails) {
             foreach ($Element in @($ConnectorDetail.elements)) {
                 if ([string]::IsNullOrWhiteSpace($Element.definition)) { continue }
@@ -94,6 +96,15 @@ function Test-MPAIGOV1011 {
                     Write-Verbose "Could not parse an AgentConnectors definition for package $PackageId`: $_"
                     $PackageHadParseFailure = $true
                     continue
+                }
+
+                # A connector with another kind of tool source isn't MCP. No tool source, or a declared MCP
+                # server without one, means the definition couldn't be read.
+                if ($null -ne $Parsed.toolSource -and ($null -ne $Parsed.toolSource.remoteMcpServer -or $Package.elementTypes -notcontains 'MCPServers')) {
+                    $Recognised = $true
+                }
+                if ($null -ne $Parsed.toolSource.remoteMcpServer -and $null -eq $Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools) {
+                    $PackageHadParseFailure = $true
                 }
 
                 $Tools = @($Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools)
@@ -115,13 +126,13 @@ function Test-MPAIGOV1011 {
                 }
             }
         }
-        if ($PackageHadParseFailure) { $FailedPackageCount++ }
+        if ($PackageHadParseFailure -or -not $Recognised) { $FailedPackageCount++ }
     }
 
-    if ($TenantWideMcpPackages.Count -gt 0 -and $FailedPackageCount -eq $TenantWideMcpPackages.Count) {
+    if ($TenantWideMcpPackages.Count -gt 0 -and $FailedPackageCount -eq $TenantWideMcpPackages.Count -and $RiskyTools.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result (
             "Could not evaluate any of the $($TenantWideMcpPackages.Count) tenant-wide package(s) with an MCP or connector " +
-            "server element -- every detail call or definition parse failed. See verbose logs for details."
+            "server element -- no server definition could be read from any of them. See verbose logs for details."
         )
         return $null
     }
@@ -133,7 +144,7 @@ function Test-MPAIGOV1011 {
             # A check never passes on data it couldn't read.
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
                 "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
-                'evaluated (detail-read or parse error).'
+                'evaluated (detail read failed, or a definition or tool list was missing or unreadable).'
             )
             return $null
         }
@@ -143,7 +154,7 @@ function Test-MPAIGOV1011 {
 
     $Result = "Found $($RiskyTools.Count) MCP tool(s) with a destructive or open-world effect in a tenant-wide package."
     if ($FailedPackageCount -gt 0) {
-        $Result += " $FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
+        $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a definition or tool list was missing or unreadable) " +
             'and are not reflected below.'
     }
     $Result += "`n`n| Package ID | Display name | Tool name | Annotation(s) |"
