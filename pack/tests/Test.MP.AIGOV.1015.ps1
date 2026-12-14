@@ -166,6 +166,12 @@ function Test-MPAIGOV1015 {
         $FailedText = " $FailedPolicyCount group-scoped policy(ies) could not be read and are not reflected in this result."
     }
 
+    if ($Findings.Count -eq 0 -and $FailedPolicyCount -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ("Partial check: no overlap was found in what could be read.$FailedText")
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "Well done. No enabled spending policy has a per-user cap overridden by a more permissive overlapping " +

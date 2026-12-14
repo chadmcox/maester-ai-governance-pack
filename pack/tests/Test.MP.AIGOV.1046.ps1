@@ -136,6 +136,12 @@ function Test-MPAIGOV1046 {
         if ($Unread.Count -gt 0) { "Couldn't read the content filter of $($Unread.Count) deployment(s): $(@($Unread | ForEach-Object { "$($_.Account)/$($_.Deployment)" }) -join ', ')." }
     )
 
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or $UnreadAccounts.Count -gt 0)) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + @($Notes)) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         $Pass = if ($Checked.Count -eq 0) {
             "No text model deployments were found in $($Accounts.Count) AI account(s)."

@@ -285,7 +285,7 @@ function Test-MPAIGOV1032 {
         return $null
     }
 
-    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or -not $LicenseCheck -or $SignInUnread)) {
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or -not $LicenseCheck -or $SignInUnread -or $UnknownHistory -gt 0)) {
         # A check never passes on data it couldn't read. Turning the sign-in check off with
         # InactiveDays = 0 is a setting, not a failed read, so it doesn't count here.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (

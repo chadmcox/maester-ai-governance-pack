@@ -76,6 +76,11 @@ function Test-MPAIGOV1050 {
     ) -join "`n"
 
     $Delegated = @($Settings | Where-Object { $_.Returned -and $_.Value -eq $true })
+    if ($Delegated.Count -eq 0 -and @($Settings | Where-Object { -not $_.Returned })) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: SharePoint returned only one of the two delegation settings." -Result $Table
+        return $null
+    }
     if ($Delegated.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. Site admins and owners can't turn off Restricted Content Discovery or Restricted Access Control.`n`n$Table"
         return $true

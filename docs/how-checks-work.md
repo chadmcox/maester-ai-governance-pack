@@ -13,8 +13,8 @@ results recorded below.
 Azure Resource Manager list calls made through `Invoke-AIGovAzureList` follow every `nextLink`, with no
 100-page cutoff. An authorization denial on any page makes that entire list unreadable; repeated links
 throw rather than loop. Callers handle it as an unread account or scope, not as a complete list with no
-findings. For checks that span multiple accounts, readable accounts may still produce a result with an
-explicit unread-account note. A partial result is not tenant-wide assurance.
+findings. When a check finds nothing but some accounts or scopes couldn't be read, it skips as a partial check.
+Findings from readable accounts are still reported, with a note. A partial result is not tenant-wide assurance.
 
 **Fixed Dec 14, 2026 (issue #108):** `Invoke-MtAzureRequest` returns `$null` only for 401 and 403. For other errors it returns the error body, which the helper read as an empty list. A response without `value` now throws, so callers report the data as unread. An initiative definition read that returns an error body is treated as unread too.
 
@@ -359,6 +359,8 @@ check the policy configuration rather than the audience that configuration appli
 <a id="mp-aigov-1015"></a>
 
 ## MP.AIGOV.1015: Spending policy cap should not be overridden by a more permissive overlapping policy
+
+**Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
 
 > [!NOTE]
 > **Revalidated** Nov 18, 2026: **Passed** (true negative) with 21 enabled policies and 21
@@ -763,6 +765,8 @@ overlapping policies are `MP.AIGOV.1015`.
 
 ## MP.AIGOV.1026: Enabled spending policy should alert at least two active recipients
 
+**Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
+
 > [!NOTE]
 > **Validated** 2026-11-09 against a real Microsoft 365 test tenant, via an actual `Invoke-Maester` run.
 > The run correctly **Failed** (true positive): all 8 enabled spending policies in this tenant have no
@@ -817,6 +821,8 @@ Owners and descriptions are `MP.AIGOV.1014`. A linked group that no longer exist
 <a id="mp-aigov-1032"></a>
 
 ## MP.AIGOV.1032: Spending policy groups should contain only enabled, active, licensed members
+
+**Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
 
 > [!NOTE]
 > **Validated** Nov 18, 2026 against a real Microsoft 365 test tenant. The corrected run **Failed**
@@ -1353,6 +1359,8 @@ Framework: NIST 800-53 IA-2, SC-7, SI-4.
 
 ## MP.AIGOV.1046: Azure AI model deployments should use a content filter that blocks prompt attacks
 
+**Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
+
 Checks the content filters on Azure OpenAI and Microsoft Foundry model deployments. Reads the accounts from
 Azure Resource Graph (`Microsoft.CognitiveServices/accounts` of kind `OpenAI` or `AIServices`), then each
 account's deployments (`{account}/deployments`) and content filters (`{account}/raiPolicies`) from Azure
@@ -1389,6 +1397,8 @@ goal hijack); NIST 800-53 SI-10.
 
 ## MP.AIGOV.1047: Azure OpenAI and AI Services accounts should export their audit and request logs
 
+**Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
+
 Checks that Azure OpenAI and Microsoft Foundry accounts keep their resource logs. Reads the accounts from
 Azure Resource Graph (`Microsoft.CognitiveServices/accounts` of kind `OpenAI` or `AIServices`), then each
 account's diagnostic settings (`{account}/providers/Microsoft.Insights/diagnosticSettings`) from Azure
@@ -1414,6 +1424,8 @@ NIST 800-53 AU-2, AU-12.
 <a id="mp-aigov-1048"></a>
 
 ## MP.AIGOV.1048: Azure AI model deployments should only use approved models
+
+**Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
 
 Checks that Azure OpenAI and Microsoft Foundry deployments only use models you approved. Reads the accounts
 from Azure Resource Graph (`Microsoft.CognitiveServices/accounts` of kind `OpenAI` or `AIServices`), then each
@@ -1469,6 +1481,8 @@ for agent functions); NIST 800-53 AC-21.
 <a id="mp-aigov-1050"></a>
 
 ## MP.AIGOV.1050: Only SharePoint admins should manage Restricted Content Discovery and Restricted Access Control
+
+**Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
 
 Checks that only SharePoint admins can change Restricted Content Discovery and Restricted Access Control on sites.
 Reads the SharePoint tenant settings through Maester's SharePoint connection (`Get-MtSpo`, which uses
@@ -1619,6 +1633,8 @@ exported. The fail branch is validated live.
 <a id="mp-aigov-1055"></a>
 
 ## MP.AIGOV.1055: Local AI agents should ask before acting and run in a trusted process
+
+**Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
 
 Finds local AI agents on devices that act on their own. Runs Microsoft's documented advanced hunting query on the
 `AgentsInfo` table for `Platform == "LocalAgents"` (latest record per agent) and reads

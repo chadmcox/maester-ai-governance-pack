@@ -208,4 +208,11 @@ Describe 'Test-MPAIGOV1032' {
             $Result -match '3 using last-attempt fallback'
         }
     }
+
+    It 'skips as partial when sign-in history is missing for a member and nothing else is found (issue #113)' {
+        $Member = New-Member 'u1'
+        Set-AIGovGraphRoute (Get-Routes @($Member) -SignIns @([pscustomobject]@{ id = 'someone-else'; signInActivity = $null }))
+        Test-MPAIGOV1032 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+    }
 }

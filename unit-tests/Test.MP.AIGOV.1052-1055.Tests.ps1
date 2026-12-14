@@ -170,13 +170,13 @@ Describe 'Test-MPAIGOV1055' {
         }
     }
 
-    It 'passes and notes agents with neither setting' {
+    It 'skips as partial when an agent reports neither setting (issue #113)' {
         Mock Invoke-MtGraphSecurityQuery { @(
                 [pscustomobject]@{ Agent = 'Copilot CLI'; AutoApprove = 'false'; TrustedProcess = 'true' },
                 [pscustomobject]@{ Agent = 'Ollama'; AutoApprove = ''; TrustedProcess = '' }
             ) }
-        Test-MPAIGOV1055 | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "1 local agent\(s\) reported neither" }
+        Test-MPAIGOV1055 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match "1 local agent\(s\) didn't report both" }
     }
 
     It 'passes when there are no local agents' {

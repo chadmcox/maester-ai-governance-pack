@@ -178,6 +178,17 @@ Describe 'Test-MPAIGOV1046' {
         Should -Invoke Add-MtTestResultDetail -ParameterFilter { $Result -match 'indirect attacks off' }
     }
 
+    It 'skips as partial when one account could not be read and nothing was found (issue #113)' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1'), (New-Account 'a2')) }
+        Set-AzureRoute @{
+            'accounts/a1/deployments$' = @{ value = @((New-Deployment 'd1' 'gpt-4.1' '1' 'Strict')) }
+            'accounts/a2/deployments$' = $null
+            '/raiPolicies$' = @{ value = @(@{ name = 'Strict'; properties = @{ contentFilters = @((New-Filter 'Jailbreak')) } }) }
+        }
+        Test-MPAIGOV1046 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+    }
+
     It 'skips when no content filter can be read' {
         Set-AzureRoute @{
             '/deployments$' = @{ value = @((New-Deployment 'd1' 'gpt-4.1' '1' 'Strict')) }
@@ -225,6 +236,16 @@ Describe 'Test-MPAIGOV1047' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'not exported: RequestResponse' }
     }
 
+    It 'skips as partial when one account could not be read and nothing was found (issue #113)' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1'), (New-Account 'a2')) }
+        Set-AzureRoute @{
+            'accounts/a1/.*diagnosticSettings$' = @{ value = @(@{ properties = @{ workspaceId = 'w'; logs = @(@{ categoryGroup = 'allLogs'; enabled = $true }) } }) }
+            'accounts/a2/.*diagnosticSettings$' = $null
+        }
+        Test-MPAIGOV1047 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+    }
+
     It 'skips when no diagnostic settings can be read' {
         Set-AzureRoute @{ 'diagnosticSettings$' = $null }
         Test-MPAIGOV1047 | Should -BeNullOrEmpty
@@ -254,6 +275,16 @@ Describe 'Test-MPAIGOV1048' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Severity -eq 'Medium' -and $Result -match 'Found 2 of 3' -and $Result -match 'gpt-4o' -and $Result -match 'Llama-3.3-70B' -and $Result -notmatch '\| d1 \|'
         }
+    }
+
+    It 'skips as partial when one account could not be read and nothing was found (issue #113)' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1'), (New-Account 'a2')) }
+        Set-AzureRoute @{
+            'accounts/a1/deployments$' = @{ value = @((New-Deployment 'd1' 'gpt-4.1' '1' 'Strict')) }
+            'accounts/a2/deployments$' = $null
+        }
+        Test-MPAIGOV1048 -ApprovedModels 'gpt-4.1' | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
     }
 
     It 'skips when no deployments can be read' {
