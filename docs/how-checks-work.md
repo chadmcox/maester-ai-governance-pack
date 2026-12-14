@@ -449,18 +449,17 @@ by comparing the beta and v1.0 schema reference pages). A policy "targets agent 
 `none` doesn't count). The check tests the values themselves. A missing or `null` property never counts
 as agent targeting.
 
+**Fixed Dec 14, 2026 (issue #109):** an exclude filter or a risk condition no longer counts as covering all agents.
+
 Reports three independent outcomes:
 
-- **Full pass**: at least one enabled policy targets agent identities dynamically, so current and future
-  agent identities are covered: `includeAgentIdServicePrincipals` is `All` (the portal's **All agent
+- **Full pass**: at least one enabled policy includes `All` agent identities (the portal's **All agent
   identities** option, which Microsoft's own templates use in
-  [Disable agent identities](https://learn.microsoft.com/entra/agent-id/disable-agent-identities)), or the
-  policy uses `agentIdServicePrincipalFilter` or `agentIdRiskLevels`. A passing policy that excludes agent
-  identities (`excludeAgentIdServicePrincipals`) is listed with its exclusion count so the exclusions can
-  be reviewed.
-- **Partial coverage (Medium)**: enabled policies target agent identities, but only by a static
-  `includeAgentIdServicePrincipals` ID list, so a newly created agent identity is not covered until an
-  admin adds its ID to the policy.
+  [Disable agent identities](https://learn.microsoft.com/entra/agent-id/disable-agent-identities)), with no
+  include-mode `agentIdServicePrincipalFilter` and no `agentIdRiskLevels`. Excluded agent identities (listed
+  IDs or an exclude-mode filter) are shown so they can be reviewed.
+- **Partial coverage (Medium)**: enabled policies target agent identities, but each covers only some of them:
+  a static ID list, an include filter or a risk condition.
 - **No coverage (High)**: either no policy targets agent identities at all, or agent-targeting
   policies exist but every one has `state` `disabled` or `enabledForReportingButNotEnforced`
   (report-only), so none is actually enforced.

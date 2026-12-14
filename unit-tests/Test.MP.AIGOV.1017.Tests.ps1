@@ -7,7 +7,7 @@ Describe 'Test-MPAIGOV1017' {
         Mock Add-MtTestResultDetail {}
     }
 
-    It 'passes when an enabled policy uses a dynamic agentIdServicePrincipalFilter' {
+    It 'passes for All agent identities with an exclude filter, and lists the exclusion' {
         Mock Invoke-MtGraphRequest {
             @(
                 [pscustomobject]@{
@@ -16,8 +16,8 @@ Describe 'Test-MPAIGOV1017' {
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
                         clientApplications = [pscustomobject]@{
-                            includeAgentIdServicePrincipals = @()
-                            agentIdServicePrincipalFilter   = [pscustomobject]@{ rule = "agentType eq 'all'" }
+                            includeAgentIdServicePrincipals = @('All')
+                            agentIdServicePrincipalFilter   = [pscustomobject]@{ mode = 'exclude'; rule = "CustomSecurityAttribute.Agent_Status -eq 'Approved'" }
                         }
                         agentIdRiskLevels  = @()
                     }
@@ -28,10 +28,34 @@ Describe 'Test-MPAIGOV1017' {
         $result = Test-MPAIGOV1017
 
         $result | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq $null }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq $null -and $Result -match 'by filter' }
     }
 
-    It 'passes when an enabled policy uses agentIdRiskLevels' {
+    It 'is Partial when an ID list has only an exclude filter (issue #109)' {
+        Mock Invoke-MtGraphRequest {
+            @([pscustomobject]@{ id = 'policy-1'; displayName = 'List'; state = 'enabled'; conditions = [pscustomobject]@{
+                        clientApplications = [pscustomobject]@{
+                            includeAgentIdServicePrincipals = @('agent-sp-1')
+                            agentIdServicePrincipalFilter   = [pscustomobject]@{ mode = 'exclude'; rule = 'x' }
+                        } } })
+        }
+        Test-MPAIGOV1017 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'not All agent identities' }
+    }
+
+    It 'is Partial when All agent identities is narrowed by an include filter' {
+        Mock Invoke-MtGraphRequest {
+            @([pscustomobject]@{ id = 'policy-1'; displayName = 'Tagged'; state = 'enabled'; conditions = [pscustomobject]@{
+                        clientApplications = [pscustomobject]@{
+                            includeAgentIdServicePrincipals = @('All')
+                            agentIdServicePrincipalFilter   = [pscustomobject]@{ mode = 'include'; rule = 'x' }
+                        } } })
+        }
+        Test-MPAIGOV1017 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'include filter' }
+    }
+
+    It 'is Partial when the only policy is limited by agent risk (issue #109)' {
         Mock Invoke-MtGraphRequest {
             @(
                 [pscustomobject]@{
@@ -51,7 +75,8 @@ Describe 'Test-MPAIGOV1017' {
 
         $result = Test-MPAIGOV1017
 
-        $result | Should -Be $true
+        $result | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'risk condition' }
     }
 
     It 'reports Partial (Medium) when the only enabled agent-targeting policy uses a static ID list' {
@@ -193,7 +218,7 @@ Describe 'Test-MPAIGOV1017' {
         Test-MPAIGOV1017 | Should -Be $false
     }
 
-    It 'passes when agentIdRiskLevels is a flags string' {
+    It 'is Partial when All agent identities has a risk flags string' {
         Mock Invoke-MtGraphRequest {
             @(
                 [pscustomobject]@{
@@ -208,7 +233,7 @@ Describe 'Test-MPAIGOV1017' {
             )
         }
 
-        Test-MPAIGOV1017 | Should -Be $true
+        Test-MPAIGOV1017 | Should -Be $false
     }
 
     It 'passes when an enabled policy includes All agent identities (issue #42)' {
@@ -259,7 +284,7 @@ Describe 'Test-MPAIGOV1017' {
 
         $result | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $Result -match 'exclude agent identities' -and $Result -match '\| policy-1 \| .* \| 2 \|'
+            $Result -match 'exclude agent identities' -and $Result -match '\| policy-1 \| .* \| 2 listed \|'
         }
     }
 
