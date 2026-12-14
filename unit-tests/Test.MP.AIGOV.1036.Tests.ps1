@@ -45,4 +45,24 @@ Describe 'Test-MPAIGOV1036' {
         Test-MPAIGOV1036 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
     }
+
+    It 'skips as partial when one sponsor read fails and nothing else is found (issue #110)' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', $Identities)
+            , @('^servicePrincipals/ai1/', @(@{ '@odata.type' = '#microsoft.graph.user'; id = 'u1'; accountEnabled = $true }))
+            , @('^servicePrincipals/ai2/', 'throw:500 Internal Server Error')
+        )
+        Test-MPAIGOV1036 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+    }
+
+    It 'still fails on a finding when another sponsor read fails' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', $Identities)
+            , @('^servicePrincipals/ai1/', @())
+            , @('^servicePrincipals/ai2/', 'throw:500 Internal Server Error')
+        )
+        Test-MPAIGOV1036 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match "couldn't be read" }
+    }
 }
