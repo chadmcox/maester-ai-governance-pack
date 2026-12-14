@@ -456,10 +456,12 @@ Reports three independent outcomes:
 - **Full pass**: at least one enabled policy includes `All` agent identities (the portal's **All agent
   identities** option, which Microsoft's own templates use in
   [Disable agent identities](https://learn.microsoft.com/entra/agent-id/disable-agent-identities)), with no
-  include-mode `agentIdServicePrincipalFilter` and no `agentIdRiskLevels`. Excluded agent identities (listed
+  include-mode `agentIdServicePrincipalFilter` and no `agentIdRiskLevels`, and its target resources are
+  **All resources** with nothing excluded (issue #126, fixed Dec 14, 2026). Excluded agent identities (listed
   IDs or an exclude-mode filter) are shown so they can be reviewed.
 - **Partial coverage (Medium)**: enabled policies target agent identities, but each covers only some of them:
-  a static ID list, an include filter or a risk condition.
+  a static ID list, an include filter, a risk condition, or target resources other than all of them
+  ([target resources](https://learn.microsoft.com/entra/identity/conditional-access/howto-target-agent-identities#target-resources)).
 - **No coverage (High)**: either no policy targets agent identities at all, or agent-targeting
   policies exist but every one has `state` `disabled` or `enabledForReportingButNotEnforced`
   (report-only), so none is actually enforced.

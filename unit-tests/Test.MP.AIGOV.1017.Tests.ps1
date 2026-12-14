@@ -15,6 +15,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Dynamic agent policy'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @('All')
                             agentIdServicePrincipalFilter   = [pscustomobject]@{ mode = 'exclude'; rule = "CustomSecurityAttribute.Agent_Status -eq 'Approved'" }
@@ -33,7 +34,7 @@ Describe 'Test-MPAIGOV1017' {
 
     It 'is Partial when an ID list has only an exclude filter (issue #109)' {
         Mock Invoke-MtGraphRequest {
-            @([pscustomobject]@{ id = 'policy-1'; displayName = 'List'; state = 'enabled'; conditions = [pscustomobject]@{
+            @([pscustomobject]@{ id = 'policy-1'; displayName = 'List'; state = 'enabled'; conditions = [pscustomobject]@{ applications = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @('agent-sp-1')
                             agentIdServicePrincipalFilter   = [pscustomobject]@{ mode = 'exclude'; rule = 'x' }
@@ -45,7 +46,7 @@ Describe 'Test-MPAIGOV1017' {
 
     It 'is Partial when All agent identities is narrowed by an include filter' {
         Mock Invoke-MtGraphRequest {
-            @([pscustomobject]@{ id = 'policy-1'; displayName = 'Tagged'; state = 'enabled'; conditions = [pscustomobject]@{
+            @([pscustomobject]@{ id = 'policy-1'; displayName = 'Tagged'; state = 'enabled'; conditions = [pscustomobject]@{ applications = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @('All')
                             agentIdServicePrincipalFilter   = [pscustomobject]@{ mode = 'include'; rule = 'x' }
@@ -63,6 +64,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Risk-based agent policy'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @()
                             agentIdServicePrincipalFilter   = $null
@@ -87,6 +89,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Static agent policy'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @('agent-sp-1', 'agent-sp-2')
                             agentIdServicePrincipalFilter   = $null
@@ -113,6 +116,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Unrelated policy'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @()
                             agentIdServicePrincipalFilter   = $null
@@ -139,6 +143,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Report-only agent policy'
                     state       = 'enabledForReportingButNotEnforced'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @('agent-sp-1')
                             agentIdServicePrincipalFilter   = $null
@@ -165,6 +170,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Require MFA for all users'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = $null
                         agentIdRiskLevels  = $null
                     }
@@ -188,6 +194,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Block legacy auth'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{ includeServicePrincipals = @() }
                     }
                 }
@@ -208,6 +215,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'User policy'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = $null
                         agentIdRiskLevels  = 'none'
                     }
@@ -226,6 +234,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Block risky agents'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{ includeAgentIdServicePrincipals = @('All') }
                         agentIdRiskLevels  = 'medium,high'
                     }
@@ -244,6 +253,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Block agent identity authentication'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @('All')
                             excludeAgentIdServicePrincipals = @()
@@ -270,6 +280,7 @@ Describe 'Test-MPAIGOV1017' {
                     displayName = 'Block all but approved agents'
                     state       = 'enabled'
                     conditions  = [pscustomobject]@{
+                        applications       = [pscustomobject]@{ includeApplications = @('All') }
                         clientApplications = [pscustomobject]@{
                             includeAgentIdServicePrincipals = @('All')
                             excludeAgentIdServicePrincipals = @('agent-sp-1', 'agent-sp-2')
@@ -286,6 +297,22 @@ Describe 'Test-MPAIGOV1017' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Result -match 'exclude agent identities' -and $Result -match '\| policy-1 \| .* \| 2 listed \|'
         }
+    }
+
+    It 'is Partial when <Name> (issue #126)' -ForEach @(
+        @{ Name = 'one application is targeted'; Include = @('app-1'); Exclude = @(); Pattern = "aren't All resources \(app-1\)" }
+        @{ Name = 'a resource is excluded'; Include = @('All'); Exclude = @('app-2'); Pattern = 'excluded resources: app-2' }
+        @{ Name = 'no resources are listed'; Include = @(); Exclude = @(); Pattern = 'none listed' }
+    ) {
+        $script:Apps = [pscustomobject]@{ includeApplications = $Include; excludeApplications = $Exclude }
+        Mock Invoke-MtGraphRequest {
+            @([pscustomobject]@{ id = 'policy-1'; displayName = 'Agents'; state = 'enabled'; conditions = [pscustomobject]@{
+                        applications       = $script:Apps
+                        clientApplications = [pscustomobject]@{ includeAgentIdServicePrincipals = @('All') }
+                    } })
+        }
+        Test-MPAIGOV1017 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match $Pattern }
     }
 
     It 'skips with NotAuthorized on a 403' {
