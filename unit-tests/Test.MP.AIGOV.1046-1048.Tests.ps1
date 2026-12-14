@@ -80,6 +80,19 @@ Describe 'Invoke-AIGovAzureList' {
         Mock Invoke-MtAzureRequest { @{ value = @('a'); nextLink = 'https://management.azure.com/x?api-version=1&$skiptoken=same' } }
         { Invoke-AIGovAzureList -RelativeUri '/x' -ApiVersion '1' } | Should -Throw '*repeated*nextLink*'
     }
+
+    It 'throws when Azure returns an error body instead of a list (issue #108)' {
+        Mock Invoke-MtAzureRequest { @{ error = @{ code = 'TooManyRequests'; message = 'Throttled' } } }
+        { Invoke-AIGovAzureList -RelativeUri '/x' -ApiVersion '1' } | Should -Throw '*TooManyRequests*'
+    }
+
+    It 'throws when a later page is an error body' {
+        Mock Invoke-MtAzureRequest {
+            if ($ApiVersion -eq '1') { return @{ value = @('a'); nextLink = 'https://management.azure.com/x?api-version=1&$skiptoken=next' } }
+            return @{ error = @{ code = 'InternalServerError'; message = 'Boom' } }
+        }
+        { Invoke-AIGovAzureList -RelativeUri '/x' -ApiVersion '1' } | Should -Throw '*InternalServerError*'
+    }
 }
 
 Describe 'Get-AIGovAzureAiDeployment' {

@@ -74,7 +74,8 @@ function Get-AIGovPolicyCoverage {
                     if (-not $SetCache.ContainsKey($Ref)) {
                         $SetCache[$Ref] = try {
                             $Set = Invoke-MtAzureRequest -RelativeUri $DefinitionRef -ApiVersion $ApiVersion
-                            if ($null -eq $Set) { $null } else {
+                            # An error body has no 'properties': treat the initiative as unread.
+                            if ($null -eq $Set.properties) { $null } else {
                                 , @($Set.properties.policyDefinitions | ForEach-Object { ([string]$_.policyDefinitionId).ToLowerInvariant() })
                             }
                         } catch {
