@@ -772,6 +772,8 @@ Without a working alert, nobody hears about a policy nearing its limit until use
 
 ## MP.AIGOV.1027: Group behind a spending policy should be a populated security group without nesting
 
+**Fixed Dec 14, 2026 (issue #125):** the members read uses `-DisablePaging`, which returns the response body, so an empty group was counted as having a member and never reported. The check now reads `value` from that body. A response without `value` is a partial check, not a pass. Unit tested only; needs a live run with an empty group.
+
 > [!NOTE]
 > **Live rerun** Nov 18, 2026 **Passed** with five informational dynamic-group notices and no
 > failing group finding. The earlier nested-group finding was not reproduced in the current

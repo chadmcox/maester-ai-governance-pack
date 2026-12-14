@@ -9,11 +9,13 @@ BeforeAll {
 
     $script:Policy = New-AIGovPolicy -Id 'p1' -Name 'Pilot'
     function Get-GroupRoutes([object]$Group, [object[]]$Nested = @(), [object[]]$Members = @([pscustomobject]@{ id = 'u1' })) {
+        # The members read uses -DisablePaging, which returns the response body, not the items.
+        $MemberPage = [pscustomobject]@{ '@odata.context' = 'ctx'; value = @($Members) }
         @(
             , @('^copilot/costManagement/spendingPolicies$', @($script:Policy))
             , @('assignedGroups$', @([pscustomobject]@{ id = 'g1' }))
             , @('^groups/g1/members/microsoft\.graph\.group$', $Nested)
-            , @('^groups/g1/members$', $Members)
+            , @('^groups/g1/members$', $MemberPage)
             , @('^groups/g1$', $Group)
         )
     }
@@ -42,6 +44,24 @@ Describe 'Test-MPAIGOV1027' {
         Set-AIGovGraphRoute (Get-GroupRoutes ([pscustomobject]@{ id = 'g1'; displayName = 'All sales'; groupTypes = @('DynamicMembership'); securityEnabled = $true }))
         Test-MPAIGOV1027 | Should -BeTrue
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Info' -and $Result -match 'Dynamic group' }
+    }
+
+    It 'flags only an empty group (issue #125)' {
+        Set-AIGovGraphRoute (Get-GroupRoutes ([pscustomobject]@{ id = 'g1'; displayName = 'Empty'; groupTypes = @(); securityEnabled = $true }) @() @())
+        Test-MPAIGOV1027 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Group is empty' }
+    }
+
+    It 'skips as partial when the members response has no value (issue #125)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @($script:Policy))
+            , @('assignedGroups$', @([pscustomobject]@{ id = 'g1' }))
+            , @('^groups/g1/members/microsoft\.graph\.group$', @())
+            , @('^groups/g1/members$', ([pscustomobject]@{ error = 'unexpected' }))
+            , @('^groups/g1$', ([pscustomobject]@{ id = 'g1'; displayName = 'Pilot'; groupTypes = @(); securityEnabled = $true }))
+        )
+        Test-MPAIGOV1027 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
     }
 
     It 'leaves a deleted group to MP.AIGOV.1025' {
