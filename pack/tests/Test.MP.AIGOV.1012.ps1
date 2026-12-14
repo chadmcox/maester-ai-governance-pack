@@ -92,9 +92,13 @@ function Test-MPAIGOV1012 {
         $FromMicrosoft = -not (Test-AIGovCustomPackage -Package $Package)
         $AgentSkillDetails = @($Detail.elementDetails | Where-Object { $_.elementType -eq 'AgentSkills' })
         $PackageHadParseFailure = $false
+        $ParsedSkillCount = 0
         foreach ($SkillDetail in $AgentSkillDetails) {
             foreach ($Element in @($SkillDetail.elements)) {
-                if ([string]::IsNullOrWhiteSpace($Element.definition)) { continue }
+                if ([string]::IsNullOrWhiteSpace($Element.definition)) {
+                    $PackageHadParseFailure = $true
+                    continue
+                }
 
                 try {
                     $Parsed = $Element.definition | ConvertFrom-Json -ErrorAction Stop
@@ -104,6 +108,7 @@ function Test-MPAIGOV1012 {
                     continue
                 }
 
+                $ParsedSkillCount++
                 $SkillName = [string]$Parsed.frontmatter.name
                 $Description = [string]$Parsed.frontmatter.description
                 $ExposeToCopilot = $Parsed.expose_skill_to_copilot -eq $true
@@ -126,13 +131,14 @@ function Test-MPAIGOV1012 {
                 })
             }
         }
-        if ($PackageHadParseFailure) { $FailedPackageCount++ }
+        # A package that lists AgentSkills but yields no readable definition wasn't evaluated.
+        if ($PackageHadParseFailure -or $ParsedSkillCount -eq 0) { $FailedPackageCount++ }
     }
 
-    if ($SkillPackages.Count -gt 0 -and $FailedPackageCount -eq $SkillPackages.Count) {
+    if ($SkillPackages.Count -gt 0 -and $FailedPackageCount -eq $SkillPackages.Count -and $FlaggedSkills.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result (
             "Could not evaluate any of the $($SkillPackages.Count) package(s) with an agent skill element " +
-            "-- every detail call or definition parse failed. See verbose logs for details."
+            "-- every detail call failed or returned no readable definition. See verbose logs for details."
         )
         return $null
     }
@@ -143,12 +149,12 @@ function Test-MPAIGOV1012 {
 
     if ($FlaggedSkills.Count -eq 0) {
         $Result = "Well done. No agent skill has a weak description or an unreviewed tenant-wide Copilot " +
-            "exposure ($($SkillPackages.Count) package(s) with an agent skill element checked)."
+            "exposure ($($SkillPackages.Count - $FailedPackageCount) package(s) with an agent skill element checked)."
         if ($FailedPackageCount -gt 0) {
             # A check never passes on data it couldn't read.
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
                 "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
-                'evaluated (detail-read or parse error).'
+                'evaluated (detail read failed, or a skill definition was missing or unreadable).'
             )
             return $null
         }
@@ -161,7 +167,7 @@ function Test-MPAIGOV1012 {
     $Result = "Found $($ByPackage.Count) package(s) with agent skills that have a weak description or an unreviewed " +
         "tenant-wide Copilot exposure ($($FlaggedSkills.Count) skill(s))."
     if ($FailedPackageCount -gt 0) {
-        $Result += " $FailedPackageCount package(s) could not be evaluated (detail-read or parse error) " +
+        $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a skill definition was missing or unreadable) " +
             'and are not reflected below.'
     }
     $Encode = { param($Text) [System.Net.WebUtility]::HtmlEncode([string]$Text) -replace '\|', '&#124;' -replace "`r?`n", ' ' }

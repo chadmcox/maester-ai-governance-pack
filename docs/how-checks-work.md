@@ -268,6 +268,8 @@ total failure skips with `Error` instead of reporting a false pass.
 
 ## MP.AIGOV.1012: Agent skill should have a clear description, and should not be exposed to Copilot tenant-wide without review
 
+**Fixed Dec 14, 2026 (issue #127):** a package that lists agent skills but returns no readable skill definition now counts as not evaluated, so the check skips instead of passing.
+
 Checks whether an agent skill (the `SKILL.md`-style packaging described by Microsoft's Copilot
 Cowork plugin guide, confirmed as a real `elementTypes` value: `AgentSkills`) has a weak frontmatter
 description, or is exposed to Copilot inside a package that's available or deployed tenant-wide. The
