@@ -50,7 +50,7 @@ Describe 'Test-MPAIGOV1008' {
             , @('^copilot/admin/catalog/packages/p1$', (New-Definition @{ toolSource = @{ remoteServer = @{ url = 'http://moved.example.com' } } }))
         )
         Test-MPAIGOV1008 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'definition shape may have changed' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $Result -match 'no server definition could be read' }
     }
 
     It 'skips as a partial check when a package detail read fails and nothing was found' {
