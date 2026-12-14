@@ -98,6 +98,12 @@ function Test-MPAIGOV1047 {
 
     $Note = if ($Unread.Count -gt 0) { "Couldn't read the diagnostic settings of $($Unread.Count) account(s): $(@($Unread.Account) -join ', ')." }
 
+    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ("Partial check: nothing was found in what could be read, but not everything could be read. $Note")
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result ((@(
                 "Well done. All $($Checked.Count - $Unread.Count) AI account(s) checked export $($RequiredCategories -join ' and ') logs."

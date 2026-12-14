@@ -85,8 +85,15 @@ AgentsInfo
                     }
                 }
     )
-    $Unknown = @($Agents | Where-Object { [string]::IsNullOrWhiteSpace($_.AutoApprove) -and [string]::IsNullOrWhiteSpace($_.TrustedProcess) }).Count
-    $Note = if ($Unknown -gt 0) { "$Unknown local agent(s) reported neither setting and weren't judged." }
+    # Defender reports the string 'true' or 'false'. An empty value means that setting wasn't read.
+    $Unknown = @($Agents | Where-Object { [string]::IsNullOrWhiteSpace($_.AutoApprove) -or [string]::IsNullOrWhiteSpace($_.TrustedProcess) }).Count
+    $Note = if ($Unknown -gt 0) { "$Unknown local agent(s) didn't report both settings." }
+
+    if ($Findings.Count -eq 0 -and $Unknown -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ("Partial check: nothing was found in what was reported. $Note")
+        return $null
+    }
 
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (@("Well done. None of the $($Agents.Count) local AI agent(s) acts without asking or runs in an untrusted process.", $Note | Where-Object { $_ }) -join "`n`n")

@@ -147,6 +147,16 @@ Describe 'Test-MPAIGOV1015' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '1 group-scoped policy\(ies\) could not be read' }
     }
 
+    It 'skips as partial when a policy cannot be read and no overlap is found (issue #113)' {
+        Set-GraphMock @(
+            (New-Policy 'p-ok-1' 'One' 'groups' 100),
+            (New-Policy 'p-bad' 'Broken' 'groups' 100)
+        ) @{ 'p-ok-1' = @($GroupA); 'p-bad' = 'throw' }
+
+        Test-MPAIGOV1015 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+    }
+
     It 'skips with Error when no group policy can be read' {
         Set-GraphMock @( (New-Policy 'p-bad' 'Broken' 'groups' 100) ) @{ 'p-bad' = 'throw' }
 

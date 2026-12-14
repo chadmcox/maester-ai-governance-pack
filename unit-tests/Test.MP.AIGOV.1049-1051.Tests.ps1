@@ -64,10 +64,10 @@ Describe 'Test-MPAIGOV1050' {
         }
     }
 
-    It 'checks the setting that is returned and lists the other as not returned' {
+    It 'skips as partial when only one setting is returned and it is safe (issue #113)' {
         Mock Get-MtSpo { [pscustomobject]@{ DelegateRestrictedAccessControlManagement = $false } }
-        Test-MPAIGOV1050 | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Not returned' }
+        Test-MPAIGOV1050 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $Result -match 'Not returned' }
     }
 
     It 'skips when neither setting is returned' {

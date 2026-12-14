@@ -50,6 +50,18 @@ Describe 'Test-MPAIGOV1026' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
     }
 
+    It 'skips as partial when the alert has no thresholds property (issue #113)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @($script:Policy))
+            , @('emailThresholdSettings/recipients$', @([pscustomobject]@{ id = 'u1' }, [pscustomobject]@{ id = 'u2' }))
+            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true })
+            , @('^users/u1$', $script:Alice)
+            , @('^users/u2$', $script:Bob)
+        )
+        Test-MPAIGOV1026 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+    }
+
     It 'flags a policy with no alert (404 or isEnabled false)' {
         Set-AIGovGraphRoute @(
             , @('^copilot/costManagement/spendingPolicies$', @($script:Policy, (New-AIGovPolicy -Id 'p2' -Name 'Second')))

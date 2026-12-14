@@ -80,6 +80,12 @@ function Test-MPAIGOV1048 {
 
     $Note = if ($UnreadAccounts.Count -gt 0) { "Couldn't read the deployments of $($UnreadAccounts.Count) account(s): $(@($UnreadAccounts.Account) -join ', ')." }
 
+    if ($Findings.Count -eq 0 -and $UnreadAccounts.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ("Partial check: nothing was found in what could be read, but not everything could be read. $Note")
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         $Pass = if ($Deployments.Count -eq 0) { "No model deployments were found in $($Accounts.Count) AI account(s)." }
             else { "Well done. All $($Deployments.Count) model deployment(s) use an approved model." }

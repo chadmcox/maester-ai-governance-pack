@@ -85,8 +85,9 @@ function Test-MPAIGOV1026 {
         }
 
         # An explicit empty thresholds array clears every threshold but keeps the alert and its
-        # recipients, so the alert never fires. A response without the property isn't judged.
+        # recipients, so the alert never fires. A response without the property is unread.
         $HasThresholdsProperty = if ($Alert -is [System.Collections.IDictionary]) { $Alert.Contains('thresholds') } else { @($Alert.PSObject.Properties.Name) -contains 'thresholds' }
+        if (-not $HasThresholdsProperty) { $Unread.Add("$Name (alert thresholds)") }
         if ($HasThresholdsProperty -and @($Alert.thresholds | Where-Object { $null -ne $_ }).Count -eq 0) {
             $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'Medium'; Target = '-'; Check = 'Email alert has no thresholds'; Fix = 'Add a threshold, for example at 80% of the limit.' })
         }
