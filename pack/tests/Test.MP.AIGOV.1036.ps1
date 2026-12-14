@@ -96,8 +96,14 @@ function Test-MPAIGOV1036 {
         return $null
     }
 
+    if ($Findings.Count -eq 0 -and $FailedReads.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but sponsors couldn't be read for $($FailedReads.Count) of $($Enabled.Count) enabled agent identities."
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($Enabled.Count) enabled agent identit(ies) have an active sponsor.$ReadNote"
+        Add-MtTestResultDetail -Result "Well done. All $($Enabled.Count) enabled agent identit(ies) have an active sponsor."
         return $true
     }
 

@@ -963,6 +963,8 @@ secrets); CISA/NSA *Careful Adoption of Agentic AI Services* (replace static, lo
 
 ## MP.AIGOV.1036: Enabled agent identities should have at least one active sponsor
 
+**Fixed Dec 14, 2026 (issue #110):** if any sponsor read fails and nothing is found, the check now skips as a partial check instead of passing.
+
 Checks that every enabled agent identity still has an active sponsor. Reads
 `GET /servicePrincipals/microsoft.graph.agentIdentity`, then each enabled agent identity's
 `/microsoft.graph.agentIdentity/sponsors`. A sponsor is active when it is a group, or a user whose `accountEnabled`
