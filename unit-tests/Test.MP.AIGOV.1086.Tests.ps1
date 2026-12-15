@@ -21,7 +21,7 @@ Describe 'Test-MPAIGOV1086' {
 
     It 'asks for the unknown enum members and reads the beta alerts list' {
         Mock Invoke-MgGraphRequest { @{ value = @() } }
-        Test-MPAIGOV1086 | Should -Be $true
+        Test-MPAIGOV1086 | Should -BeNullOrEmpty
         Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -ParameterFilter {
             $Method -eq 'GET' -and $Uri -eq '/beta/reports/healthMonitoring/alerts' -and $Headers.Prefer -eq 'include-unknown-enum-members'
         }
@@ -72,5 +72,11 @@ Describe 'Test-MPAIGOV1086' {
         Mock Invoke-MgGraphRequest { throw '500 Internal Server Error' }
         Test-MPAIGOV1086 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+    }
+
+    It 'skips when no alert of any type proves the tenant gets alerts (issue #52)' {
+        Mock Invoke-MgGraphRequest { @{ value = @() } }
+        Test-MPAIGOV1086 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '100 monthly active users' }
     }
 }

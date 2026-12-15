@@ -2169,7 +2169,9 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 ## MP.AIGOV.1086: There should be no active Microsoft Entra health alerts for Agent ID sign-in failures
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). An Agent ID alert only exists when failures actually spike, so a live fail branch needs a real spike. The pass branch can be validated on any tenant that is licensed for health monitoring.
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). An Agent ID alert only exists when failures actually spike, so a live fail branch needs a real spike. The pass branch needs a tenant that returned at least one health alert in the past 30 days.
+
+**Fixed Dec 14, 2026 (issue #52):** the check used to pass when no alert at all came back, including in tenants that never get alerts. Microsoft [requires](https://learn.microsoft.com/entra/identity/monitoring-health/scenario-health-agent-id-autonomous-sign-ins#prerequisites) a non-trial Entra ID P1 or P2 license and at least 100 monthly active users to view alerts. The check can't read either, so it now skips unless at least one alert of any type was returned. A qualifying tenant with a quiet month skips too. The broken list-alerts link was also replaced.
 
 **Reads** (`beta`)
 
@@ -2182,6 +2184,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - **Medium:** an alert with `alertType` `agentIdAutonomousSignInFailure` or `agentIdInteractiveSignInFailure` and `state` `active`. The result lists the alert ID, type, created time and impacted counts.
 - Resolved alerts are counted in a note. Other alert types are ignored.
 - Skips as not authorized on a 403 or a license error, and with an error on any other failure.
+- Skips when no health monitoring alert of any type was returned.
 
 **Permissions:** `HealthMonitoringAlert.Read.All`, plus a supported Entra role such as Global Reader or Security Reader, and a Microsoft Entra ID P1 or P2 license.
 
