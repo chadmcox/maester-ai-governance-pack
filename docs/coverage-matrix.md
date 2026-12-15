@@ -391,8 +391,8 @@ says "not checked".
 | # | Finding | Test | Data source | Existing Maester test | Framework mapping (Supporting) |
 |---|---|---|---|---|---|
 | R6-1 | ACS guardrail with no `pre_tool_call` or `post_tool_call` binding | `MP.AIGOV.1082` | ARM `accounts/raiPolicies` api-version `2026-11-15-preview` (`format`, `acs.intervention_points`) | not checked | MCSB v2 AI-2; OWASP ASI01, ASI02; SI-10 |
-| R6-2 | Subscription with an ACS guardrail and no ACS baseline Azure Policy assigned | `MP.AIGOV.1083` | ARM policy assignments (`2023-04-01`); built-ins `9edf9b13-…` and `11f7e854-…` | not checked | MCSB v2 AI-2; CM-6 |
-| R6-3 | Subscription with a Foundry account and no Azure Policy limiting agent kinds or tools | `MP.AIGOV.1084` | ARM policy assignments; built-ins `85455646-…`, `b6ca2367-…`, `e7352ad2-…` | not checked | MCSB v2 AI-4; OWASP ASI02; CM-7 |
+| R6-2 | Account with an ACS guardrail and no ACS baseline Azure Policy applied | `MP.AIGOV.1083` | ARM policy assignments (`2023-04-01`); built-ins `9edf9b13-…` and `11f7e854-…` | not checked | MCSB v2 AI-2; CM-6 |
+| R6-3 | Foundry account with no Azure Policy limiting agent kinds or tools | `MP.AIGOV.1084` | ARM policy assignments; built-ins `85455646-…`, `b6ca2367-…`, `e7352ad2-…` | not checked | MCSB v2 AI-4; OWASP ASI02; CM-7 |
 | R6-4 | Agent identity `nonCompliant` with the lifecycle policy and still enabled | `MP.AIGOV.1085` | Graph beta `agentIdentity` (`lifecyclePolicyComplianceState` and related, added Nov 2026) | not checked (`MT.1204`–`MT.1206` don't read it) | AC-2 |
 | R6-5 | Active Entra health alert for Agent ID autonomous or interactive sign-in failures | `MP.AIGOV.1086` | Graph beta `reports/healthMonitoring/alerts` with `Prefer: include-unknown-enum-members` | not checked | SI-4 |
 
