@@ -1,5 +1,7 @@
 A sponsor is the person accountable for an agent's purpose. When every sponsor has left or been disabled, nobody reviews the agent, approves its access or retires it, but it keeps working with its permissions.
 
+A sponsor whose account state Graph doesn't return is treated as unknown, so the check skips as partial instead of passing.
+
 #### Remediation action
 
 Assign an active sponsor to each agent identity, or disable it. To stop this recurring, add the *Transfer agent

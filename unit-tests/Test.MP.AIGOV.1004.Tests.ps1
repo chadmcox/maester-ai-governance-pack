@@ -63,4 +63,12 @@ Describe 'Test-MPAIGOV1004' {
         Test-MPAIGOV1004 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
     }
+
+    It 'does not flag a single group sponsor (issue #44)' {
+        Set-Routes @(
+            , @('/owners$', @())
+            , @('/sponsors$', @(@{ '@odata.type' = '#microsoft.graph.group'; id = 'g1' }))
+        )
+        Test-MPAIGOV1004 | Should -Be $true
+    }
 }

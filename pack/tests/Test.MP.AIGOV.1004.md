@@ -1,4 +1,4 @@
-An agent identity with one sponsor and no owners depends on a single person. If that person leaves or their account is disabled, nobody with a formal role is left to answer for the agent, fix it or retire it, and it keeps its access in the meantime.
+An agent identity with one sponsor and no owners depends on a single person. A group sponsor isn't flagged, because all its members have sponsor rights. If that person leaves or their account is disabled, nobody with a formal role is left to answer for the agent, fix it or retire it, and it keeps its access in the meantime.
 
 #### Remediation action
 

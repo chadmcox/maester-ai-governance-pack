@@ -2,12 +2,14 @@ function Test-MPAIGOV1004 {
     <#
     .SYNOPSIS
     Finds Agent Identities, Agent Identity Blueprints, and Blueprint Principals with exactly one
-    sponsor and zero owners.
+    sponsor, not a group, and zero owners.
     .DESCRIPTION
     A sponsor is organizational accountability; an owner can administer the object itself (rotate
     credentials, change permissions, delete it). An object with exactly one sponsor and no owners has
     a single point of failure: if that one sponsor leaves or is disabled, nobody with a formal
-    relationship to the object remains. Graph only, no Agent 365 license required. Uses the same
+    relationship to the object remains. A single group sponsor isn't reported, because all members of the
+    group have sponsor rights. MP.AIGOV.1036 covers the other end: an agent identity whose sponsors have
+    already all gone or been disabled. Graph only, no Agent 365 license required. Uses the same
     per-object sponsor-collection shape as MT.1205; run it against your tenant to confirm.
 
     Reading agent identity sponsors needs AgentIdentity.ReadWrite.All (a write permission the pack doesn't
@@ -107,7 +109,8 @@ function Test-MPAIGOV1004 {
                 continue
             }
 
-            if ($Sponsors.Count -eq 1) {
+            # A group sponsor isn't one person: every member of the group has sponsor rights.
+            if ($Sponsors.Count -eq 1 -and [string]$Sponsors[0].'@odata.type' -notmatch 'group') {
                 $SinglePointOfFailure.Add([pscustomobject]@{
                     ObjectId    = $Object.ObjectId
                     DisplayName = $Object.DisplayName
@@ -127,12 +130,12 @@ function Test-MPAIGOV1004 {
 
         if ($SinglePointOfFailure.Count -eq 0) {
             Add-MtTestResultDetail -Result (
-                'Well done. No Agent ID object has exactly one sponsor and zero owners.'
+                'Well done. No Agent ID object has a single non-group sponsor and zero owners.'
             )
             return $true
         }
 
-        $Result = "Found $($SinglePointOfFailure.Count) Agent ID object(s) with exactly one sponsor and zero owners."
+        $Result = "Found $($SinglePointOfFailure.Count) Agent ID object(s) with exactly one sponsor, not a group, and zero owners."
         $Result += "`n`n| Object ID | Display name | Object type |"
         $Result += "`n| --- | --- | --- |"
         foreach ($Item in $SinglePointOfFailure) {

@@ -5,7 +5,8 @@ function Test-MPAIGOV1036 {
     .DESCRIPTION
     Reads GET /servicePrincipals/microsoft.graph.agentIdentity, then each enabled agent identity's
     sponsors (GET /servicePrincipals/{id}/microsoft.graph.agentIdentity/sponsors). A sponsor counts
-    as active when it is a group, or a user whose accountEnabled isn't false. An enabled agent
+    as active when it is a group, or has accountEnabled true. A sponsor returned without accountEnabled
+    (Graph returns limited properties for objects the app can't read) is unknown, not active. An enabled agent
     identity fails when it has no active sponsor: no sponsors left, or every sponsor's account is
     disabled.
 
@@ -65,6 +66,7 @@ function Test-MPAIGOV1036 {
     $Enabled = @($Identities | Where-Object { $null -ne $_ -and $_.accountEnabled -ne $false })
     $FailedReads = [System.Collections.Generic.List[string]]::new()
     $SponsorsDenied = $false
+    $UnknownState = [System.Collections.Generic.List[string]]::new()
 
     $Findings = @(
         foreach ($Identity in $Enabled) {
@@ -81,9 +83,11 @@ function Test-MPAIGOV1036 {
             }
 
             $Active = @($Sponsors | Where-Object {
-                    $null -ne $_ -and ([string]$_.'@odata.type' -match 'group' -or $_.accountEnabled -ne $false)
+                    [string]$_.'@odata.type' -match 'group' -or $_.accountEnabled -eq $true
                 })
-            if ($Active.Count -eq 0) {
+            if ($Active.Count -eq 0 -and @($Sponsors | Where-Object { $null -eq $_.accountEnabled -and [string]$_.'@odata.type' -notmatch 'group' }).Count -gt 0) {
+                $UnknownState.Add([string]$Identity.id)
+            } elseif ($Active.Count -eq 0) {
                 $Identity | Select-Object @{ n = 'Agent identity'; e = { [string]$_.displayName } },
                     @{ n = 'Object ID'; e = { [string]$_.id } },
                     @{ n = 'Sponsors'; e = { $Sponsors.Count } },
@@ -96,9 +100,12 @@ function Test-MPAIGOV1036 {
         ' Reading agent identity sponsors needs AgentIdentity.ReadWrite.All, and Microsoft Learn lists delegated access as not supported.'
     } else { '' }
 
+    $UnknownText = "$($UnknownState.Count) agent identit(ies) have no sponsor known to be active and at least one whose accountEnabled wasn't returned (needs User.Read.All)."
+
     $ReadNote = if ($FailedReads.Count -gt 0) {
         "`n`n$($FailedReads.Count) agent identit(ies) couldn't be read and aren't reflected in this result.$PermissionNote"
     } else { '' }
+    if ($UnknownState.Count -gt 0) { $ReadNote += "`n`n$UnknownText" }
 
     if ($Enabled.Count -gt 0 -and $FailedReads.Count -eq $Enabled.Count) {
         $Because = if ($SponsorsDenied) { 'NotAuthorized' } else { 'Error' }
@@ -109,6 +116,11 @@ function Test-MPAIGOV1036 {
     if ($Findings.Count -eq 0 -and $FailedReads.Count -gt 0) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but sponsors couldn't be read for $($FailedReads.Count) of $($Enabled.Count) enabled agent identities.$PermissionNote"
+        return $null
+    }
+
+    if ($Findings.Count -eq 0 -and $UnknownState.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read. $UnknownText"
         return $null
     }
 

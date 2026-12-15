@@ -86,8 +86,10 @@ to audit membership through and no single place to see who has access.
 > exactly one sponsor and zero owners, with accurate object IDs, display names, and object types in
 > the result table.
 
+**Fixed Dec 14, 2026 (issue #44):** a single group sponsor is no longer flagged, because [all members of a sponsor group have sponsor rights](https://learn.microsoft.com/entra/agent-id/agent-owners-sponsors-managers#sponsors). The check overlaps `MP.AIGOV.1036` only in subject: this one warns before accountability is lost (one non-group sponsor, no owner), `1036` reports that it already is (no active sponsor).
+
 Checks every Agent Identity, Agent Identity Blueprint, and Blueprint Principal for exactly one
-assigned sponsor and zero owners. A sponsor provides organizational accountability for why the agent
+assigned sponsor, not a group, and zero owners. A sponsor provides organizational accountability for why the agent
 exists; an owner can administer the object itself. An object with one sponsor and no owners is a
 single point of failure: if that one person leaves or is disabled, nobody with a formal relationship
 to the object remains.
@@ -1007,8 +1009,9 @@ secrets); CISA/NSA *Careful Adoption of Agentic AI Services* (replace static, lo
 
 Checks that every enabled agent identity still has an active sponsor. Reads
 `GET /servicePrincipals/microsoft.graph.agentIdentity`, then each enabled agent identity's
-`/microsoft.graph.agentIdentity/sponsors`. A sponsor is active when it is a group, or a user whose `accountEnabled`
-isn't false.
+`/microsoft.graph.agentIdentity/sponsors`. A sponsor is active when it is a group, or its `accountEnabled` is true.
+
+**Fixed Dec 14, 2026 (issue #44):** a sponsor returned without `accountEnabled` used to count as active. Graph returns [limited properties](https://learn.microsoft.com/graph/permissions-overview#limited-information-returned-for-inaccessible-member-objects) for objects the app can't read, so it is now unknown: if an agent has no sponsor known to be active and one that is unknown, and nothing else is found, the check skips as partial. Needs `User.Read.All`.
 
 An enabled agent identity fails when it has no sponsors left or every sponsor is disabled. Entra requires a
 sponsor when an agent identity is created, so this usually means a sponsor left without a Lifecycle Workflows

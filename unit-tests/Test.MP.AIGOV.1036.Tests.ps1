@@ -74,4 +74,24 @@ Describe 'Test-MPAIGOV1036' {
         Test-MPAIGOV1036 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -match 'AgentIdentity\.ReadWrite\.All' }
     }
+
+    It 'skips as partial when the only sponsor comes back without accountEnabled (issue #44)' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', $Identities)
+            , @('^servicePrincipals/ai1/', @(@{ '@odata.type' = '#microsoft.graph.user'; id = 'u1'; accountEnabled = $null }))
+            , @('^servicePrincipals/ai2/', @(@{ '@odata.type' = '#microsoft.graph.group'; id = 'g1' }))
+        )
+        Test-MPAIGOV1036 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'accountEnabled' }
+    }
+
+    It 'still fails on a finding when another sponsor state is unknown, and does not list the unknown one (issue #44)' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', $Identities)
+            , @('^servicePrincipals/ai1/', @(@{ '@odata.type' = '#microsoft.graph.user'; id = 'u1' }))
+            , @('^servicePrincipals/ai2/', @())
+        )
+        Test-MPAIGOV1036 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'HR agent' -and $Result -notmatch 'Expense agent' -and $Result -match "accountEnabled wasn't returned" }
+    }
 }
