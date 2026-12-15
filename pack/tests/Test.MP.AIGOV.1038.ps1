@@ -6,8 +6,8 @@ function Test-MPAIGOV1038 {
     An MCP server can change what a tool says or does after you reviewed it (a "rug pull"). This test
     reads every MCP tool in Copilot catalog packages that users can reach (blocked packages and
     packages allowed for no one are skipped, as in MP.AIGOV.1007-1016), fingerprints each tool's
-    name, description, input schema and annotations with SHA-256, and compares the fingerprints with
-    the baseline you approved.
+    name, description, input schema, annotations, server scheme and host, and authorization type with
+    SHA-256, and compares the fingerprints with the baseline you approved.
 
     The baseline is the AIGOV.McpToolBaseline setting in maester-config.json: a list of
     { "PackageId", "ToolName", "Fingerprint" } entries. With no baseline, the test skips and prints the

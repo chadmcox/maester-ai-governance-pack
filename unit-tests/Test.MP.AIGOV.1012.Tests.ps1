@@ -5,6 +5,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovCustomPackage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1012.ps1"
 
     function Set-SkillRoute([string]$Type, [string]$Description, [bool]$Expose = $false) {
@@ -41,6 +42,17 @@ Describe 'Test-MPAIGOV1012' {
         Set-SkillRoute -Type 'firstParty' -Description 'Summarize' -Expose $true
         Test-MPAIGOV1012 | Should -BeFalse
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'exposed to Copilot' -and $Result -notmatch 'description is only' }
+    }
+
+    It 'skips a <Name> package offered to everyone (issue #94)' -ForEach @(
+        @{ Name = 'blocked'; Blocked = $true; Available = 'allowedForAll' }
+        @{ Name = 'allowed-for-no-one'; Blocked = $false; Available = 'allowedForNone' }
+    ) {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @([pscustomobject]@{ id = 'p1'; type = 'lob'; elementTypes = @('AgentSkills'); isBlocked = $Blocked; availableTo = $Available; deployedTo = 'acquiredForAll' }))
+        )
+        Test-MPAIGOV1012 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '1 blocked or allowed-for-no-one package\(s\) skipped' }
     }
 
     It 'reports one row per package, however many skills it has' {

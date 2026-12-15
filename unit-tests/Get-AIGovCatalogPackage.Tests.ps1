@@ -2,6 +2,8 @@ BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovCustomPackage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageKind.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1007.ps1"
 
     $script:Agent = @{ id = 'p1'; displayName = 'Agent'; type = 'firstParty'; elementTypes = @('DeclarativeCopilots'); availableTo = 'allowedForAll' }

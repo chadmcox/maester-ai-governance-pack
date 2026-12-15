@@ -50,6 +50,11 @@ Describe 'Test-MPAIGOV1022' {
         }
     }
 
+    It 'does not rate delegated User.ReadWrite as broad (issue #64)' {
+        Set-AIGovGraphRoute (Get-Routes -AgentGrants @([pscustomobject]@{ resourceId = 'graph-sp'; scope = 'User.ReadWrite'; consentType = 'AllPrincipals' }))
+        Test-MPAIGOV1022 | Should -BeTrue
+    }
+
     It 'flags Medium for other tenant-wide write permissions, including on blueprint principals' {
         Set-AIGovGraphRoute (Get-Routes -BlueprintAssignments @(New-Assignment 'r-tasks'))
         Test-MPAIGOV1022 | Should -BeFalse

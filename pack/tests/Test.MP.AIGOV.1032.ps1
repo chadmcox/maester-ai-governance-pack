@@ -14,7 +14,9 @@ function Test-MPAIGOV1032 {
       - No working Microsoft 365 Copilot license, when the policy turns on a service that needs one
         (LicensedServices, default cowork and code). Working means a license whose SKU includes a Copilot
         service plan, with that plan not disabled and the assignment not in an error state.
-    All-users policies are out of scope here (MP.AIGOV.1025 reports them).
+    All-users policies are out of scope here (MP.AIGOV.1025 reports them). A disabled account that holds a
+    Teams Phone Resource Account service plan is a Teams resource account, which must stay disabled for
+    sign-in: it isn't reported. A resource account without that license can't be told apart.
     .PARAMETER InactiveDays
     Days without recorded sign-in activity before a member is reported. Successful activity is preferred;
     otherwise the latest attempt is used. Accounts with no history must also be older than this window.
@@ -136,7 +138,7 @@ function Test-MPAIGOV1032 {
             try {
                 $Users = @(
                     Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "groups/$($Group.id)/transitiveMembers/microsoft.graph.user" `
-                        -Select @('id', 'userPrincipalName', 'accountEnabled', 'userType', 'assignedLicenses', 'licenseAssignmentStates')
+                        -Select @('id', 'userPrincipalName', 'accountEnabled', 'userType', 'assignedLicenses', 'licenseAssignmentStates', 'assignedPlans')
                 )
             } catch {
                 if (-not (Test-AIGovNotFoundError -ErrorRecord $_)) {
@@ -203,12 +205,21 @@ function Test-MPAIGOV1032 {
     $UnknownHistory = 0
     $FallbackCount = 0
     $StaleSignIns = 0
+    $ResourceAccounts = 0
+    # MCOEV_VIRTUALUSER and MCOEV_VIRTUALUSER_GOV.
+    $ResourceAccountPlanIds = @('f47330e9-c134-43b3-9993-e7f004506889', '0628a73f-3b4a-4989-bd7b-0f8823144313')
 
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
     foreach ($Id in $Members.Keys) {
         $Entry = $Members[$Id]
         $User = $Entry.User
         $Issues = [System.Collections.Generic.List[string]]::new()
+
+        if (-not [bool]$User.accountEnabled -and @($User.assignedPlans | Where-Object {
+                    [string]$_.servicePlanId -in $ResourceAccountPlanIds -and [string]$_.capabilityStatus -ne 'Deleted' }).Count -gt 0) {
+            $ResourceAccounts++
+            continue
+        }
 
         if (-not [bool]$User.accountEnabled) { $Issues.Add('Account is disabled') }
         if ([string]$User.userType -eq 'Guest') { $Issues.Add('Guest account') }
@@ -277,6 +288,7 @@ function Test-MPAIGOV1032 {
     $ActivitySummary = if ($SignInCheck) {
         " Sign-in history: $OldWithoutHistory older account(s) with no sign-in recorded; $NewWithoutHistory new accounts, too early to judge; $UnknownHistory account(s) with unknown history or age; $FallbackCount using last-attempt fallback; $StaleSignIns stale activity record(s)."
     } else { '' }
+    if ($ResourceAccounts -gt 0) { $ActivitySummary += " $ResourceAccounts Teams resource account(s) excluded." }
 
     if ($Findings.Count -eq 0 -and $Coverage) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
@@ -295,13 +307,13 @@ function Test-MPAIGOV1032 {
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. No problems were found among $($Members.Count) evaluated spending-policy group member(s).$ActivitySummary$NoteText"
+        Add-MtTestResultDetail -Result "Well done. No problems were found among $($Members.Count - $ResourceAccounts) evaluated spending-policy group member(s).$ActivitySummary$NoteText"
         return $true
     }
 
     $MaxRows = 100
     $Ordered = @($Findings | Sort-Object User)
-    $Result = $(if ($Coverage) { "$Coverage`n`n" } else { '' }) + "Found $($Findings.Count) of $($Members.Count) checked spending-policy group member(s) who shouldn't be spending credits as they are.$ActivitySummary$NoteText"
+    $Result = $(if ($Coverage) { "$Coverage`n`n" } else { '' }) + "Found $($Findings.Count) of $($Members.Count - $ResourceAccounts) checked spending-policy group member(s) who shouldn't be spending credits as they are.$ActivitySummary$NoteText"
     $Result += "`n`n| User | Policies | Issues |"
     $Result += "`n| --- | --- | --- |"
     foreach ($Item in ($Ordered | Select-Object -First $MaxRows)) {

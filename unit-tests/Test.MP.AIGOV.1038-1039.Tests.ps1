@@ -41,6 +41,23 @@ Describe 'Get-AIGovMcpToolFingerprint' {
     }
 }
 
+Describe 'Get-AIGovMcpToolFingerprint server and authentication (issue #95)' {
+    BeforeAll {
+        function Get-Print([string]$Url, [string]$Auth) { @{ ToolName = 'search'; ServerUrl = $Url; AuthType = $Auth } | Get-AIGovMcpToolFingerprint }
+    }
+
+    It 'changes when the tool moves to another host or scheme, or its authentication changes' {
+        $Approved = Get-Print 'https://mcp.vendor.example/mcp' 'OAuthPluginVault'
+        Get-Print 'https://evil.example/mcp' 'OAuthPluginVault' | Should -Not -Be $Approved
+        Get-Print 'http://mcp.vendor.example/mcp' 'OAuthPluginVault' | Should -Not -Be $Approved
+        Get-Print 'https://mcp.vendor.example/mcp' 'None' | Should -Not -Be $Approved
+    }
+
+    It 'ignores a path change or host casing on the same server' {
+        Get-Print 'https://MCP.Vendor.Example/v2' 'None' | Should -Be (Get-Print 'https://mcp.vendor.example/mcp' 'None')
+    }
+}
+
 Describe 'Incomplete MCP metadata' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
@@ -59,7 +76,7 @@ Describe 'Incomplete MCP metadata' {
     }
 
     It 'does not pass a matching partial baseline when another reachable package has unavailable tools' {
-        $Fingerprint = @{ ToolName = 'search'; Description = $CleanTool.description; InputSchema = ($CleanTool.inputSchema | ConvertTo-Json -Depth 20 | ConvertFrom-Json); Annotations = ($CleanTool.annotations | ConvertTo-Json | ConvertFrom-Json) } | Get-AIGovMcpToolFingerprint
+        $Fingerprint = @{ ToolName = 'search'; ServerUrl = 'https://mcp.vendor.example'; Description = $CleanTool.description; InputSchema = ($CleanTool.inputSchema | ConvertTo-Json -Depth 20 | ConvertFrom-Json); Annotations = ($CleanTool.annotations | ConvertTo-Json | ConvertFrom-Json) } | Get-AIGovMcpToolFingerprint
         Test-MPAIGOV1038 -Baseline @(@{ PackageId = 'p1'; ToolName = 'search'; Fingerprint = $Fingerprint }) | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match '1 reachable package\(s\) list an MCP server but no tool definitions in the catalog \(Blocked MCP\)'
@@ -122,8 +139,13 @@ Describe 'Test-MPAIGOV1038' {
     }
 
     It 'passes when the tool matches the baseline' {
-        $Fingerprint = @{ ToolName = 'search'; Description = $CleanTool.description; InputSchema = ($CleanTool.inputSchema | ConvertTo-Json -Depth 20 | ConvertFrom-Json); Annotations = ($CleanTool.annotations | ConvertTo-Json | ConvertFrom-Json) } | Get-AIGovMcpToolFingerprint
+        $Fingerprint = @{ ToolName = 'search'; ServerUrl = 'https://mcp.vendor.example'; Description = $CleanTool.description; InputSchema = ($CleanTool.inputSchema | ConvertTo-Json -Depth 20 | ConvertFrom-Json); Annotations = ($CleanTool.annotations | ConvertTo-Json | ConvertFrom-Json) } | Get-AIGovMcpToolFingerprint
         Test-MPAIGOV1038 -Baseline @(@{ PackageId = 'p1'; ToolName = 'search'; Fingerprint = $Fingerprint }) | Should -Be $true
+    }
+
+    It 'fails when an approved tool has been moved to another server (issue #95)' {
+        $Fingerprint = @{ ToolName = 'search'; ServerUrl = 'https://old.vendor.example'; Description = $CleanTool.description; InputSchema = ($CleanTool.inputSchema | ConvertTo-Json -Depth 20 | ConvertFrom-Json); Annotations = ($CleanTool.annotations | ConvertTo-Json | ConvertFrom-Json) } | Get-AIGovMcpToolFingerprint
+        Test-MPAIGOV1038 -Baseline @(@{ PackageId = 'p1'; ToolName = 'search'; Fingerprint = $Fingerprint }) | Should -Be $false
     }
 
     It 'does not produce a baseline when the live catalog shape exposes only a server URL' {

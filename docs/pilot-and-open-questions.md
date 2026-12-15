@@ -128,9 +128,9 @@ written (four Covered rows for MT.1208, zero-sponsor-only scope for MT.1205).
 > `allUsersSpendingPolicy` and `selectedGroupsSpendingPolicy` (the latter's
 > `assignedGroups` navigation property is only reachable via an explicit
 > type-cast path segment, `.../{id}/microsoft.graph.selectedGroupsSpendingPolicy/
-> assignedGroups` — a plain `$expand` and a bare sub-path both 400). This is a
-> delegated-permission-only surface (Microsoft Learn lists Application
-> permission type as not supported for both scopes used below).
+> assignedGroups` — a plain `$expand` and a bare sub-path both 400). This was a
+> delegated-permission-only surface when noted (Fixed Dec 14, 2026, issue #84:
+> Microsoft Learn now lists Application permission for both cost-management reads).
 > - `MP.AIGOV.1013` — G15, enabled spending policy with an unbounded
 >   `periodLimit`. Live run (via `Invoke-Maester`, not just a manual query)
 >   **Failed**: all 8 currently-enabled policies in the test tenant were

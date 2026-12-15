@@ -52,11 +52,17 @@ consent request (`requestStatus`/`requestType`). A pending request against a blo
 user can still be waiting on, or an admin can still approve, an install the tenant already decided to
 block.
 
-**Fixed Dec 10, 2026 (issue #77):** the check now reads the request queue with `$filter=requestStatus eq 'pending'` and counts only `pending` as open. It used to list the ordinary catalog and treat anything except `none`, `completed`, `cancelled` or `denied` as open, so `approved` and `rejected` requests would have been reported. Learn: only a `requestStatus` or `requestType` filter returns the requested packages, and the values are `pending`, `approved` and `rejected` ([List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list), [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)). Not yet confirmed: whether the pending filter also returns tool-only (MCP server) requests.
+**Fixed Dec 10, 2026 (issue #77):** the check now reads the request queue with `$filter=requestStatus eq 'pending'` and counts only `pending` as open. It used to list the ordinary catalog and treat anything except `none`, `completed`, `cancelled` or `denied` as open, so `approved` and `rejected` requests would have been reported. Learn: only a `requestStatus` or `requestType` filter returns the requested packages, and the values are `pending`, `approved` and `rejected` ([List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list), [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage)). Not yet confirmed live: the tool variant below.
+
+**Fixed Dec 14, 2026 (issue #118):** without an `elementTypes` filter that includes `AgentConnectors`, a request filter returns only titles that contain an agent ([List packages, filter by request properties](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list)). The check now also reads `requestStatus eq 'pending' and elementTypes/any(e:e eq 'AgentConnectors')`, counts each package once, and skips as a partial check when that second read fails and nothing was found.
 
 <a id="mp-aigov-1003"></a>
 
 ## MP.AIGOV.1003: Agent is assigned directly to users instead of via a group
+
+**Fixed Dec 14, 2026 (issue #92):** `sharedWithUsersAndGroups` on [`copilotPackageDetail`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagedetail) is now read too, and a detail response with none of the three audience collections counts as not read (partial check or error, never a pass). Not yet confirmed on a live tenant.
+
+**Fixed Dec 14, 2026 (issue #94):** packages that are blocked or allowed for no one are now skipped, as in the other package checks.
 
 > [!NOTE]
 > **Validated** 2026-11-05 against a real Microsoft 365 test tenant (F7-licensed; the package
@@ -71,7 +77,7 @@ block.
 > beside a finding it notes how many weren't read.
 
 Checks whether an agent is assigned directly to individual users instead of through a group. The
-audience collections (`allowedUsersAndGroups`, `acquireUsersAndGroups`) are only returned by the
+audience collections (`allowedUsersAndGroups`, `acquireUsersAndGroups`, `sharedWithUsersAndGroups`) are only returned by the
 per-package detail call (`GET /copilot/admin/catalog/packages/{id}`) — the list call does not return
 them, so this test reads every package's detail individually. A direct user assignment has no group
 to audit membership through and no single place to see who has access.
@@ -142,6 +148,8 @@ description, reviewers and users have nothing to judge the agent's purpose by.
 <a id="mp-aigov-1007"></a>
 
 ## MP.AIGOV.1007: Custom or external package is available or deployed tenant-wide
+
+**Fixed Dec 14, 2026 (issue #40):** both `microsoft` (Learn's [`packageType`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) value) and `firstParty` (observed live) now count as Microsoft-published. `external`, `shared` and `custom` are reported. Before, a `microsoft` package would have been reported as custom.
 
 > [!NOTE]
 > **Validated** 2026-11-05 against a real Microsoft 365 test tenant (F7-licensed; the package
@@ -297,6 +305,8 @@ total failure skips with `Error` instead of reporting a false pass.
 
 ## MP.AIGOV.1012: Agent skill should have a clear description, and should not be exposed to Copilot tenant-wide without review
 
+**Fixed Dec 14, 2026 (issue #94):** packages that are blocked or allowed for no one are now skipped, as in the other package checks.
+
 **Fixed Dec 14, 2026 (issue #127):** a package that lists agent skills but returns no readable skill definition now counts as not evaluated, so the check skips instead of passing.
 
 Checks whether an agent skill (the `SKILL.md`-style packaging described by Microsoft's Copilot
@@ -347,8 +357,9 @@ with `Error` instead of reporting a false pass.
 > `Invoke-Maester` run (not just a manual query). The run correctly **Failed** (true positive): all 8
 > currently-enabled Copilot spending policies had an unlimited `periodLimit`
 > (`#microsoft.graph.unlimitedCostManagementQuantity`). This surface is reachable with
-> `CopilotCostManagement-Policy.Read.All` alone and is delegated-permission only — Microsoft Learn
-> lists Application permission type as not supported for this endpoint.
+> `CopilotCostManagement-Policy.Read.All` alone. (Fixed Dec 14, 2026, issue #84: this note used to say
+> Application permission wasn't supported. Learn now lists it for
+> [List spendingPolicies](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/spendingpolicy-list).)
 
 Checks whether an enabled Copilot spending policy has no overall credit ceiling. A policy's
 `periodLimit` is an `@odata.type`-discriminated `costManagementQuantity`: either
@@ -366,9 +377,15 @@ alone does not bound total tenant spend under that policy.
 > **Validated** 2026-11-06 against a real Microsoft 365 test tenant (F7-licensed), via an actual
 > `Invoke-Maester` run. The run correctly **Failed** (true positive): all 8 distinct groups backing
 > an enabled, group-scoped spending policy had zero owners, and several also had no `description`.
-> Reading `assignedGroups` needs `CopilotCostManagement-Assignment.Read.All`; reading group owners and descriptions needs the
-> standard `Group.Read.All` (or `Directory.Read.All`). Both are delegated-permission surfaces for
-> this endpoint — Microsoft Learn lists Application permission type as not supported.
+> Reading `assignedGroups` needs `CopilotCostManagement-Assignment.Read.All`.
+
+**Fixed Dec 14, 2026 (issue #84):** `MP.AIGOV.1014` and `1015` now declare all the permissions they use:
+`CopilotCostManagement-Policy.Read.All` (list policies), `CopilotCostManagement-Assignment.Read.All` (assigned
+groups) and [`GroupMember.Read.All`](https://learn.microsoft.com/graph/api/group-list-owners) (group owners and
+members). Learn lists Application permission for both cost-management reads. A 403 on group owners now says
+so. Learn says [List assignedGroups](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups)
+supports no OData parameters; the `$select` these checks send worked live with two or more fields, which is
+undocumented behaviour.
 
 Checks whether a group backing a `selectedGroupsSpendingPolicy` has fewer than a configurable
 minimum number of owners (default 2) or a blank `description`. Only groups assigned to a currently
@@ -395,19 +412,31 @@ check the policy configuration rather than the audience that configuration appli
 > well-formed negative, not evidence the overlap condition can't occur — a tenant that assigns a
 > group to two policies with different per-user limits would be flagged.
 
-When more than one spending policy applies to a person, the most permissive one is enforced: the higher
-limit applies, and limits from overlapping policies aren't added together. A lower per-user cap in an
-overlapping policy therefore does nothing for the people it overlaps with.
+**Fixed Dec 14, 2026 (issue #83):** the check follows Microsoft's
+[identity-based policy precedence](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits#understand-how-user-or-identity-based-spending-policies-apply-to-users).
+Before, an unlimited per-user limit always won and policies for different services were compared. It now reads each
+policy's `serviceSettings`, compares policies only for a service they share, and picks the one that applies:
+highest per-user limit, then largest overall policy limit, then newest. A policy with no per-user limit is compared
+by its overall policy limit. Not yet validated live.
 
+The other policies' settings aren't combined, so their lower caps do nothing for the people they overlap with.
 This test reads every enabled spending policy. For each group in an enabled group-scoped policy, plus the
-"All users" audience of any enabled all-users policy, it lists every policy that applies, works out the
-effective per-user limit (Unlimited beats any cap; otherwise the highest cap wins) and reports:
+"All users" audience of any enabled all-users policy, it works out which policy applies for each service:
 
 | Severity | Condition |
 | --- | --- |
-| High | A policy's per-user cap is overridden by a policy with an unlimited per-user limit. |
-| Medium | A policy's per-user cap is overridden by a policy with a higher per-user cap. |
-| Low | Redundant overlap (two or more group-scoped policies with the same limit), or limits that can't be compared (missing, unreadable, or in different units). |
+| High | A policy's cap is overridden by a policy with no per-user limit and no overall limit. |
+| Medium | A policy's cap is overridden by a policy with a higher value. |
+| Low | Redundant overlap (two or more group-scoped policies with the same value), or values that can't be compared (missing, unreadable, or in different units). |
+
+A policy whose services or groups can't be read, or that returns no enabled service, leaves the check partial.
+
+**Fixed Dec 14, 2026 (issue #131):** people who are in two policies through two **different** groups are now
+compared. When two or more group-scoped policies govern the same service, the check reads the
+[transitive user members](https://learn.microsoft.com/graph/api/group-list-transitivemembers) of their groups
+(`GroupMember.Read.All`) and reports each combination of policies with the number of users in it. If a group's
+members can't be read and nothing was found, the check skips as partial. Large groups make the run longer. Not yet
+validated live.
 
 A group-scoped policy that is **more** permissive than an all-users base policy is the normal tiering
 pattern (for example, everyone gets 100 credits and a pilot group gets 1,000) and is not reported.
@@ -441,9 +470,9 @@ pass. Since pack 0.21.0, `ConnectionVault` (developer preview) is listed for inf
 Microsoft [describes it](https://learn.microsoft.com/plugins/configure-plugin-mcp-servers#configure-authentication)
 as a connection configuration referenced by ID and doesn't call it weak. The ratings are this pack's choice, not a
 Microsoft rating. Live Dec 4, 2026: findings went from 22 to 3 (all `None`), with 19 `ConnectionVault` servers
-listed. Any finding is
-reported as worse when its package is available or deployed tenant-wide, using the same
-`availableTo`/`deployedTo` signal as `MP.AIGOV.1007`/`MP.AIGOV.1011`. Only the MCP server's scheme
+listed. The result marks findings whose package is available or deployed tenant-wide, using the same
+`availableTo`/`deployedTo` signal as `MP.AIGOV.1007`/`MP.AIGOV.1011`; this doesn't change the rating (Fixed
+Dec 14, 2026, issue #64: this page used to say it did). Only the MCP server's scheme
 and host are ever reported, never the full `mcpServerUrl`, matching `MP.AIGOV.1008`. Detail-call and
 definition-parse failures are counted the same way as those tests: a partial failure is noted in
 the result, and a total failure skips with `Error` instead of reporting a false pass.
@@ -650,6 +679,10 @@ used or changed within 180 days, so the unjudged path is covered by unit tests o
 
 ## MP.AIGOV.1021: Group an agent or tool is assigned to should exist, have two owners and a description
 
+**Fixed Dec 14, 2026 (issue #92):** `sharedWithUsersAndGroups` on [`copilotPackageDetail`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagedetail) is now read too, and a detail response with none of the three audience collections counts as not read (partial check or error, never a pass). Not yet confirmed on a live tenant.
+
+**Fixed Dec 14, 2026 (issue #94):** packages that are blocked or allowed for no one are now skipped, as in the other package checks.
+
 > [!NOTE]
 > **Live rerun** Nov 18, 2026 **Failed**, reporting seven assigned-group problems. Unlike the prior
 > vacuous pass, current input includes assigned groups. This PR did not change this test's code;
@@ -678,6 +711,8 @@ Agents assigned directly to users are `MP.AIGOV.1003`.
 
 ## MP.AIGOV.1022: Agent identity should not hold broad Microsoft Graph write permissions
 
+**Fixed Dec 14, 2026 (issue #64):** delegated `User.ReadWrite` (the signed-in user's own profile) is no longer rated High. `full_access_as_app` was dropped from the list: it isn't a Microsoft Graph permission, so it never matched.
+
 > [!NOTE]
 > **Validated** 2026-11-09 against a real Microsoft 365 test tenant, via an actual `Invoke-Maester` run.
 > The run correctly **Passed**: none of 19 agent identities or blueprint principals holds a broad Graph
@@ -694,7 +729,7 @@ agent identity blueprint principals:
 
 | Severity | Condition |
 | --- | --- |
-| High | A high-privilege permission: Directory, RoleManagement, Application, AppRoleAssignment, Policy, User, Group, GroupMember, Domain or Organization ReadWrite permissions, or Mail.Send, Mail.ReadWrite, Sites.FullControl.All, Sites.ReadWrite.All, Files.ReadWrite.All, Directory.AccessAsUser.All, full_access_as_app. |
+| High | A high-privilege permission: Directory, RoleManagement, Application, AppRoleAssignment, Policy, User, Group, GroupMember, Domain or Organization ReadWrite permissions, or Mail.Send, Mail.ReadWrite, Sites.FullControl.All, Sites.ReadWrite.All, Files.ReadWrite.All, Directory.AccessAsUser.All. |
 | Medium | Any other tenant-wide write permission (`*.ReadWrite.All`). |
 
 Application permissions (including ones agent identities inherit from their blueprint) and admin-consented
@@ -717,6 +752,8 @@ chadmcox/Copilot's, not Microsoft's: Microsoft's guidance is least privilege, wi
 > (ported from `MP.AIGOV.1006`) works against live Entra Agent ID objects.
 
 Checks names and descriptions on Entra Agent ID objects (`MP.AIGOV.1006` does the same for catalog packages).
+
+**Fixed Dec 14, 2026 (issue #64):** agent identities created from another publisher's blueprint, including Microsoft's, are skipped and counted, because their names aren't yours to set. A blueprint counts as another publisher's when its blueprint principal is in the tenant and the blueprint itself isn't registered here. Not yet validated live.
 
 - **Unclear name** (agent identities and blueprints): empty, fewer than 4 characters, a placeholder word
   (test, demo, sample, sandbox, temp, tmp, copy, draft, POC, untitled, dummy, delete me, do not use), "new
@@ -768,12 +805,14 @@ says so.
 > 2,000-credit threshold). No `allUsersSpendingPolicy` exists in this tenant yet, so the "scope All users"
 > High-severity path wasn't exercised against real data this run.
 
-Checks that every Copilot spending policy is scoped to an existing security group and fully configured.
+Checks that every Copilot spending policy is enabled, scoped and fully configured.
+
+**Fixed Dec 14, 2026 (issue #64):** an all-users policy is reported only when it has no per-user limit. Before, every one was High, although Microsoft tells admins to [activate the default spending policy](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits#before-you-begin). A `provisioning` policy is no longer reported as not enabled; with nothing else found, the check skips as partial until provisioning ends.
 
 | Severity | Condition |
 | --- | --- |
-| High | The policy covers all users instead of a security group. |
-| High | The policy's status isn't `enabled`. |
+| High | The policy covers all users and has no per-user limit. |
+| High | The policy's status isn't `enabled` (`provisioning` excepted). |
 | High | A group-scoped policy has no group linked. |
 | High | A group linked to the policy no longer exists. |
 | Medium | The billing method isn't set. |
@@ -881,6 +920,8 @@ Owners and descriptions are `MP.AIGOV.1014`. A linked group that no longer exist
 
 Checks the people in groups linked to enabled Copilot spending policies (including members of nested groups).
 Each one reported is Medium:
+
+**Fixed Dec 14, 2026 (issue #64):** Teams resource accounts are excluded, because they [must stay disabled for sign-in](https://learn.microsoft.com/microsoftteams/aa-cq-manage-resource-accounts). They're recognized as disabled accounts holding a [Teams Phone Resource Account service plan](https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference). A resource account without that license is still reported. Not yet validated live.
 
 - The account is disabled.
 - The account is a guest.
@@ -1105,11 +1146,13 @@ unregistered agents); NIST 800-53 CM-8; AI RMF GOVERN 1.6.
 
 ## MP.AIGOV.1038: MCP tools should match the definitions you approved
 
+**Fixed Dec 14, 2026 (issue #95):** the fingerprint now includes the MCP server's scheme and host and its `authorization.type`, so moving a tool to another server or changing its authentication is drift. Fingerprints made before this date no longer match: every tool in an older baseline shows as **Changed** once. Review the tools and save the new fingerprints.
+
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 Detects MCP tools that changed after you approved them (a "rug pull"). Reads every MCP tool in Copilot catalog
-packages users can reach, fingerprints each tool's name, description, input schema and annotations with SHA-256, and
-compares them with the baseline in the `AIGOV.McpToolBaseline` setting.
+packages users can reach, fingerprints each tool's name, description, input schema, annotations, server scheme and host,
+and authorization type with SHA-256, and compares them with the baseline in the `AIGOV.McpToolBaseline` setting.
 
 - **Changed:** a baseline tool whose fingerprint differs. (Medium)
 - **New:** a reachable tool that isn't in the baseline. (Medium)
@@ -1961,7 +2004,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 | Review definitions (100 per page with `$top`/`$skip`) | `GET identityGovernance/accessReviews/definitions` | v1.0 | [List definitions](https://learn.microsoft.com/graph/api/accessreviewset-list-definitions?view=graph-rest-1.0) |
 | `status`, `scope`, `instanceEnumerationScope` | same | v1.0 | [accessReviewScheduleDefinition](https://learn.microsoft.com/graph/api/resources/accessreviewscheduledefinition?view=graph-rest-1.0), [scope query formats](https://learn.microsoft.com/graph/accessreviews-scope-concept) |
 | Active and eligible role assignments | `roleManagement/directory/roleAssignmentScheduleInstances`, `roleEligibilityScheduleInstances` (falls back to `roleAssignments` for active) | v1.0 | [List roleEligibilityScheduleInstances](https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0) |
-| Agent and tool assignment groups | package `allowedUsersAndGroups`, `acquireUsersAndGroups` | v1.0 | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
+| Agent and tool assignment groups | package `allowedUsersAndGroups`, `acquireUsersAndGroups`, `sharedWithUsersAndGroups` | v1.0 | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
 | Spending policy groups | `copilot/costManagement/spendingPolicies/{id}/.../assignedGroups` | **beta** | [List assigned groups](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups) |
 | License | Maester's `Get-MtLicenseInformation EntraID` | | [Access review licensing](https://learn.microsoft.com/entra/id-governance/access-reviews-overview#license-requirements) |
 

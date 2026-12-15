@@ -10,7 +10,8 @@ function Test-MPAIGOV1022 {
       - High:   a high-privilege permission (that repo's list: Directory, RoleManagement, Application,
                 AppRoleAssignment, Policy, User, Group, GroupMember, Domain, Organization ReadWrite permissions,
                 plus Mail.Send, Mail.ReadWrite, Sites.FullControl.All, Sites.ReadWrite.All,
-                Files.ReadWrite.All, Directory.AccessAsUser.All and full_access_as_app).
+                Files.ReadWrite.All and Directory.AccessAsUser.All). The signed-in user's own delegated
+                User.ReadWrite isn't one of them.
       - Medium: any other tenant-wide write permission (*.ReadWrite.All).
     Reads application permissions (appRoleAssignments, plus inherited ones for agent identities) and
     admin-consented delegated grants (consentType AllPrincipals) on Microsoft Graph, for agent identities and
@@ -56,7 +57,7 @@ function Test-MPAIGOV1022 {
         'RoleManagementPolicy.ReadWrite.AzureADGroup',
         'RoleManagementPolicy.ReadWrite.Directory'
     )
-    $HighPrivilegePattern = '^(Directory|RoleManagement|Application|AppRoleAssignment|Policy|User|Group|GroupMember|Domain|Organization)\.ReadWrite|^(Mail\.Send|Mail\.ReadWrite|Sites\.FullControl\.All|Sites\.ReadWrite\.All|Files\.ReadWrite\.All|Directory\.AccessAsUser\.All|full_access_as_app)$'
+    $HighPrivilegePattern = '^(Directory|RoleManagement|Application|AppRoleAssignment|Policy|User|Group|GroupMember|Domain|Organization)\.ReadWrite\.|^(Mail\.Send|Mail\.ReadWrite|Sites\.FullControl\.All|Sites\.ReadWrite\.All|Files\.ReadWrite\.All|Directory\.AccessAsUser\.All)$'
 
     try {
         Write-Verbose 'Reading agent identities, blueprint principals and the Microsoft Graph service principal.'
