@@ -149,6 +149,8 @@ agent should get.
 
 ## MP.AIGOV.1008: MCP server endpoint should not be reachable over plain HTTP
 
+**Fixed Dec 14, 2026 (issue #146):** results and skip reasons now count why packages couldn't be evaluated: detail read failed, an [`openApiConnector`](https://learn.microsoft.com/microsoft-365/extensibility/schema/root-agent-connectors-tool-source-open-api-connector) tool source (not read by this check), or a missing or unreadable definition. These packages still never produce a pass.
+
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 > [!NOTE]
@@ -213,6 +215,8 @@ excludes any `endDateTime` in the past.
 
 ## MP.AIGOV.1010: MCP server should be hosted on an allowlisted domain
 
+**Fixed Dec 14, 2026 (issue #146):** results and skip reasons now count why packages couldn't be evaluated: detail read failed, an [`openApiConnector`](https://learn.microsoft.com/microsoft-365/extensibility/schema/root-agent-connectors-tool-source-open-api-connector) tool source (not read by this check), or a missing or unreadable definition. These packages still never produce a pass.
+
 **Fixed Dec 14, 2026 (issue #74):** the default allowlist no longer trusts `azurewebsites.net`, `windows.net` or `azure.com`, where any customer can run a server (for example [`contoso.azurewebsites.net`](https://learn.microsoft.com/azure/architecture/best-practices/host-name-preservation) or a [VM DNS label](https://learn.microsoft.com/azure/virtual-network/ip-services/public-ip-addresses#domain-name-label) under `cloudapp.azure.com`). Only the Microsoft-run `mcp.ai.azure.com` and `mcp.dev.azure.com` are listed. The list is now the `AIGOV.AllowedMcpHosts` setting, shared with MP.AIGOV.1053; your list replaces the default. `sharepoint.com`, `dynamics.com`, `powerapps.com` and `powerplatform.com` stay in the default, but they also cover other organizations' tenant subdomains, so narrow the setting to your own hosts if that matters.
 
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
@@ -243,6 +247,8 @@ failure skips with `Error` instead of reporting a false pass.
 <a id="mp-aigov-1011"></a>
 
 ## MP.AIGOV.1011: MCP tool with a destructive or open-world effect should not be in a tenant-wide package
+
+**Fixed Dec 14, 2026 (issue #146):** results and skip reasons now count why packages couldn't be evaluated: detail read failed, [dynamic tool discovery](https://learn.microsoft.com/plugins/configure-plugin-mcp-servers#use-dynamic-tool-discovery) (no packaged tool list), an [`openApiConnector`](https://learn.microsoft.com/microsoft-365/extensibility/schema/root-agent-connectors-tool-source-open-api-connector) tool source (not read by this check), or a missing or unreadable definition. These packages still never produce a pass.
 
 **Fixed Dec 14, 2026 (issue #49):** a tool with no annotations is no longer treated as safe. When `readOnlyHint` isn't `true`, a missing `destructiveHint` or `openWorldHint` counts as `true`, and only an explicit `false` clears it. Copilot Cowork also treats tools without annotations as destructive ([MCP annotation and confirmation management](https://learn.microsoft.com/copilot/cowork/cowork-plugin-development#mcp-annotation-and-confirmation-management)). The Annotation(s) column marks these `(not set)`. Expect new findings for packages with unannotated tools.
 
@@ -403,6 +409,8 @@ Microsoft 365 admin center.
 <a id="mp-aigov-1016"></a>
 
 ## MP.AIGOV.1016: MCP server should not use weak or no authentication
+
+**Fixed Dec 14, 2026 (issue #146):** results and skip reasons now count why packages couldn't be evaluated: detail read failed, an [`openApiConnector`](https://learn.microsoft.com/microsoft-365/extensibility/schema/root-agent-connectors-tool-source-open-api-connector) tool source (not read by this check), or a missing or unreadable definition. These packages still never produce a pass.
 
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 

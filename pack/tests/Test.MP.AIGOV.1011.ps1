@@ -72,6 +72,7 @@ function Test-MPAIGOV1011 {
 
     $RiskyTools = [System.Collections.Generic.List[pscustomobject]]::new()
     $FailedPackageCount = 0
+    $UnreadReasons = [System.Collections.Generic.List[string]]::new()
     foreach ($Package in $TenantWideMcpPackages) {
         $PackageId = [string]$Package.id
         if ([string]::IsNullOrWhiteSpace($PackageId)) { continue }
@@ -81,11 +82,14 @@ function Test-MPAIGOV1011 {
         } catch {
             Write-Verbose "Skipping package $PackageId after a detail-read error: $($_.Exception.Message)"
             $FailedPackageCount++
+            $UnreadReasons.Add('DetailReadFailed')
             continue
         }
 
         $AgentConnectorDetails = @($Detail.elementDetails | Where-Object { $_.elementType -eq 'AgentConnectors' })
         $PackageHadParseFailure = $false
+        $UsesOpenApiConnector = $false
+        $UsesDynamicDiscovery = $false
         # Set once a definition has a shape this check understands.
         $Recognised = $false
         foreach ($ConnectorDetail in $AgentConnectorDetails) {
@@ -105,8 +109,11 @@ function Test-MPAIGOV1011 {
                 if ($null -ne $Parsed.toolSource -and ($null -ne $Parsed.toolSource.remoteMcpServer -or $Package.elementTypes -notcontains 'MCPServers')) {
                     $Recognised = $true
                 }
+                if ($null -ne $Parsed.toolSource.openApiConnector) { $UsesOpenApiConnector = $true }
                 if ($null -ne $Parsed.toolSource.remoteMcpServer -and $null -eq $Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools) {
-                    $PackageHadParseFailure = $true
+                    # No mcpToolDescription at all is dynamic tool discovery: the host reads the tools at run time.
+                    if ($null -eq $Parsed.toolSource.remoteMcpServer.mcpToolDescription) { $UsesDynamicDiscovery = $true }
+                    else { $PackageHadParseFailure = $true }
                 }
 
                 $Tools = @($Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools | Where-Object { $null -ne $_ })
@@ -133,13 +140,21 @@ function Test-MPAIGOV1011 {
                 }
             }
         }
-        if ($PackageHadParseFailure -or -not $Recognised) { $FailedPackageCount++ }
+        if ($PackageHadParseFailure -or $UsesDynamicDiscovery -or -not $Recognised) {
+            $FailedPackageCount++
+            $UnreadReasons.Add($(
+                    if ($PackageHadParseFailure) { 'DefinitionUnreadable' }
+                    elseif ($UsesDynamicDiscovery) { 'DynamicToolDiscovery' }
+                    elseif ($UsesOpenApiConnector) { 'OpenApiConnector' }
+                    else { 'DefinitionUnreadable' }
+                ))
+        }
     }
 
     if ($TenantWideMcpPackages.Count -gt 0 -and $FailedPackageCount -eq $TenantWideMcpPackages.Count -and $RiskyTools.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result (
             "Could not evaluate any of the $($TenantWideMcpPackages.Count) tenant-wide package(s) with an MCP or connector " +
-            "server element -- no server definition could be read from any of them. See verbose logs for details."
+            "server element -- no server definition could be read from any of them ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)). See verbose logs for details."
         )
         return $null
     }
@@ -151,7 +166,7 @@ function Test-MPAIGOV1011 {
             # A check never passes on data it couldn't read.
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
                 "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
-                'evaluated (detail read failed, or a definition or tool list was missing or unreadable).'
+                "evaluated ($(Get-AIGovUnreadSummary -Reason $UnreadReasons))."
             )
             return $null
         }
@@ -161,7 +176,7 @@ function Test-MPAIGOV1011 {
 
     $Result = "Found $($RiskyTools.Count) MCP tool(s) with a destructive or open-world effect in a tenant-wide package."
     if ($FailedPackageCount -gt 0) {
-        $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a definition or tool list was missing or unreadable) " +
+        $Result += " $FailedPackageCount package(s) could not be evaluated ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)) " +
             'and are not reflected below.'
     }
     $Result += "`n`n| Package ID | Display name | Tool name | Annotation(s) |"

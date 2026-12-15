@@ -3,6 +3,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovCustomPackage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovUnreadSummary.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1016.ps1"
 }
 
