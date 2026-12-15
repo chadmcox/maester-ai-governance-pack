@@ -12,6 +12,8 @@ Describe 'Test-MPAIGOV1002' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
 
     It 'reads the pending request queue and reports only blocked pending packages, escaping their names (issue #77)' {
+        # Real Pester sends a call that no filtered mock matches elsewhere, so give the tool query a default.
+        Mock Invoke-MtGraphRequest {}
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages' -and $Filter -eq "requestStatus eq 'pending'" } {
             [pscustomobject]@{ id = 'pending'; displayName = 'Agent | <Review>'; isBlocked = $true; requestStatus = 'pending'; requestType = 'access' }
             [pscustomobject]@{ id = 'allowed'; isBlocked = $false; requestStatus = 'pending' }
