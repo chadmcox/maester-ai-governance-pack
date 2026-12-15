@@ -40,6 +40,22 @@ Each check lists what it needs in its `Permission` metadata as `Service:Kind:Nam
 
 Learn gives `cowork` and `workIQ` as examples of a spending policy `serviceId` ([spendingPolicyServiceSetting](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicyservicesetting)). It says Code needs a Microsoft 365 Copilot license, but doesn't publish its `serviceId`, so the `code` default of `AIGOV.LicensedSpendingServices` isn't confirmed. Check the `serviceId` values your policies return.
 
+## Copilot package catalog license
+
+**Fixed Dec 14, 2026 (issue #67):** the skip message said a Microsoft Agent 365 license may be needed "depending on tenant". Microsoft Learn says access to the Package Management API [requires a Microsoft Agent 365 license](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list), and the message now says so. The live notes below record what was seen on one test tenant in November 2026 and aren't a licensing statement. A 403 can also mean `CopilotPackages.Read.All` wasn't consented.
+
+## Catalog permissions and links
+
+**Fixed Dec 14, 2026 (issue #98):** [`catalog.csv`](../catalog.csv) now lists a permission for every check and links the current package and risky agent API pages. The Purview, Azure and SharePoint entries are roles, not Graph scopes, and haven't been tested as least privilege in a live tenant:
+
+| Checks | Listed | Basis |
+|---|---|---|
+| 1043 | View-Only DLP Compliance Management (Purview role) | [Purview role that views DLP policies](https://learn.microsoft.com/defender-office-365/scc-permissions#roles-in-microsoft-defender-for-office-365-and-microsoft-purview) |
+| 1044 | Organization Configuration (Purview role) | [Learn names it for creating and changing retention policies](https://learn.microsoft.com/purview/audit-log-retention-policies#before-you-create-an-audit-log-retention-policy) and names no read-only role |
+| 1045–1048, 1056 | Reader on subscriptions | What the checks' skip messages ask for |
+| 1049–1051 | SharePoint Administrator | [Get-SPOTenant](https://learn.microsoft.com/powershell/module/microsoft.online.sharepoint.powershell/get-spotenant?view=sharepoint-ps) requires it |
+| 1054 | Security Reader or Global Reader | What the check's skip message asks for. A service principal needs Reader on `/providers/Microsoft.aadiam`, as in [Maester's setup](https://maester.dev/docs/sections/create-entra-app#optional-grant-permissions-to-azure) |
+
 <a id="agent-id-permissions"></a>
 
 ## Permissions for Agent ID reads
@@ -2178,12 +2194,13 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - **Medium:** an agent identity, blueprint principal or agent user with `accountEnabled` false that has any app role assignment or delegated permission grant (all consent types), or a disabled blueprint principal whose blueprint has an unexpired secret or certificate, or a federated credential.
 - Skips when nothing can be read, or when nothing is found but a source couldn't be read.
 
-**Permissions** (all needed): `CopilotPackages.Read.All`, `Application.Read.All`, `Directory.Read.All`, `User.Read.All`.
+**Permissions** (all needed): `CopilotPackages.Read.All`, `Application.Read.All`, `Directory.Read.All`, `User.Read.All`, `GroupMember.Read.All`, `AgentIdentity.Read.All`, `AgentIdentityBlueprintPrincipal.Read.All`, `AgentIdentityBlueprint.Read.All`.
 
 **Limits**
 
 - Inherited permissions of agent identities aren't read (broad Graph permissions, including inherited ones, are `MP.AIGOV.1022`).
-- Directory roles, Azure roles, group memberships and SharePoint or Teams permissions aren't read.
+- Group and directory role memberships are read: transitive for agent identities and agent users, direct (`memberOf`) for blueprint principals.
+- Azure roles and SharePoint or Teams permissions aren't read. **Fixed Dec 14, 2026 (issue #67):** this list used to say memberships and directory roles weren't read either.
 - Blocking can leave `availableTo` set: live, 2 of 6 blocked packages were still `allowedForAll`. Microsoft says an unblocked agent [returns to its previous availability and deployment state](https://learn.microsoft.com/microsoft-agent-365/admin/manage-agents#actions-for-agent-365-agents), so a Low row means "who gets it back if someone unblocks it", not current access.
 - Whether blueprint credentials remain usable while the principal is disabled isn't claimed; they're reported as access left behind.
 - Maester core's agent identity tests (`MT.1204`–`MT.1206`) check owners, sponsors and sign-in activity, not what a disabled object still holds.
@@ -2376,7 +2393,8 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 
 **Rules**
 
-- **Medium:** `lifecyclePolicyComplianceState` is `nonCompliant` and `accountEnabled` isn't `false`. The result shows the reason, when the state last changed and `lifecyclePolicyNonComplianceDisablementDateTime`.
+- **Medium:** `lifecyclePolicyComplianceState` is `nonCompliant` and `accountEnabled` isn't `false`. The result shows the reason and when the state last changed.
+- **Fixed Dec 14, 2026 (issue #67):** `lifecyclePolicyNonComplianceDisablementDateTime` is [when the identity was disabled](https://learn.microsoft.com/graph/api/resources/agentidentity?view=graph-rest-beta), so it's empty for an identity that was never disabled. The column now appears only when a finding has a value.
 - `warning` and `warningNotify` (inside the grace period), a non-compliant identity that is already disabled, and an identity that returned no state are counted in notes.
 - No agent identity is a pass. Skips when no identity returns a state: the properties may not be available yet, or no lifecycle policy applies.
 - Skips as not authorized on a 403.

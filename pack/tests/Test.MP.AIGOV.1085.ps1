@@ -85,7 +85,7 @@ function Test-MPAIGOV1085 {
             @{ n = 'Object ID'; e = { [string]$_.id } },
             @{ n = 'Reason'; e = { [string]$_.lifecyclePolicyComplianceStateReason } },
             @{ n = 'Since'; e = { [string]$_.lifecyclePolicyComplianceStateLastModifiedDateTime } },
-            @{ n = 'Disablement date'; e = { [string]$_.lifecyclePolicyNonComplianceDisablementDateTime } })
+            @{ n = 'Disabled by policy on'; e = { [string]$_.lifecyclePolicyNonComplianceDisablementDateTime } })
 
     $InGrace = @($WithState | Where-Object { [string]$_.lifecyclePolicyComplianceState -in @('warning', 'warningNotify') })
     $Notes = @(
@@ -99,9 +99,13 @@ function Test-MPAIGOV1085 {
         return $true
     }
 
+    # The disablement date records when the policy disabled an identity, so it's empty for one that was never disabled.
+    $Columns = @('Agent identity', 'Object ID', 'Reason', 'Since')
+    if (@($Findings | Where-Object { $_.'Disabled by policy on' }).Count -gt 0) { $Columns += 'Disabled by policy on' }
+
     $Result = @(
         "Found $($Findings.Count) enabled agent identit(ies) that the lifecycle policy marks non-compliant. Attest each one that is still needed, or disable it."
-        $Findings | ConvertTo-AIGovMarkdownTable -Property 'Agent identity', 'Object ID', 'Reason', 'Since', 'Disablement date'
+        $Findings | ConvertTo-AIGovMarkdownTable -Property $Columns
         $Notes
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Medium'
