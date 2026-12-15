@@ -18,6 +18,12 @@ Findings from readable accounts are still reported, with a note. A partial resul
 
 **Fixed Dec 14, 2026 (issue #108):** `Invoke-MtAzureRequest` returns `$null` only for 401 and 403. For other errors it returns the error body, which the helper read as an empty list. A response without `value` now throws, so callers report the data as unread. An initiative definition read that returns an error body is treated as unread too.
 
+## Permission metadata
+
+Each check lists what it needs in its `Permission` metadata as `Service:Kind:Name`. Every element of the list is needed. `|` inside an element, with a space on each side, joins alternatives where one is enough ([Maester test attributes](https://maester.dev/docs/writing-tests/)). Graph permissions use the kind `Scope` (delegated or application), or `DelegatedScope` when Microsoft supports signed-in use only.
+
+**Fixed Dec 14, 2026 (issue #133):** permissions that are all required were joined with `|`, which reads as "any one of these", and the kind was `Application`, which Maester doesn't define. No check asks for a different permission than before.
+
 <a id="agent-id-permissions"></a>
 
 ## Permissions for Agent ID reads

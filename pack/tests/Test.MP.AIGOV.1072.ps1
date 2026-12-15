@@ -27,7 +27,7 @@ function Test-MPAIGOV1072 {
         Area         = 'ai',
         ResourceType = 'Application',
         Severity     = 'Low',
-        Permission   = ('Graph:Application:ConsentRequest.Read.All', 'Graph:Application:Policy.Read.All'),
+        Permission   = ('Graph:Scope:ConsentRequest.Read.All', 'Graph:Scope:Policy.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'

@@ -40,7 +40,7 @@ function Test-MPAIGOV1087 {
         ResourceType = 'Agent',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All|Graph:Application:User.Read.All|Graph:Application:GroupMember.Read.All',
+        Permission   = ('Graph:Scope:CopilotPackages.Read.All', 'Graph:Scope:User.Read.All', 'Graph:Scope:GroupMember.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview',

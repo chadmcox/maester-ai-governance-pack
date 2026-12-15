@@ -46,7 +46,7 @@ function Test-MPAIGOV1032 {
         Area         = 'ai',
         ResourceType = 'User',
         Severity     = 'Medium',
-        Permission   = 'Graph:Application:CopilotCostManagement-Policy.Read.All|Graph:Application:CopilotCostManagement-Assignment.Read.All|Graph:Application:GroupMember.Read.All|Graph:Application:User.Read.All|Graph:Application:AuditLog.Read.All|Graph:Application:Organization.Read.All',
+        Permission   = ('Graph:Scope:CopilotCostManagement-Policy.Read.All', 'Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:GroupMember.Read.All', 'Graph:Scope:User.Read.All', 'Graph:Scope:AuditLog.Read.All', 'Graph:Scope:Organization.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Cost',
         Lifecycle    = 'Preview'

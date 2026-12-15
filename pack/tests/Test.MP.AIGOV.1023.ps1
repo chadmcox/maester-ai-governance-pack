@@ -28,7 +28,7 @@ function Test-MPAIGOV1023 {
         Area         = 'ai',
         ResourceType = 'ServicePrincipal',
         Severity     = 'Medium',
-        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AgentIdentity.Read.All', 'Graph:Scope:AgentIdentityBlueprint.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'

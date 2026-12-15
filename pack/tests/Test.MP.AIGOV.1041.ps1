@@ -36,7 +36,7 @@ function Test-MPAIGOV1041 {
         ResourceType = 'ServicePrincipal',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SR-3',
-        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'

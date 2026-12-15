@@ -34,7 +34,7 @@ function Test-MPAIGOV1010 {
         ResourceType = 'Agent',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SA-9',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview',

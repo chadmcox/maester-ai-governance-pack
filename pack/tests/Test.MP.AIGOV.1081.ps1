@@ -23,7 +23,7 @@ function Test-MPAIGOV1081 {
         ResourceType = 'User',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = 'Graph:Application:User.Read.All',
+        Permission   = 'Graph:Scope:User.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'

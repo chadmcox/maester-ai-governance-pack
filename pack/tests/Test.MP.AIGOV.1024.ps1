@@ -29,7 +29,7 @@ function Test-MPAIGOV1024 {
         Area         = 'ai',
         ResourceType = 'ServicePrincipal',
         Severity     = 'Medium',
-        Permission   = 'Graph:Application:Application.Read.All|Graph:Application:AuditLog.Read.All',
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AuditLog.Read.All'),
         Service      = 'Graph',
         Tag          = ('AIGOV.IdentityOwnership', 'AIGOV.Lifecycle'),
         Lifecycle    = 'Preview'

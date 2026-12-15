@@ -53,4 +53,21 @@ Describe 'Repository documentation' {
         $Documented = @([regex]::Matches($Readme, '(?m)^\| `(AIGOV\.[^`]+)` \|') | ForEach-Object { $_.Groups[1].Value })
         Compare-Object ($Manifest.Settings.PSObject.Properties.Name | Sort-Object) ($Documented | Sort-Object) | Should -BeNullOrEmpty
     }
+
+    It 'declares permissions as Maester reads them (issue #133)' {
+        $Bad = @(
+            foreach ($File in Get-ChildItem (Join-Path $RepoRoot 'pack/tests') -Filter 'Test.*.ps1') {
+                $Line = [regex]::Match((Get-Content $File.FullName -Raw), '(?m)^\s*Permission\s*=.*$').Value
+                foreach ($Match in [regex]::Matches($Line, "'([^']*)'")) {
+                    $Element = $Match.Groups[1].Value
+                    # '|' joins alternatives, so it is only used spaced, between a small set of real ones.
+                    if ($Element -match '\S\||\|\S') { "$($File.Name): '$Element'" }
+                    foreach ($Part in $Element -split ' \| ') {
+                        if ($Part -like 'Graph:*' -and $Part -notmatch '^Graph:(Scope|DelegatedScope|ApplicationScope|Role):') { "$($File.Name): '$Part'" }
+                    }
+                }
+            }
+        )
+        $Bad | Should -BeNullOrEmpty
+    }
 }

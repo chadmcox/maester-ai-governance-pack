@@ -23,7 +23,7 @@ function Test-MPAIGOV1013 {
         Area         = 'ai',
         ResourceType = 'Tenant',
         Severity     = 'Medium',
-        Permission   = 'Graph:Application:CopilotCostManagement-Policy.Read.All',
+        Permission   = 'Graph:Scope:CopilotCostManagement-Policy.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Cost',
         Lifecycle    = 'Preview'

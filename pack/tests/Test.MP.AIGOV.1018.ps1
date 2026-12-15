@@ -34,7 +34,7 @@ function Test-MPAIGOV1018 {
         ResourceType = 'Agent',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:IR-4',
-        Permission   = 'Graph:Application:IdentityRiskyAgent.Read.All',
+        Permission   = 'Graph:Scope:IdentityRiskyAgent.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Monitoring',
         Lifecycle    = 'Preview'

@@ -22,7 +22,7 @@ function Test-MPAIGOV1006 {
         Area         = 'ai',
         ResourceType = 'Agent',
         Severity     = 'Info',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'

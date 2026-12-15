@@ -32,7 +32,7 @@ function Test-MPAIGOV1020 {
         Area         = 'ai',
         ResourceType = 'Agent',
         Severity     = 'Medium',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = ('AIGOV.Lifecycle', 'AIGOV.Monitoring'),
         Lifecycle    = 'Preview',

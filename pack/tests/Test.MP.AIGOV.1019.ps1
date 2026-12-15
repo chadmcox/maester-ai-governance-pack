@@ -40,7 +40,7 @@ function Test-MPAIGOV1019 {
         ResourceType = 'Agent',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-6',
-        Permission   = ('Graph:Application:Directory.Read.All', 'Graph:Application:AgentIdentity.Read.All'),
+        Permission   = ('Graph:Scope:Directory.Read.All', 'Graph:Scope:AgentIdentity.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',

@@ -38,7 +38,7 @@ function Test-MPAIGOV1086 {
         ResourceType = 'Tenant',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SI-4',
-        Permission   = 'Graph:Application:HealthMonitoringAlert.Read.All',
+        Permission   = 'Graph:Scope:HealthMonitoringAlert.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Monitoring',
         Lifecycle    = 'Preview'

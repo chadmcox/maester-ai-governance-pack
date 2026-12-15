@@ -27,7 +27,7 @@ function Test-MPAIGOV1007 {
         ResourceType = 'Agent',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'

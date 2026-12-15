@@ -40,7 +40,7 @@ function Test-MPAIGOV1053 {
         ResourceType   = 'Agent',
         Severity       = 'Medium',
         Control        = 'nist-800-53-r5:SC-8',
-        Permission     = 'Graph:Application:ThreatHunting.Read.All',
+        Permission     = 'Graph:Scope:ThreatHunting.Read.All',
         Service        = 'Graph',
         Tag            = 'AIGOV.DataProtection',
         Lifecycle      = 'Preview'

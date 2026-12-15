@@ -51,7 +51,7 @@ function Test-MPAIGOV1017 {
         ResourceType = 'Tenant',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-2(12)',
-        Permission   = 'Graph:Application:Policy.Read.All',
+        Permission   = 'Graph:Scope:Policy.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'

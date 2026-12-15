@@ -30,7 +30,7 @@ function Test-MPAIGOV1004 {
         ResourceType = 'Agent',
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = ('Graph:Application:Application.Read.All|Graph:Delegated:Directory.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All | Graph:Scope:Directory.Read.All', 'Graph:Scope:AgentIdentity.Read.All', 'Graph:Scope:AgentIdentityBlueprint.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
