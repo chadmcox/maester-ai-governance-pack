@@ -7,9 +7,13 @@ function Test-MPAIGOV1078 {
     them. Reads appRoleAssignments and oauth2PermissionGrants of every agent identity blueprint principal (v1.0),
     for every resource API, and names app roles from the resource service principal.
 
-    A grant fails when "blueprint app ID|resource name|permission" doesn't match an entry in
-    AIGOV.ApprovedBlueprintPrincipalGrants (wildcards allowed, for example *|Microsoft Graph|User.Read). With no
-    approved list the test skips and prints the current grants.
+    A grant fails when "blueprint app ID|resource app ID|permission" doesn't match an entry in
+    AIGOV.ApprovedBlueprintPrincipalGrants (wildcards allowed, for example
+    *|00000003-0000-0000-c000-000000000000|User.Read for Microsoft Graph). With no approved list the test skips
+    and prints the current grants.
+
+    For existing lists, "blueprint app ID|resource name|permission" is still accepted, and the result warns about
+    each grant approved that way: display names aren't unique, so another app can carry the same name.
 
     MP.AIGOV.1022 reports broad Microsoft Graph permissions; this test covers every grant on every API.
     .EXAMPLE
@@ -61,7 +65,7 @@ function Test-MPAIGOV1078 {
                 $Delegated = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "servicePrincipals/$($Principal.id)/oauth2PermissionGrants" | Where-Object { $_ })
                 foreach ($ResourceId in @(@($Assignments) + @($Delegated) | ForEach-Object { [string]$_.resourceId } | Sort-Object -Unique)) {
                     if (-not $Resources.ContainsKey($ResourceId)) {
-                        $Resources[$ResourceId] = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "servicePrincipals/$ResourceId" -Select @('id', 'displayName', 'appRoles')
+                        $Resources[$ResourceId] = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "servicePrincipals/$ResourceId" -Select @('id', 'appId', 'displayName', 'appRoles')
                     }
                 }
             } catch {
@@ -83,7 +87,8 @@ function Test-MPAIGOV1078 {
                 }
             ) | Select-Object @{ n = 'Blueprint principal'; e = { [string]$Principal.displayName } },
                 @{ n = 'App ID'; e = { [string]$Principal.appId } },
-                @{ n = 'Resource'; e = { [string]$Resources[$_.ResourceId].displayName } }, Type, Permission
+                @{ n = 'Resource'; e = { [string]$Resources[$_.ResourceId].displayName } },
+                @{ n = 'Resource app ID'; e = { [string]$Resources[$_.ResourceId].appId } }, Type, Permission
         }
     )
 
@@ -93,21 +98,38 @@ function Test-MPAIGOV1078 {
     $Approved = @($ApprovedGrants | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
     if ($Grants.Count -gt 0 -and $Approved.Count -eq 0) {
-        $Table = $Grants | Sort-Object 'Blueprint principal', Resource, Permission | ConvertTo-AIGovMarkdownTable -Property 'Blueprint principal', 'App ID', 'Resource', 'Type', 'Permission'
+        $Table = $Grants | Sort-Object 'Blueprint principal', Resource, Permission | ConvertTo-AIGovMarkdownTable -Property 'Blueprint principal', 'App ID', 'Resource', 'Resource app ID', 'Type', 'Permission'
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            'No approved list is set. Review the grants, then add each approved one to AIGOV.ApprovedBlueprintPrincipalGrants as app ID|resource name|permission.'
+            'No approved list is set. Review the grants, then add each approved one to AIGOV.ApprovedBlueprintPrincipalGrants as app ID|resource app ID|permission.'
         ) -Result ("$($Grants.Count) grant(s) on agent identity blueprint principals:`n`n$Table" + $UnreadText)
         return $null
     }
 
-    $Findings = @($Grants | Where-Object { -not (Test-AIGovApproved -Value "$($_.'App ID')|$($_.Resource)|$($_.Permission)" -Approved $Approved) })
+    # An entry with an app ID in the resource position must not match a resource that only has that ID as its name.
+    $NameEntries = @($Approved | Where-Object { -not (($_ -split '\|')[1] -as [guid]) })
+    $ByName = [System.Collections.Generic.List[object]]::new()
+    $Findings = @(
+        foreach ($Grant in $Grants) {
+            if (Test-AIGovApproved -Value "$($Grant.'App ID')|$($Grant.'Resource app ID')|$($Grant.Permission)" -Approved $Approved) { continue }
+            if (-not ($Grant.Resource -as [guid]) -and $Grant.Resource -notmatch '\|' -and
+                (Test-AIGovApproved -Value "$($Grant.'App ID')|$($Grant.Resource)|$($Grant.Permission)" -Approved $NameEntries)) {
+                $ByName.Add($Grant)
+                continue
+            }
+            $Grant
+        }
+    )
+    $NameWarning = if ($ByName.Count -gt 0) {
+        "`n`n**Warning:** $($ByName.Count) grant(s) are approved by resource display name, which another app can copy. Replace the name with the resource app ID in AIGOV.ApprovedBlueprintPrincipalGrants.`n`n" +
+        ($ByName | Sort-Object 'Blueprint principal', Resource, Permission | ConvertTo-AIGovMarkdownTable -Property 'App ID', 'Resource', 'Resource app ID', 'Permission')
+    } else { '' }
 
     if ($Findings.Count -gt 0) {
         $Result = @(
             "Found $($Findings.Count) of $($Grants.Count) grant(s) on agent identity blueprint principals that aren't approved."
-            $Findings | Sort-Object 'Blueprint principal', Resource, Permission | ConvertTo-AIGovMarkdownTable -Property 'Blueprint principal', 'App ID', 'Resource', 'Type', 'Permission'
+            $Findings | Sort-Object 'Blueprint principal', Resource, Permission | ConvertTo-AIGovMarkdownTable -Property 'Blueprint principal', 'App ID', 'Resource', 'Resource app ID', 'Type', 'Permission'
         ) -join "`n`n"
-        Add-MtTestResultDetail -Result ($Result + $UnreadText) -Severity 'High'
+        Add-MtTestResultDetail -Result ($Result + $NameWarning + $UnreadText) -Severity 'High'
         return $false
     }
 
@@ -118,6 +140,6 @@ function Test-MPAIGOV1078 {
         return $null
     }
 
-    Add-MtTestResultDetail -Result "Well done. All $($Grants.Count) grant(s) on $($Principals.Count) agent identity blueprint principal(s) are approved."
+    Add-MtTestResultDetail -Result "Well done. All $($Grants.Count) grant(s) on $($Principals.Count) agent identity blueprint principal(s) are approved.$NameWarning"
     return $true
 }

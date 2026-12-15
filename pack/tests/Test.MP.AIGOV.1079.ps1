@@ -5,7 +5,8 @@ function Test-MPAIGOV1079 {
     .DESCRIPTION
     Reads each agent identity's transitiveMemberOf (v1.0), so nested groups count. Membership of a role-assignable
     group always fails (High). Any other group fails (Medium) unless its object ID or display name matches an
-    entry in AIGOV.ApprovedAgentGroups; use object IDs, because display names can repeat.
+    entry in AIGOV.ApprovedAgentGroups; use object IDs. A display name is still accepted for existing lists, but
+    names aren't unique, so the result warns about each membership approved that way.
 
     With no approved list, role-assignable groups still fail; if there are only other memberships, the test skips
     and lists them. Directory roles are left to MT.1209, and agent users to MT.1210.
@@ -67,13 +68,24 @@ function Test-MPAIGOV1079 {
         "`n`nCouldn't read: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; '). These aren't reflected in this result."
     } else { '' }
     $Approved = @($ApprovedGroups | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    # An approved object ID must not match a group that only has that ID as its name.
+    $NameEntries = @($Approved | Where-Object { -not ($_ -as [guid]) })
+    $ByName = [System.Collections.Generic.List[object]]::new()
     $Findings = @(
-        $Memberships | Where-Object {
-            $_.'Role-assignable' -or ($Approved.Count -gt 0 -and
-                -not (Test-AIGovApproved -Value $_.'Group ID' -Approved $Approved) -and
-                -not (Test-AIGovApproved -Value $_.Group -Approved $Approved))
+        foreach ($Membership in $Memberships) {
+            if ($Membership.'Role-assignable') { $Membership; continue }
+            if ($Approved.Count -eq 0 -or (Test-AIGovApproved -Value $Membership.'Group ID' -Approved $Approved)) { continue }
+            if (-not ($Membership.Group -as [guid]) -and (Test-AIGovApproved -Value $Membership.Group -Approved $NameEntries)) {
+                $ByName.Add($Membership)
+                continue
+            }
+            $Membership
         }
     )
+    $NameWarning = if ($ByName.Count -gt 0) {
+        "`n`n**Warning:** $($ByName.Count) membership(s) are approved by group display name, which another group can copy. Replace the name with the group ID in AIGOV.ApprovedAgentGroups.`n`n" +
+        ($ByName | Sort-Object 'Agent identity', Group | ConvertTo-AIGovMarkdownTable -Property 'Agent identity', 'Group', 'Group ID')
+    } else { '' }
 
     if ($Findings.Count -gt 0) {
         $Severity = if ($Findings.'Role-assignable' -contains $true) { 'High' } else { 'Medium' }
@@ -81,7 +93,7 @@ function Test-MPAIGOV1079 {
             "Found $($Findings.Count) agent identity group membership(s) to remove or approve."
             $Findings | Sort-Object 'Agent identity', Group | ConvertTo-AIGovMarkdownTable -Property 'Agent identity', 'Group', 'Group ID', 'Role-assignable'
         ) -join "`n`n"
-        Add-MtTestResultDetail -Result ($Result + $UnreadText) -Severity $Severity
+        Add-MtTestResultDetail -Result ($Result + $NameWarning + $UnreadText) -Severity $Severity
         return $false
     }
 
@@ -100,6 +112,6 @@ function Test-MPAIGOV1079 {
         return $null
     }
 
-    Add-MtTestResultDetail -Result "Well done. All $($Memberships.Count) group membership(s) of $($Identities.Count) agent identities are approved."
+    Add-MtTestResultDetail -Result "Well done. All $($Memberships.Count) group membership(s) of $($Identities.Count) agent identities are approved.$NameWarning"
     return $true
 }

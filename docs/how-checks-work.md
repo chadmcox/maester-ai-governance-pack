@@ -2363,9 +2363,12 @@ A grant on a blueprint principal can be inherited by its agent identities, so re
 them. Reads appRoleAssignments and oauth2PermissionGrants of every agent identity blueprint principal (v1.0),
 for every resource API, and names app roles from the resource service principal.
 
-A grant fails when "blueprint app ID|resource name|permission" doesn't match an entry in
-AIGOV.ApprovedBlueprintPrincipalGrants (wildcards allowed, for example *|Microsoft Graph|User.Read). With no
-approved list the test skips and prints the current grants.
+A grant fails when `blueprint app ID|resource app ID|permission` doesn't match an entry in
+AIGOV.ApprovedBlueprintPrincipalGrants (wildcards allowed, for example
+`*|00000003-0000-0000-c000-000000000000|User.Read` for Microsoft Graph). With no approved list the test skips and
+prints the current grants.
+
+**Fixed Dec 14, 2026 (issue #96):** approvals were matched on the resource display name, which isn't unique. They now bind to the resource `appId`. Old `resource name` entries still work, but the result warns and lists each grant approved that way, so replace them.
 
 MP.AIGOV.1022 reports broad Microsoft Graph permissions; this test covers every grant on every API.
 
@@ -2380,7 +2383,9 @@ Permissions: `Application.Read.All`, `AgentIdentityBlueprintPrincipal.Read.All`,
 
 Reads each agent identity's transitiveMemberOf (v1.0), so nested groups count. Membership of a role-assignable
 group always fails (High). Any other group fails (Medium) unless its object ID or display name matches an
-entry in AIGOV.ApprovedAgentGroups; use object IDs, because display names can repeat.
+entry in AIGOV.ApprovedAgentGroups; use object IDs.
+
+**Fixed Dec 14, 2026 (issue #96):** a group approved only by display name still passes, but the result now warns and lists it, and an approved object ID no longer matches a group that carries that ID as its name.
 
 With no approved list, role-assignable groups still fail; if there are only other memberships, the test skips
 and lists them. Directory roles are left to MT.1209, and agent users to MT.1210.
