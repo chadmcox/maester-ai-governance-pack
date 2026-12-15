@@ -5,7 +5,7 @@ function Test-MPAIGOV1021 {
     .DESCRIPTION
     For every agent or tool in the Copilot catalog that users can reach (not App-kind, blocked or
     allowed-for-no-one packages), reads the per-package audience
-    (allowedUsersAndGroups and acquireUsersAndGroups, resourceType group) and applies the group rules from
+    (allowedUsersAndGroups, acquireUsersAndGroups and sharedWithUsersAndGroups, resourceType group) and applies the group rules from
     chadmcox/Copilot "Agent and Tools Health Check":
       - Medium: an assigned group no longer exists.
       - Medium: an assigned group has fewer than MinOwnerCount owners (default 2).
@@ -67,14 +67,21 @@ function Test-MPAIGOV1021 {
     $Unread = [System.Collections.Generic.List[string]]::new()
     foreach ($Package in $Candidates) {
         try {
-            $Detail = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "copilot/admin/catalog/packages/$($Package.id)" `
-                -Select @('id', 'allowedUsersAndGroups', 'acquireUsersAndGroups')
+            $Detail = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "copilot/admin/catalog/packages/$($Package.id)"
         } catch {
             Write-Verbose "Couldn't read package $($Package.id): $($_.Exception.Message)"
             $Unread.Add([string]$Package.displayName)
             continue
         }
-        $GroupIds = @(@($Detail.allowedUsersAndGroups) + @($Detail.acquireUsersAndGroups) |
+        # A detail with none of the audience collections wasn't evaluated; an empty collection was.
+        $Returned = @('allowedUsersAndGroups', 'acquireUsersAndGroups', 'sharedWithUsersAndGroups' | Where-Object {
+                if ($Detail -is [System.Collections.IDictionary]) { $Detail.Contains($_) } else { $null -ne $Detail -and $null -ne $Detail.PSObject.Properties[$_] }
+            })
+        if ($Returned.Count -eq 0) {
+            $Unread.Add([string]$Package.displayName)
+            continue
+        }
+        $GroupIds = @(@($Detail.allowedUsersAndGroups) + @($Detail.acquireUsersAndGroups) + @($Detail.sharedWithUsersAndGroups) |
                 Where-Object { $_ -and [string]$_.resourceType -eq 'group' -and $_.resourceId } |
                 ForEach-Object { [string]$_.resourceId } | Sort-Object -Unique)
         foreach ($GroupId in $GroupIds) {

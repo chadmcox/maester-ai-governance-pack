@@ -50,6 +50,25 @@ Describe 'Test-MPAIGOV1021' {
         }
     }
 
+    It 'checks a group the agent is only shared with (issue #92)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', $script:Catalog)
+            , @('^copilot/admin/catalog/packages/p1$', [pscustomobject]@{ sharedWithUsersAndGroups = @([pscustomobject]@{ resourceType = 'group'; resourceId = 'gone' }) })
+            , @('^groups/gone', 'throw:Request_ResourceNotFound: 404')
+        )
+        Test-MPAIGOV1021 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'gone.*Group no longer exists' }
+    }
+
+    It 'skips when a detail has none of the audience collections (issue #92)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', $script:Catalog)
+            , @('^copilot/admin/catalog/packages/p1$', [pscustomobject]@{ id = 'p1' })
+        )
+        Test-MPAIGOV1021 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+    }
+
     It 'does not read blocked packages (issue #94)' {
         Set-AIGovGraphRoute @(
             , @('^copilot/admin/catalog/packages$', @([pscustomobject]@{ id = 'p1'; displayName = 'Blocked'; elementTypes = @('DeclarativeAgent'); isBlocked = $true }))

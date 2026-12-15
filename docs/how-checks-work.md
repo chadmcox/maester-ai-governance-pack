@@ -39,6 +39,8 @@ block.
 
 ## MP.AIGOV.1003: Agent is assigned directly to users instead of via a group
 
+**Fixed Dec 14, 2026 (issue #92):** `sharedWithUsersAndGroups` on [`copilotPackageDetail`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagedetail) is now read too, and a detail response with none of the three audience collections counts as not read (partial check or error, never a pass). Not yet confirmed on a live tenant.
+
 **Fixed Dec 14, 2026 (issue #94):** packages that are blocked or allowed for no one are now skipped, as in the other package checks.
 
 > [!NOTE]
@@ -54,7 +56,7 @@ block.
 > beside a finding it notes how many weren't read.
 
 Checks whether an agent is assigned directly to individual users instead of through a group. The
-audience collections (`allowedUsersAndGroups`, `acquireUsersAndGroups`) are only returned by the
+audience collections (`allowedUsersAndGroups`, `acquireUsersAndGroups`, `sharedWithUsersAndGroups`) are only returned by the
 per-package detail call (`GET /copilot/admin/catalog/packages/{id}`) — the list call does not return
 them, so this test reads every package's detail individually. A direct user assignment has no group
 to audit membership through and no single place to see who has access.
@@ -634,6 +636,8 @@ used or changed within 180 days, so the unjudged path is covered by unit tests o
 <a id="mp-aigov-1021"></a>
 
 ## MP.AIGOV.1021: Group an agent or tool is assigned to should exist, have two owners and a description
+
+**Fixed Dec 14, 2026 (issue #92):** `sharedWithUsersAndGroups` on [`copilotPackageDetail`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackagedetail) is now read too, and a detail response with none of the three audience collections counts as not read (partial check or error, never a pass). Not yet confirmed on a live tenant.
 
 **Fixed Dec 14, 2026 (issue #94):** packages that are blocked or allowed for no one are now skipped, as in the other package checks.
 
@@ -1895,7 +1899,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 | Review definitions (100 per page with `$top`/`$skip`) | `GET identityGovernance/accessReviews/definitions` | v1.0 | [List definitions](https://learn.microsoft.com/graph/api/accessreviewset-list-definitions?view=graph-rest-1.0) |
 | `status`, `scope`, `instanceEnumerationScope` | same | v1.0 | [accessReviewScheduleDefinition](https://learn.microsoft.com/graph/api/resources/accessreviewscheduledefinition?view=graph-rest-1.0), [scope query formats](https://learn.microsoft.com/graph/accessreviews-scope-concept) |
 | Active and eligible role assignments | `roleManagement/directory/roleAssignmentScheduleInstances`, `roleEligibilityScheduleInstances` (falls back to `roleAssignments` for active) | v1.0 | [List roleEligibilityScheduleInstances](https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0) |
-| Agent and tool assignment groups | package `allowedUsersAndGroups`, `acquireUsersAndGroups` | v1.0 | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
+| Agent and tool assignment groups | package `allowedUsersAndGroups`, `acquireUsersAndGroups`, `sharedWithUsersAndGroups` | v1.0 | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
 | Spending policy groups | `copilot/costManagement/spendingPolicies/{id}/.../assignedGroups` | **beta** | [List assigned groups](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups) |
 | License | Maester's `Get-MtLicenseInformation EntraID` | | [Access review licensing](https://learn.microsoft.com/entra/id-governance/access-reviews-overview#license-requirements) |
 
