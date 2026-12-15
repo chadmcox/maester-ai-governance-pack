@@ -2,6 +2,16 @@ BeforeAll {
     $script:RepoRoot = Split-Path $PSScriptRoot -Parent
 }
 
+Describe 'Repository workflow' {
+    It 'pins every action to a commit SHA and limits the job run time' {
+        $Workflow = Get-Content (Join-Path $RepoRoot '.github/workflows/test-pack.yml') -Raw
+        $Uses = @([regex]::Matches($Workflow, '(?m)^\s*(?:-\s+)?uses:\s*(\S+)') | ForEach-Object { $_.Groups[1].Value })
+        $Uses.Count | Should -BeGreaterThan 0
+        @($Uses | Where-Object { $_ -notmatch '@[0-9a-f]{40}$' }) | Should -BeNullOrEmpty
+        $Workflow | Should -Match '(?m)^\s+timeout-minutes:\s*\d+'
+    }
+}
+
 Describe 'Repository documentation' {
     It 'keeps local file links and check-detail anchors valid in every Markdown file' {
         $Broken = @(
