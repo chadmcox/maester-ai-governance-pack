@@ -23,7 +23,7 @@ Describe 'Get-AIGovTeamsOrgApp' {
     It 'requests the organization catalog with appDefinitions expanded' {
         Set-Catalog @()
         $null = Get-AIGovTeamsOrgApp
-        Should -Invoke Invoke-MtGraphRequest -Times 1 -ParameterFilter { $RelativeUri -match "distributionMethod eq 'organization'" -and $RelativeUri -match 'appDefinitions' }
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -ParameterFilter { $RelativeUri -eq 'appCatalogs/teamsApps' -and $QueryParameters['$filter'] -eq "distributionMethod eq 'organization'" -and $QueryParameters['$expand'] -match '^appDefinitions\(\$expand=bot;\$select=.+,bot\)$' }
     }
 }
 
@@ -45,7 +45,7 @@ Describe 'Test-MPAIGOV1068' {
     It 'skips when the catalog cannot be read' {
         Mock Invoke-MtGraphRequest { throw 'Forbidden 403' }
         Test-MPAIGOV1068 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Forbidden 403' }
     }
 }
 
@@ -65,8 +65,8 @@ Describe 'Test-MPAIGOV1069' {
         Test-MPAIGOV1069 | Should -Be $true
     }
     It 'skips when the catalog cannot be read' {
-        Mock Invoke-MtGraphRequest { throw 'Forbidden 403' }
+        Mock Invoke-MtGraphRequest { throw '{"error":{"code":"BadRequest","message":"Parsing failed."}}' }
         Test-MPAIGOV1069 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Error: Parsing failed\.$' }
     }
 }
