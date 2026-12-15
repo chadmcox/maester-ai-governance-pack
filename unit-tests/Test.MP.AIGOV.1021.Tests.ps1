@@ -7,6 +7,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageKind.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1021.ps1"
 
     $script:Catalog = @(
@@ -47,6 +48,13 @@ Describe 'Test-MPAIGOV1021' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Severity -eq 'Medium' -and $Result -match 'gone.*Group no longer exists' -and $Result -match 'Has 1 owner' -and $Result -match 'No description'
         }
+    }
+
+    It 'does not read blocked packages (issue #94)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @([pscustomobject]@{ id = 'p1'; displayName = 'Blocked'; elementTypes = @('DeclarativeAgent'); isBlocked = $true }))
+        )
+        Test-MPAIGOV1021 | Should -BeTrue
     }
 
     It 'does not read App-kind packages' {

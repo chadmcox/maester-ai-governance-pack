@@ -6,7 +6,7 @@ function Test-MPAIGOV1003 {
     The audience collections (allowedUsersAndGroups, acquireUsersAndGroups) are only returned by the
     per-package detail call, GET /copilot/admin/catalog/packages/{id} -- the list call does not
     return them, so every package in the catalog needs its own detail request. Flags entries where
-    resourceType eq 'user': a direct user assignment has no group to audit membership through and no
+    resourceType eq 'user' (blocked packages and packages allowed for no one are skipped): a direct user assignment has no group to audit membership through and no
     single place to see who has access. Reading this endpoint may require a Microsoft Agent 365
     license depending on tenant -- validated 2026-11-05 against an F7-licensed test tenant where
     CopilotPackages.Read.All alone was sufficient.
@@ -35,7 +35,11 @@ function Test-MPAIGOV1003 {
 
     try {
         Write-Verbose 'Reading the Copilot package catalog, then each package detail, for direct user assignments.'
-        $Packages = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' -Select @('id', 'displayName'))
+        # Blocked packages and packages allowed for no one can't be used, so they're out of scope.
+        $Packages = @(
+            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' -Select @('id', 'displayName', 'availableTo', 'isBlocked') |
+                Where-Object { $_ -and (Test-AIGovPackageUserAccessible -Package $_) }
+        )
     } catch {
         $ErrorRecord = $_
     }

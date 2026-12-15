@@ -3,7 +3,8 @@ function Test-MPAIGOV1021 {
     .SYNOPSIS
     Finds groups that agents and tools are assigned to that no longer exist or have no one accountable.
     .DESCRIPTION
-    For every agent or tool in the Copilot catalog (not App-kind packages), reads the per-package audience
+    For every agent or tool in the Copilot catalog that users can reach (not App-kind, blocked or
+    allowed-for-no-one packages), reads the per-package audience
     (allowedUsersAndGroups and acquireUsersAndGroups, resourceType group) and applies the group rules from
     chadmcox/Copilot "Agent and Tools Health Check":
       - Medium: an assigned group no longer exists.
@@ -42,7 +43,7 @@ function Test-MPAIGOV1021 {
     try {
         Write-Verbose 'Reading the Copilot package catalog.'
         $Packages = @(
-            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'elementTypes')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'elementTypes', 'availableTo', 'isBlocked')
         )
     } catch {
         $ErrorRecord = $_
@@ -57,7 +58,8 @@ function Test-MPAIGOV1021 {
     }
 
     $Candidates = @($Packages | Where-Object {
-            $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.id) -and (Get-AIGovPackageKind -ElementTypes $_.elementTypes) -ne 'App'
+            $_ -and -not [string]::IsNullOrWhiteSpace([string]$_.id) -and (Get-AIGovPackageKind -ElementTypes $_.elementTypes) -ne 'App' -and
+            (Test-AIGovPackageUserAccessible -Package $_)
         })
 
     # Group ID -> names of the packages assigned to it.

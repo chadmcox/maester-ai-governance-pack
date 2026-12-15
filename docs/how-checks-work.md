@@ -39,6 +39,8 @@ block.
 
 ## MP.AIGOV.1003: Agent is assigned directly to users instead of via a group
 
+**Fixed Dec 14, 2026 (issue #94):** packages that are blocked or allowed for no one are now skipped, as in the other package checks.
+
 > [!NOTE]
 > **Validated** 2026-11-05 against a real Microsoft 365 test tenant (F7-licensed; the package
 > catalog API was reachable with `CopilotPackages.Read.All` alone). The run correctly **Failed**
@@ -277,6 +279,8 @@ total failure skips with `Error` instead of reporting a false pass.
 <a id="mp-aigov-1012"></a>
 
 ## MP.AIGOV.1012: Agent skill should have a clear description, and should not be exposed to Copilot tenant-wide without review
+
+**Fixed Dec 14, 2026 (issue #94):** packages that are blocked or allowed for no one are now skipped, as in the other package checks.
 
 **Fixed Dec 14, 2026 (issue #127):** a package that lists agent skills but returns no readable skill definition now counts as not evaluated, so the check skips instead of passing.
 
@@ -630,6 +634,8 @@ used or changed within 180 days, so the unjudged path is covered by unit tests o
 <a id="mp-aigov-1021"></a>
 
 ## MP.AIGOV.1021: Group an agent or tool is assigned to should exist, have two owners and a description
+
+**Fixed Dec 14, 2026 (issue #94):** packages that are blocked or allowed for no one are now skipped, as in the other package checks.
 
 > [!NOTE]
 > **Live rerun** Nov 18, 2026 **Failed**, reporting seven assigned-group problems. Unlike the prior

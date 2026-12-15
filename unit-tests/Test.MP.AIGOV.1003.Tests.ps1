@@ -1,6 +1,7 @@
 BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1003.ps1"
 
     $script:Catalog = @(
@@ -52,6 +53,13 @@ Describe 'Test-MPAIGOV1003' {
         )
         Test-MPAIGOV1003 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "1 of 2 package\(s\) couldn't be read" }
+    }
+
+    It 'ignores direct users on a blocked package (issue #94)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @(@{ id = 'p1'; displayName = 'Blocked'; isBlocked = $true }))
+        )
+        Test-MPAIGOV1003 | Should -Be $true
     }
 
     It 'skips with an error when no package detail can be read' {
