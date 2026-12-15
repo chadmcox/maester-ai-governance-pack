@@ -701,6 +701,8 @@ Application permissions (including ones agent identities inherit from their blue
 delegated grants are both read. User-consented grants are `MP.AIGOV.1019`. The high-privilege list is
 chadmcox/Copilot's, not Microsoft's: Microsoft's guidance is least privilege, with no fixed list.
 
+**Fixed Dec 14, 2026 (issue #119):** delegated `User.ReadWrite` is no longer treated as high impact. It lets an app read and update only the [signed-in user's own profile](https://learn.microsoft.com/graph/permissions-reference#userreadwrite). `User.ReadWrite.All` still is.
+
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1023"></a>
@@ -2350,6 +2352,8 @@ Permissions: `Application.Read.All`, `AgentIdentity.Read.All`, `AgentIdentityBlu
 Reads each blueprint's inheritablePermissions (v1.0). For entries that list scopes (kind enumerated), a scope
 fails when Test-AIGovHighImpactScope treats it as high impact and it doesn't match an entry in
 AIGOV.ApprovedInheritableScopes.
+
+**Fixed Dec 14, 2026 (issue #119):** delegated `User.ReadWrite` is no longer treated as high impact. It lets an app read and update only the [signed-in user's own profile](https://learn.microsoft.com/graph/permissions-reference#userreadwrite). `User.ReadWrite.All` still is.
 
 Entries that inherit every scope (kind allAllowed) are MT.1211 and aren't reported here. A scope is only
 inherited when it is also granted to the blueprint principal; this test reports the configuration.

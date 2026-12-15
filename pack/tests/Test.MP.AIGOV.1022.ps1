@@ -123,7 +123,8 @@ function Test-MPAIGOV1022 {
             }
         }
 
-        $High = @($Permissions | Where-Object { $_.Name -notin $HighRiskScopes -and $_.Name -match $HighPrivilegePattern } |
+        # Delegated User.ReadWrite only covers the signed-in user's own profile.
+        $High = @($Permissions | Where-Object { $_.Name -notin $HighRiskScopes -and $_.Name -ne 'User.ReadWrite' -and $_.Name -match $HighPrivilegePattern } |
                 ForEach-Object { "$($_.Name) ($($_.Type))" } | Sort-Object -Unique)
         $Broad = @($Permissions | Where-Object { $_.Name -notin $HighRiskScopes -and $_.Name -notmatch $HighPrivilegePattern -and $_.Name -match '\.ReadWrite\.All$' } |
                 ForEach-Object { "$($_.Name) ($($_.Type))" } | Sort-Object -Unique)
