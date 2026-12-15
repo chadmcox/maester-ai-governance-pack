@@ -10,7 +10,8 @@ One object per tenant-built agent package, with these signals:
 - Autonomy: an MCP tool marked destructive or open-world (package detail), or generative orchestration (Power
   Platform inventory).
 - Data: an MCP server in the package, or enabled connector operations, maker-provided credentials or web search
-  (inventory; preview fields).
+  (inventory; preview fields). Maker-provided credentials means connectionIdSharedByMaker is set or connectionProvider
+  is anything other than 'User' or 'End user'. An enabled operation with neither value is listed in NotRead.
 
 Tier (this pack's suggestion, not a Microsoft rating):
 - High: Reach, and Data or a destructive or open-world tool. Generative orchestration alone doesn't make High.
@@ -121,7 +122,13 @@ Get-GraphPage $Base |
 
             $Operations = @($Agent.connectors | ForEach-Object { $_.operations } | Where-Object { $_ -and $_.isEnabled -ne $false })
             if ($Operations.Count -gt 0 -or @($Agent.connectors | Where-Object { $_ -and -not $_.operations }).Count -gt 0) { $Data.Add('connectors') }
-            if ($Operations | Where-Object connectionProvider -EQ 'Maker') { $Data.Add('maker credentials') }
+            # Same rule as MP.AIGOV.1059: a shared connection, or any provider other than the signed-in user.
+            foreach ($Operation in $Operations) {
+                $Provider = [string]$Operation.connectionProvider
+                if ([string]$Operation.connectionIdSharedByMaker -or ($Provider -and $Provider -notin 'User', 'End user')) {
+                    $Data.Add('maker credentials')
+                } elseif (-not $Provider) { $NotRead.Add('connection provider') }
+            }
 
             if ($null -eq $Agent.webSearch -or '' -eq [string]$Agent.webSearch) { $NotRead.Add('web search') }
             elseif ([System.Convert]::ToBoolean($Agent.webSearch)) { $Data.Add('web search') }
