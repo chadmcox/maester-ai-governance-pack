@@ -41,6 +41,11 @@ Describe 'Get-AIGovCopilotStudioAgent' {
         $Inventory.Agents.Count | Should -Be 1
         $Inventory.Environments.Count | Should -Be 1
     }
+    It 'keeps id and orders by it so Resource Graph can page past 1,000 rows (issue #128)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @()
+        $null = Get-AIGovCopilotStudioAgent
+        Should -Invoke Invoke-MtAzureResourceGraphRequest -Times 2 -ParameterFilter { $Query -match '\| project id,' -and $Query -match '\| order by id asc' }
+    }
 }
 
 Describe 'Shared skip behavior (1057-1060)' {

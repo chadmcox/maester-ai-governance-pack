@@ -1719,6 +1719,12 @@ the default environment, so zero environments means the identity can't see the t
 passing on an empty inventory. The inventory shows the published version, refreshes within about 20 minutes and leaves
 out V1 (Power Virtual Agents) agents.
 
+**Fixed Dec 14, 2026 (issue #128):** the pack's Resource Graph queries now keep `id` and order by it. Resource Graph
+returns a skip token only when `id` is in the output, so more than 1,000 rows could be cut without notice
+([paging](https://learn.microsoft.com/azure/governance/resource-graph/concepts/paging-results)). This applies to the
+environment and agent queries, the AI account queries, `tools/Get-AgentRiskTier.ps1` and MP.AIGOV.1080. Not
+reproduced in a tenant with more than 1,000 rows.
+
 Data source facts are from Microsoft Learn: [Copilot Studio agent inventory](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory)
 and [Power Platform inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api).
 
@@ -2374,6 +2380,9 @@ agent identity or agent user:
 Needs Reader at the scopes to check. Only direct assignments are matched: a role held through a group isn't
 found (see MP.AIGOV.1079 for memberships). Eligible (PIM) assignments that aren't active aren't read, and
 custom roles aren't evaluated. If management groups can't be read, a run with no findings is skipped.
+
+**Fixed Dec 14, 2026 (issue #128):** the role assignment query now keeps `id` and orders by it, so more than 1,000
+assignments are paged instead of cut.
 
 Permissions: `Application.Read.All`, `User.Read.All`. Azure Reader at the scopes to check.
 

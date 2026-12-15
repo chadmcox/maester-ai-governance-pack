@@ -49,6 +49,7 @@ Resources
     disableLocalAuth = tobool(properties.disableLocalAuth),
     publicNetworkAccess = tostring(properties.publicNetworkAccess),
     defaultAction = tostring(properties.networkAcls.defaultAction)
+| order by id asc
 '@
 
     try {
