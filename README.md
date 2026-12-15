@@ -11,7 +11,7 @@ repo root. [`unit-tests/`](unit-tests/) holds this repo's own Pester unit tests 
 the installed pack -- see the comment in
 [`.github/workflows/test-pack.yml`](.github/workflows/test-pack.yml) for why.
 
-Requires PowerShell 7.4 or later and Maester 3.0 or later. All 81 checks are Preview. After installing and
+Requires PowerShell 7.4 or later and Maester 3.0 or later. All 82 checks are Preview. After installing and
 connecting the services you need, include Preview and long-running checks explicitly:
 
 ```powershell
@@ -35,7 +35,7 @@ $Tests = Invoke-Pester -Path .\unit-tests -PassThru
 if ($Tests.Result -ne 'Passed' -or $Tests.TotalCount -eq 0) { throw 'Repository validation failed.' }
 ```
 
-The suite covers all 81 check functions, shared helpers and all four scripts in `tools/`. It also checks
+The suite covers all 82 check functions, shared helpers and all four scripts in `tools/`. It also checks
 local Markdown links, check-detail anchors, the README check index and manifest settings index. Offline
 coverage does not prove that a live API, tenant permission, license or service connection works. Historical
 tenant results below were not rerun by these tests; remaining live gaps are kept explicit.
@@ -144,7 +144,7 @@ packages users can reach: a package that is blocked (`isBlocked`) or allowed for
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 
-**Connections.** Tests 1002–1042 need only Microsoft Graph. Twenty-three tests reach other services Maester already
+**Connections.** 56 tests need only Microsoft Graph. 26 tests reach other services Maester already
 connects to; they skip when that service isn't connected:
 
 ```powershell
@@ -185,13 +185,13 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
-**Settings.** Twenty-seven tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** 27 tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
 | `AIGOV.MaxSpendingPolicyMembers` | `5000` unique members (`0` = no cap); a clean run past the cap skips as partial coverage | MP.AIGOV.1032 |
 | `AIGOV.MaxAiAdminRoleHolders` | `3` | MP.AIGOV.1034 |
-| `AIGOV.ExcludedAgentPlatforms` | empty; review the platform counts in the result, then list platforms whose agents run as the signed-in user | MP.AIGOV.1037 |
+| `AIGOV.ExcludedAgentPlatforms` | empty; review the platform counts in the result, then list platforms whose agents run as the signed-in user | MP.AIGOV.1037, MP.AIGOV.1052 |
 | `AIGOV.McpToolBaseline` | empty (test skips and prints current fingerprints) | MP.AIGOV.1038 |
 | `AIGOV.McpSteeringPatterns` | 8 built-in patterns | MP.AIGOV.1039 |
 | `AIGOV.MinimumAiAuditRetention` | `TwelveMonths` | MP.AIGOV.1044 |
