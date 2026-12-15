@@ -32,7 +32,7 @@ Findings from readable accounts are still reported, with a note. A partial resul
 | 1044 | Organization Configuration (Purview role) | [Learn names it for creating and changing retention policies](https://learn.microsoft.com/purview/audit-log-retention-policies#before-you-create-an-audit-log-retention-policy) and names no read-only role |
 | 1045–1048, 1056 | Reader on subscriptions | What the checks' skip messages ask for |
 | 1049–1051 | SharePoint Administrator | [Get-SPOTenant](https://learn.microsoft.com/powershell/module/microsoft.online.sharepoint.powershell/get-spotenant?view=sharepoint-ps) requires it |
-| 1054 | Security Reader or Global Reader | What the check's skip message asks for. A service principal needs Reader on `/providers/Microsoft.aadiam`, as in [Maester's setup](https://maester.dev/docs/installation) |
+| 1054 | Security Reader or Global Reader | What the check's skip message asks for. A service principal needs Reader on `/providers/Microsoft.aadiam`, as in [Maester's setup](https://maester.dev/docs/sections/create-entra-app#optional-grant-permissions-to-azure) |
 
 <a id="agent-id-permissions"></a>
 
