@@ -1787,10 +1787,17 @@ shared the agent with the whole tenant, even if an admin didn't approve it. The 
 
 ## MP.AIGOV.1059: Published Copilot Studio agents should not run connector operations on the maker's credentials
 
-Flags published agents with an enabled connector operation whose `connectionProvider` is `Maker` (the maker set the
-connection at authoring time, so every user acts with the maker's access). Operations where the end user supplies the connection pass (`connectionProvider` is `End user` in a live tenant; Microsoft's
-reference says `User`). The result is a review list, not proof of a misconfiguration: a shared service account can be intended. The
-per-operation fields are preview, and an agent with more than 200 operations of one type shows a random 200.
+Flags published agents with an enabled connector operation on a maker connection (the maker set it at authoring time,
+so every user acts with the maker's access): `connectionIdSharedByMaker` is set, or `connectionProvider` is anything
+other than `User` or `End user`. A live tenant returns `End user` for the end-user case; Microsoft's
+[reference](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory#connector-properties) says `User`
+and `Maker`, and the live maker value hasn't been seen. The result is a review list, not proof of a misconfiguration: a
+shared service account can be intended. The per-operation fields are preview.
+
+**Fixed Dec 14, 2026 (issue #90):** only the exact value `Maker` used to fail, and the 200-item limit was ignored. With
+no findings, the run is now a partial skip when an enabled operation has neither value, or when fewer operations or
+connectors are listed than `capabilitiesCounts` says are configured (the inventory shows a random 200 of more than 200).
+How `capabilitiesCounts` compares with the list on an agent with connectors hasn't been checked in a live tenant.
 
 **Compared with MT.1118:** the same finding from a different source. Core flags a connector tool with a `connectionReference` and no `mode: Invoker` in the agent's Dataverse data, drafts included.
 

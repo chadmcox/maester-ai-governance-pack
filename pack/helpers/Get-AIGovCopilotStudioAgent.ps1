@@ -47,6 +47,7 @@ PowerPlatformResources
     ownerId = tostring(p.ownerId), createdIn = tostring(p.createdIn), authentication = tostring(p.authentication),
     lastPublishedAt = tostring(p.lastPublishedAt), channels = p.channels,
     entireTenant = tobool(p.sharedWithViewers.entireTenant), connectors = p.powerPlatformConnectors,
+    capabilitiesCounts = p.capabilitiesCounts,
     isQuarantined = tobool(p.isQuarantined), managedSolution = tobool(p.isManaged),
     webSearchKnowledge = tobool(p.isWebSearchEnabledForKnowledge), entraAgentId = tostring(p.entraAgentId)
 | order by id asc

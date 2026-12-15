@@ -138,6 +138,39 @@ Describe 'Test-MPAIGOV1059' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'user' -Connectors (New-Connector 'User'))
         Test-MPAIGOV1059 | Should -Be $true
     }
+    It 'passes for the live end-user value (issue #90)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'user' -Connectors (New-Connector 'End user'))
+        Test-MPAIGOV1059 | Should -Be $true
+    }
+    It 'fails for a provider value it does not know' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'odd' -Connectors (New-Connector 'Author'))
+        Test-MPAIGOV1059 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Author' }
+    }
+    It 'fails when a maker connection ID is shared, whatever the provider says' {
+        $Connectors = @(New-Connector 'User')
+        $Connectors[0].operations[0].connectionIdSharedByMaker = '11112222-3333-4444-5555-666677778888'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'shared' -Connectors $Connectors)
+        Test-MPAIGOV1059 | Should -Be $false
+    }
+    It 'skips as partial when an enabled operation has no provider' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'blank' -Connectors (New-Connector ''))
+        Test-MPAIGOV1059 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'no connection provider' -and $SkippedCustomReason -match 'blank' }
+    }
+    It 'skips as partial when the operation list is capped' {
+        $Agent = New-Agent 'big' -Connectors (New-Connector 'User')
+        $Agent.capabilitiesCounts = @{ distinctPowerPlatformConnectors = 1; distinctPowerPlatformConnectorsOperations = 201 }
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Agent)
+        Test-MPAIGOV1059 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'big' }
+    }
+    It 'passes when every configured operation is listed' {
+        $Agent = New-Agent 'all' -Connectors (New-Connector 'User')
+        $Agent.capabilitiesCounts = @{ distinctPowerPlatformConnectors = 1; distinctPowerPlatformConnectorsOperations = 1 }
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Agent)
+        Test-MPAIGOV1059 | Should -Be $true
+    }
     It 'ignores a disabled maker operation' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'off' -Connectors (New-Connector 'Maker' -Enabled $false))
         Test-MPAIGOV1059 | Should -Be $true

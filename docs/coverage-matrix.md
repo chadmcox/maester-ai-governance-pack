@@ -313,7 +313,7 @@ service principal with Azure read access sees the table. Each test skips when no
 |---|---|---|---|---|
 | R4-1 | Published agent with authentication `None` | `MP.AIGOV.1057` | `microsoft.copilotstudio/agents` `properties.authentication`, `lastPublishedAt` | NIST 800-53 IA-2 |
 | R4-2 | Published agent shared with the entire tenant | `MP.AIGOV.1058` | `properties.sharedWithViewers.entireTenant` (preview field) | NIST 800-53 AC-6 |
-| R4-3 | Connector operation on a maker-supplied connection | `MP.AIGOV.1059` | `properties.powerPlatformConnectors[].operations[].connectionProvider` (preview field) | NIST 800-53 AC-6 |
+| R4-3 | Connector operation on a maker-supplied connection | `MP.AIGOV.1059` | `properties.powerPlatformConnectors[].operations[].connectionProvider` and `connectionIdSharedByMaker`, `properties.capabilitiesCounts` (preview fields) | NIST 800-53 AC-6 |
 | R4-4 | Agent in the default or an unmanaged environment | `MP.AIGOV.1060` | agent `environmentId` joined to `microsoft.powerplatform/environments` `environmentType`, `isManaged` | NIST 800-53 CM-7 |
 
 Copilot Settings API (`api.powerplatform.com/copilotgovernance`, version 2024-10-01), discovery run Dec 1, 2026 as a

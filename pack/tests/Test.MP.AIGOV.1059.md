@@ -2,6 +2,8 @@ When a Copilot Studio agent's tool uses the maker's connection, every user who t
 
 In GCC and GCC High the inventory leaves out some agent types, and in DoD it has none, so the check doesn't pass there: with no findings it's skipped as a partial check. Set `Environment.Cloud` to `GCC` in your Maester config for a GCC tenant.
 
+An operation is listed when `connectionIdSharedByMaker` is set or `connectionProvider` is anything other than `User` or `End user`. With no findings, the check is skipped as a partial check when an enabled operation has neither value, or when the inventory lists fewer operations than `capabilitiesCounts` says are configured.
+
 #### Remediation action
 
 For each listed agent, open **Tools**, select the connector operation and change **Authentication** to **User credentials** so each user signs in with their own access. Where a shared connection is needed, use a dedicated service account with the least access the agent needs, and keep a record of who approved it. Managed environments can also limit who can share connections.
