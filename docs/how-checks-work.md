@@ -391,19 +391,24 @@ check the policy configuration rather than the audience that configuration appli
 > well-formed negative, not evidence the overlap condition can't occur — a tenant that assigns a
 > group to two policies with different per-user limits would be flagged.
 
-When more than one spending policy applies to a person, the most permissive one is enforced: the higher
-limit applies, and limits from overlapping policies aren't added together. A lower per-user cap in an
-overlapping policy therefore does nothing for the people it overlaps with.
+**Fixed Dec 14, 2026 (issue #83):** the check follows Microsoft's
+[identity-based policy precedence](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits#understand-how-user-or-identity-based-spending-policies-apply-to-users).
+Before, an unlimited per-user limit always won and policies for different services were compared. It now reads each
+policy's `serviceSettings`, compares policies only for a service they share, and picks the one that applies:
+highest per-user limit, then largest overall policy limit, then newest. A policy with no per-user limit is compared
+by its overall policy limit. Not yet validated live.
 
+The other policies' settings aren't combined, so their lower caps do nothing for the people they overlap with.
 This test reads every enabled spending policy. For each group in an enabled group-scoped policy, plus the
-"All users" audience of any enabled all-users policy, it lists every policy that applies, works out the
-effective per-user limit (Unlimited beats any cap; otherwise the highest cap wins) and reports:
+"All users" audience of any enabled all-users policy, it works out which policy applies for each service:
 
 | Severity | Condition |
 | --- | --- |
-| High | A policy's per-user cap is overridden by a policy with an unlimited per-user limit. |
-| Medium | A policy's per-user cap is overridden by a policy with a higher per-user cap. |
-| Low | Redundant overlap (two or more group-scoped policies with the same limit), or limits that can't be compared (missing, unreadable, or in different units). |
+| High | A policy's cap is overridden by a policy with no per-user limit and no overall limit. |
+| Medium | A policy's cap is overridden by a policy with a higher value. |
+| Low | Redundant overlap (two or more group-scoped policies with the same value), or values that can't be compared (missing, unreadable, or in different units). |
+
+A policy whose services or groups can't be read, or that returns no enabled service, leaves the check partial.
 
 A group-scoped policy that is **more** permissive than an all-users base policy is the normal tiering
 pattern (for example, everyone gets 100 credits and a pilot group gets 1,000) and is not reported.
