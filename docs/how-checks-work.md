@@ -1089,11 +1089,13 @@ unregistered agents); NIST 800-53 CM-8; AI RMF GOVERN 1.6.
 
 ## MP.AIGOV.1038: MCP tools should match the definitions you approved
 
+**Fixed Dec 14, 2026 (issue #95):** the fingerprint now includes the MCP server's scheme and host and its `authorization.type`, so moving a tool to another server or changing its authentication is drift. Fingerprints made before this date no longer match: every tool in an older baseline shows as **Changed** once. Review the tools and save the new fingerprints.
+
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 Detects MCP tools that changed after you approved them (a "rug pull"). Reads every MCP tool in Copilot catalog
-packages users can reach, fingerprints each tool's name, description, input schema and annotations with SHA-256, and
-compares them with the baseline in the `AIGOV.McpToolBaseline` setting.
+packages users can reach, fingerprints each tool's name, description, input schema, annotations, server scheme and host,
+and authorization type with SHA-256, and compares them with the baseline in the `AIGOV.McpToolBaseline` setting.
 
 - **Changed:** a baseline tool whose fingerprint differs. (Medium)
 - **New:** a reachable tool that isn't in the baseline. (Medium)

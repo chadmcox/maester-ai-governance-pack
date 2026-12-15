@@ -7,7 +7,7 @@ function Get-AIGovMcpTool {
     AgentConnectors element definition (a JSON string) for
     toolSource.remoteMcpServer.mcpToolDescription.tools, the same path MP.AIGOV.1008, 1011 and 1016
     read. Each tool row carries PackageId, PackageName, ServerUrl, ToolName, Description,
-    InputSchema, Annotations and Failed = $false.
+    AuthType, InputSchema, Annotations and Failed = $false.
 
     A package whose detail call fails, whose definition can't be parsed, or whose remote server
     has no tool definitions yields a row with Failed = $true, so missing metadata is not a pass.
@@ -63,6 +63,7 @@ function Get-AIGovMcpTool {
                 @{ n = 'PackageId'; e = { $PackageId } },
                 @{ n = 'PackageName'; e = { $PackageName } },
                 @{ n = 'ServerUrl'; e = { [string]$Server.mcpServerUrl } },
+                @{ n = 'AuthType'; e = { [string]$Server.authorization.type } },
                 @{ n = 'ToolName'; e = { [string]$_.name } },
                 @{ n = 'Description'; e = { [string]$_.description } },
                 @{ n = 'InputSchema'; e = { $_.inputSchema } },
