@@ -1641,6 +1641,8 @@ exported. The fail branch is validated live.
 
 **Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
 
+**Fixed Dec 14, 2026 (issue #80):** the query read the display name from `Name` only. The [table reference](https://learn.microsoft.com/defender-xdr/advanced-hunting-agentsinfo-table) calls it `AgentName`, while the [local agents article](https://learn.microsoft.com/defender-endpoint/discover-local-ai-agents) uses `Name`, so the query now reads whichever exists, as MP.AIGOV.1052 and 1053 do.
+
 Finds local AI agents on devices that act on their own. Runs Microsoft's documented advanced hunting query on the
 `AgentsInfo` table for `Platform == "LocalAgents"` (latest record per agent) and reads
 `RawAgentInfo.localAgentMetadata`:

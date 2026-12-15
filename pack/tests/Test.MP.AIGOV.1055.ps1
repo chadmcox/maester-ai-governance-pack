@@ -41,10 +41,11 @@ function Test-MPAIGOV1055 {
     $Query = @'
 AgentsInfo
 | where Platform == "LocalAgents"
-| summarize arg_max(Timestamp, Name, Version, LifecycleStatus, RawAgentInfo) by AgentId
+| summarize arg_max(Timestamp, *) by AgentId
+| extend AgentName_ = tostring(column_ifexists("AgentName", column_ifexists("Name", "")))
 | where LifecycleStatus !in~ ("Deleted", "Uninstalled")
 | extend Meta = todynamic(RawAgentInfo).localAgentMetadata
-| project AgentId, Agent = Name, Version,
+| project AgentId, Agent = AgentName_, Version,
     Vendor = tostring(Meta.vendor), Process = tostring(Meta.relatedProcess),
     Device = tostring(Meta.deviceName), Account = tostring(Meta.accountName),
     AutoApprove = tostring(Meta.autoApprove), TrustedProcess = tostring(Meta.trustedProcess)

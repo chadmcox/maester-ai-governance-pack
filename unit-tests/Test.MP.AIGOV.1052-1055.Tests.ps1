@@ -200,6 +200,18 @@ Describe 'Test-MPAIGOV1055' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match "1 local agent\(s\) didn't report both" }
     }
 
+    It 'reads AgentName or Name, whichever the tenant has (issue #80)' {
+        Mock Invoke-MtGraphSecurityQuery { @() }
+        Test-MPAIGOV1055
+        Should -Invoke Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'column_ifexists\("AgentName", column_ifexists\("Name"' -and $Query -notmatch 'arg_max\(Timestamp, Name' }
+    }
+
+    It 'skips with Error when the query fails (issue #80)' {
+        Mock Invoke-MtGraphSecurityQuery { throw "Failed to resolve scalar expression named 'Name'" }
+        Test-MPAIGOV1055 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+    }
+
     It 'passes when there are no local agents' {
         Mock Invoke-MtGraphSecurityQuery { @() }
         Test-MPAIGOV1055 | Should -Be $true
