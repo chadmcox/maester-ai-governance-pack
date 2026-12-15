@@ -3,19 +3,11 @@ function Test-MPAIGOV1007 {
     .SYNOPSIS
     Finds custom or external (non-Microsoft-published) packages available or deployed tenant-wide.
     .DESCRIPTION
-    A package is Microsoft-published when its `type` property equals 'firstParty' (case-insensitive).
-    chadmcox/Copilot's Get-AgentToolsHealth.ps1 compares `type` against the literal 'microsoft', but
-    live validation against the test tenant (2026-11-05) showed the API actually returns 'firstParty'
-    or 'thirdParty' -- never the literal 'microsoft' -- so that comparison would misclassify every
-    Microsoft-published package (observed: "Sales", "Service", "Frontline Agent (Preview)", all
-    `type: firstParty`, `publisher: Microsoft Corporation`) as custom/external. This test uses the
-    observed value instead. Any `type` other than 'firstParty', including a blank or null one, is
-    treated as custom/external. If `type` itself is missing, falls back to an explicit publisher
-    allowlist (Microsoft Corporation, Microsoft, Microsoft 365, Microsoft Copilot Studio) as a
-    secondary signal only. Office add-ins and tabs
-    ("App"-kind packages, matched the same way as Get-PackageKind in that script: elementTypes without
-    declarativeAgent/declarativeCopilot/customEngine/bot/agentMetadata/superAppAgent/agenticUserTemplate/
-    skill/connector/mcp/plugin/action) are out of scope and excluded
+    A package is Microsoft-published when its `type` is 'microsoft' (the value Learn's packageType enum
+    documents: microsoft, external, shared, custom) or 'firstParty' (the value observed on a test tenant
+    on 2026-11-05). Any other type is custom or external. If `type` is missing, falls back to a short list
+    of Microsoft publisher names. Both rules are in Test-AIGovCustomPackage. Office add-ins and tabs
+    ("App"-kind packages, per Get-AIGovPackageKind) are out of scope and excluded
     before the custom/external check runs. Flags any remaining non-Microsoft-published package where
     availableTo indicates allowedForAll or deployedTo indicates acquiredForAll: a custom or external
     agent or tool should go through deliberate, scoped rollout, not everyone-by-default. Reading this
@@ -34,6 +26,7 @@ function Test-MPAIGOV1007 {
         Area         = 'ai',
         ResourceType = 'Agent',
         Severity     = 'High',
+        Control      = 'nist-800-53-r5:AC-6',
         Permission   = 'Graph:Application:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
@@ -42,10 +35,6 @@ function Test-MPAIGOV1007 {
     [CmdletBinding()]
     [OutputType([bool])]
     param()
-
-    # Fallback only -- used when a package's `type` property is missing. Primary signal is `type -ne
-    # 'microsoft'`, matching chadmcox/Copilot's Get-AgentToolsHealth.ps1.
-    $MicrosoftPublishedPublishers = @('Microsoft Corporation', 'Microsoft', 'Microsoft 365', 'Microsoft Copilot Studio')
 
     try {
         Write-Verbose 'Reading the Copilot package catalog for tenant-wide custom or external packages.'
@@ -66,25 +55,10 @@ function Test-MPAIGOV1007 {
 
     $TenantWideCustom = [System.Collections.Generic.List[pscustomobject]]::new()
     foreach ($Package in $Packages) {
-        # Same kind test as Get-PackageKind in chadmcox/Copilot's Get-AgentToolsHealth.ps1: a package
-        # whose elementTypes don't look like an agent or a tool is an "App" (Office add-in/tab) and is
-        # out of scope for this check.
-        $ElementTypeText = @($Package.elementTypes) -join ' '
-        # The catalog reports declarative agents as DeclarativeCopilots and Copilot Studio agents shared in the
-        # tenant as AgentMetadatas; without these, an agent shared with everyone was skipped as an App.
-        $IsAgentOrTool = $ElementTypeText -match '(?i)declarativeAgent|declarativeCopilot|customEngine|bot|agentMetadata|superAppAgent|agenticUserTemplate|skill|connector|mcp|plugin|action'
-        if (-not $IsAgentOrTool) { continue }
-
-        $Type = [string]$Package.type
+        # Apps (Office add-ins, tabs) are neither agents nor tools.
+        if ((Get-AIGovPackageKind -ElementTypes $Package.elementTypes) -eq 'App') { continue }
+        if (-not (Test-AIGovCustomPackage -Package $Package)) { continue }
         $Publisher = [string]$Package.publisher
-        if ([string]::IsNullOrWhiteSpace($Type)) {
-            $IsCustom = $Publisher -notin $MicrosoftPublishedPublishers
-        } else {
-            # -ne is case-insensitive in PowerShell. Observed live value for Microsoft-published
-            # packages is 'firstParty' (not the literal 'microsoft' in chadmcox/Copilot's script).
-            $IsCustom = $Type -ne 'firstParty'
-        }
-        if (-not $IsCustom) { continue }
 
         # A blocked package can't be used even if it's still marked available to everyone.
         if (-not (Test-AIGovPackageUserAccessible -Package $Package)) { continue }

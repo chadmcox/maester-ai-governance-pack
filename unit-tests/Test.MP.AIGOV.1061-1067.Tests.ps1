@@ -63,6 +63,7 @@ Describe 'Test-MPAIGOV1061' {
     }
     It 'skips as partial when one owner cannot be read and the rest are active (issue #78)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Owner 'o1'), (New-Agent 'b' -Owner 'o2'))
+        Mock Invoke-MtGraphRequest { throw 'unexpected lookup' }
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'users/o1' } { @{ id = 'o1'; accountEnabled = $true } }
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'users/o2' } { throw '503 Service Unavailable' }
         Test-MPAIGOV1061 | Should -BeNullOrEmpty
@@ -287,6 +288,7 @@ Describe 'Test-MPAIGOV1067' {
     }
     It 'skips as partial when one identity cannot be read and the rest are active (issue #78)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Identity 'i1'), (New-Agent 'b' -Identity 'i2'))
+        Mock Invoke-MtGraphRequest { throw 'unexpected lookup' }
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'servicePrincipals/i1' } { @{ id = 'i1'; accountEnabled = $true } }
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'servicePrincipals/i2' } { throw '503 Service Unavailable' }
         Test-MPAIGOV1067 | Should -BeNullOrEmpty
@@ -324,11 +326,11 @@ Describe 'US government clouds (1061-1067, issue #116)' {
     }
 
     It 'skips <Name> as partial in GCC High when there are no findings' -ForEach @(
-        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } }, 
-        @{ Name = '1062'; Run = { Test-MPAIGOV1062 } }, 
-        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } }, 
-        @{ Name = '1064'; Run = { Test-MPAIGOV1064 } }, 
-        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } }, 
+        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } },
+        @{ Name = '1062'; Run = { Test-MPAIGOV1062 } },
+        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } },
+        @{ Name = '1064'; Run = { Test-MPAIGOV1064 } },
+        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } },
         @{ Name = '1067'; Run = { Test-MPAIGOV1067 } }
     ) {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a') -Cloud 'GCCHigh'
@@ -337,11 +339,11 @@ Describe 'US government clouds (1061-1067, issue #116)' {
     }
 
     It 'skips <Name> in DoD instead of saying there are no agents' -ForEach @(
-        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } }, 
-        @{ Name = '1062'; Run = { Test-MPAIGOV1062 } }, 
-        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } }, 
-        @{ Name = '1064'; Run = { Test-MPAIGOV1064 } }, 
-        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } }, 
+        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } },
+        @{ Name = '1062'; Run = { Test-MPAIGOV1062 } },
+        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } },
+        @{ Name = '1064'; Run = { Test-MPAIGOV1064 } },
+        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } },
         @{ Name = '1067'; Run = { Test-MPAIGOV1067 } }
     ) {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @() -Cloud 'DoD'
@@ -353,5 +355,39 @@ Describe 'US government clouds (1061-1067, issue #116)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a' -Owner '') -Cloud 'GCCHigh'
         Test-MPAIGOV1061 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No owner' -and $Result -match 'weren''t evaluated' }
+    }
+}
+
+Describe 'Test-MPAIGOV1067 legacy and Agent Builder agents (issue #89)' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'reports an app-registration-only agent as a legacy identity to migrate' {
+        $Legacy = New-Agent 'old' -Identity ''
+        $Legacy.entraAppId = 'app1'
+        $Legacy.createdIn = 'Copilot Studio'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Legacy)
+        Test-MPAIGOV1067 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Legacy app registration - migrate' -and $Result -notmatch 'No identity' }
+    }
+    It 'does not judge Agent Builder agents, and names them' {
+        $Built = New-Agent 'builder' -Identity ''
+        $Built.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built, (New-Agent 'b'))
+        Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $true } }
+        Test-MPAIGOV1067 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "Agent Builder agent\(s\) have no identity properties and weren't judged: builder" }
+    }
+    It 'passes and says so when only Agent Builder agents are published' {
+        $Built = New-Agent 'builder' -Identity ''
+        $Built.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built)
+        Test-MPAIGOV1067 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "weren't judged" }
+    }
+    It 'does not pass with only Agent Builder agents where the inventory has gaps (issue #116)' {
+        $Built = New-Agent 'builder' -Identity ''
+        $Built.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built) -Cloud 'GCCHigh'
+        Test-MPAIGOV1067 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'builder' }
     }
 }

@@ -138,9 +138,9 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
-**Scope of the connector checks.** MP.AIGOV.1007, 1008, 1010, 1011, 1016, 1038, 1039 and 1087 only report on catalog
+**Scope of the connector checks.** MP.AIGOV.1003, 1007, 1008, 1010, 1011, 1012, 1016, 1021, 1038, 1039 and 1087 only report on catalog
 packages users can reach: a package that is blocked (`isBlocked`) or allowed for no one
-(`availableTo = allowedForNone`) is skipped, and the result says how many were skipped. MP.AIGOV.1033
+(`availableTo = allowedForNone`) is skipped. The connector results say how many were skipped. MP.AIGOV.1033
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 
@@ -185,7 +185,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
-**Settings.** Twenty-five tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** Twenty-seven tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -198,6 +198,7 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.RequireIndirectAttackFilter` | `false`; set `true` if your apps pass documents or tool results to the model | MP.AIGOV.1046 |
 | `AIGOV.RequiredAiLogCategories` | `Audit`, `RequestResponse` | MP.AIGOV.1047 |
 | `AIGOV.ApprovedModels` | empty (test skips); list approved models as `name` or `name:version`, wildcards allowed | MP.AIGOV.1048 |
+| `AIGOV.AllowedMcpHosts` | common Microsoft domains (see the manifest); your list replaces the default, and subdomains of an entry match | MP.AIGOV.1010, MP.AIGOV.1053 |
 | `AIGOV.MinAgentRiskSeverity` | `Medium` | MP.AIGOV.1052 |
 | `AIGOV.RequiredAgentLogCategories` | `RiskyAgents`, `AgentRiskEvents` | MP.AIGOV.1054 |
 | `AIGOV.ApprovedAgentChannels` | `Teams`, `SharePoint`, `Microsoft 365 Copilot`; wildcards allowed, empty skips | MP.AIGOV.1062 |

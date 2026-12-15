@@ -118,8 +118,11 @@ AgentsInfo
             return $null
         }
         if ([int]$Probe.Agents -eq 0) {
-            Add-MtTestResultDetail -Result 'Well done. Defender lists no active agents in the last 30 days, so no agent has a risk indicator.'
-            return $true
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                'AgentsInfo has no active agent from the last 30 days, so no risk result can be given. Agent discovery may not be ' +
+                'set up in Microsoft Defender. No data is not the same as no risk.'
+            )
+            return $null
         }
         if ([int]$Probe.AgentsWithRiskData -eq 0) {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (

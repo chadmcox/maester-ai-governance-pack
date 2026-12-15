@@ -29,7 +29,7 @@ function Test-MPAIGOV1080 {
         ResourceType = 'ServicePrincipal',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6(5)',
-        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:User.Read.All'),
+        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:User.Read.All', 'Graph:Application:AgentIdentity.Read.All'),
         Service      = ('Graph', 'Azure'),
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',
@@ -55,7 +55,7 @@ function Test-MPAIGOV1080 {
             Where-Object { $_ -and $_.id } | ForEach-Object { $Agents[[string]$_.id] = [string]$_.displayName }
     } catch {
         if ($_.Exception.Message -match '(?i)403|forbidden|authorization') {
-            Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result "Couldn't read agent identities and agent users (403). Confirm the Application.Read.All and User.Read.All permission before re-running this check."
+            Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result "Couldn't read agent identities and agent users (403). Confirm the AgentIdentity.Read.All and User.Read.All permissions before re-running this check."
         } else {
             Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
         }

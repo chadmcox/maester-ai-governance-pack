@@ -26,7 +26,7 @@ function Test-MPAIGOV1014 {
         Area         = 'ai',
         ResourceType = 'Group',
         Severity     = 'Low',
-        Permission   = 'Graph:Application:CopilotCostManagement-Assignment.Read.All',
+        Permission   = 'Graph:Application:CopilotCostManagement-Policy.Read.All|Graph:Application:CopilotCostManagement-Assignment.Read.All|Graph:Application:GroupMember.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Cost',
         Lifecycle    = 'Preview'
@@ -48,6 +48,8 @@ function Test-MPAIGOV1014 {
 
         $GroupToPolicies = @{}
         foreach ($Policy in $Policies) {
+            # Learn says assignedGroups supports no OData parameters. -Select with two or more fields was
+            # seen to work live; it is undocumented behaviour.
             $AssignedGroups = @(
                 Invoke-MtGraphRequest -ApiVersion 'beta' `
                     -RelativeUri "copilot/costManagement/spendingPolicies/$($Policy.id)/microsoft.graph.selectedGroupsSpendingPolicy/assignedGroups" `
@@ -94,7 +96,9 @@ function Test-MPAIGOV1014 {
         }
         if ($ErrorRecord) {
             if ($ErrorRecord.Exception.Message -match '(?i)403|forbidden|authorization') {
-                Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result (Get-AIGovCostManagementSkipMessage)
+                Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result (
+                    "Couldn't read the owners of a spending policy group (403). Listing group owners needs GroupMember.Read.All."
+                )
             } else {
                 Add-MtTestResultDetail -SkippedBecause Error -SkippedError $ErrorRecord
             }

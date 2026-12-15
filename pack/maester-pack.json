@@ -35,7 +35,7 @@
     "AIGOV.ApprovedBlueprintPrincipalGrants": {
       "Type": "string[]",
       "Default": [],
-      "Description": "Approved grants as blueprint app ID|resource name|permission, wildcards allowed; empty skips the test when grants exist (MP.AIGOV.1078)."
+      "Description": "Approved grants as blueprint app ID|resource app ID|permission (a resource name is still accepted, with a warning), wildcards allowed; empty skips the test when grants exist (MP.AIGOV.1078)."
     },
     "AIGOV.ApprovedAgentGroups": {
       "Type": "string[]",
@@ -125,6 +125,26 @@
       "Default": [],
       "Description": "Approved models as name or name:version, wildcards allowed; empty skips the test (MP.AIGOV.1048)."
     },
+    "AIGOV.AllowedMcpHosts": {
+      "Type": "string[]",
+      "Default": [
+        "microsoft.com",
+        "microsoftonline.com",
+        "dynamics.com",
+        "powerplatform.com",
+        "powerapps.com",
+        "powerbi.com",
+        "office.com",
+        "office365.com",
+        "sharepoint.com",
+        "msidentity.com",
+        "visualstudio.com",
+        "cloud.microsoft",
+        "mcp.ai.azure.com",
+        "mcp.dev.azure.com"
+      ],
+      "Description": "MCP server hosts you trust; subdomains of an entry match. Replaces the default list (MP.AIGOV.1010 and 1053)."
+    },
     "AIGOV.MinAgentRiskSeverity": {
       "Type": "string",
       "Default": "Medium",
@@ -202,6 +222,8 @@
       "ConsentRequest.Read.All",
       "EntitlementManagement.Read.All",
       "AgentIdentity.Read.All",
+      "AgentIdentityBlueprint.Read.All",
+      "AgentIdentityBlueprintPrincipal.Read.All",
       "HealthMonitoringAlert.Read.All"
     ],
     "Network": [

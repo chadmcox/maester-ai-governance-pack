@@ -13,7 +13,9 @@ function Test-MPAIGOV1011 {
     (destructiveHint, openWorldHint, readOnlyHint, idempotentHint) -- confirmed live (2026-11-06)
     against the test tenant. A tool flagged destructiveHint=true can make an irreversible change; one
     flagged openWorldHint=true can interact with an open-ended, not-fully-enumerable set of external
-    entities. Either property, combined with the tool being reachable by everyone in the tenant by
+    entities. The MCP schema treats a missing destructiveHint or openWorldHint as true, so a tool that
+    doesn't declare readOnlyHint=true is cleared of each only when that hint is explicitly false. A
+    tool with no annotations is reported for both. Either property, combined with the tool being reachable by everyone in the tenant by
     default, is a materially different risk than the same tool scoped to a reviewed pilot group.
     MP.AIGOV.1007 flags tenant-wide custom packages generally; this test narrows to the subset whose
     MCP tools themselves carry a documented high-impact annotation. Reading this endpoint may require
@@ -70,6 +72,7 @@ function Test-MPAIGOV1011 {
 
     $RiskyTools = [System.Collections.Generic.List[pscustomobject]]::new()
     $FailedPackageCount = 0
+    $UnreadReasons = [System.Collections.Generic.List[string]]::new()
     foreach ($Package in $TenantWideMcpPackages) {
         $PackageId = [string]$Package.id
         if ([string]::IsNullOrWhiteSpace($PackageId)) { continue }
@@ -79,11 +82,14 @@ function Test-MPAIGOV1011 {
         } catch {
             Write-Verbose "Skipping package $PackageId after a detail-read error: $($_.Exception.Message)"
             $FailedPackageCount++
+            $UnreadReasons.Add('DetailReadFailed')
             continue
         }
 
         $AgentConnectorDetails = @($Detail.elementDetails | Where-Object { $_.elementType -eq 'AgentConnectors' })
         $PackageHadParseFailure = $false
+        $UsesOpenApiConnector = $false
+        $UsesDynamicDiscovery = $false
         # Set once a definition has a shape this check understands.
         $Recognised = $false
         foreach ($ConnectorDetail in $AgentConnectorDetails) {
@@ -103,19 +109,27 @@ function Test-MPAIGOV1011 {
                 if ($null -ne $Parsed.toolSource -and ($null -ne $Parsed.toolSource.remoteMcpServer -or $Package.elementTypes -notcontains 'MCPServers')) {
                     $Recognised = $true
                 }
+                if ($null -ne $Parsed.toolSource.openApiConnector) { $UsesOpenApiConnector = $true }
                 if ($null -ne $Parsed.toolSource.remoteMcpServer -and $null -eq $Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools) {
-                    $PackageHadParseFailure = $true
+                    # No mcpToolDescription at all is dynamic tool discovery: the host reads the tools at run time.
+                    if ($null -eq $Parsed.toolSource.remoteMcpServer.mcpToolDescription) { $UsesDynamicDiscovery = $true }
+                    else { $PackageHadParseFailure = $true }
                 }
 
-                $Tools = @($Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools)
+                $Tools = @($Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools | Where-Object { $null -ne $_ })
                 foreach ($Tool in $Tools) {
-                    $IsDestructive = $Tool.annotations.destructiveHint -eq $true
-                    $IsOpenWorld = $Tool.annotations.openWorldHint -eq $true
+                    # Both hints default to true in the MCP schema. A tool that doesn't say it's read-only
+                    # is cleared only by an explicit false; a missing hint never clears it.
+                    $IsReadOnly = $Tool.annotations.readOnlyHint -eq $true
+                    $DestructiveUnset = $null -eq $Tool.annotations.destructiveHint
+                    $OpenWorldUnset = $null -eq $Tool.annotations.openWorldHint
+                    $IsDestructive = $Tool.annotations.destructiveHint -eq $true -or ($DestructiveUnset -and -not $IsReadOnly)
+                    $IsOpenWorld = $Tool.annotations.openWorldHint -eq $true -or ($OpenWorldUnset -and -not $IsReadOnly)
                     if (-not ($IsDestructive -or $IsOpenWorld)) { continue }
 
                     $Reasons = [System.Collections.Generic.List[string]]::new()
-                    if ($IsDestructive) { $Reasons.Add('destructiveHint') }
-                    if ($IsOpenWorld) { $Reasons.Add('openWorldHint') }
+                    if ($IsDestructive) { $Reasons.Add($(if ($DestructiveUnset) { 'destructiveHint (not set)' } else { 'destructiveHint' })) }
+                    if ($IsOpenWorld) { $Reasons.Add($(if ($OpenWorldUnset) { 'openWorldHint (not set)' } else { 'openWorldHint' })) }
 
                     $RiskyTools.Add([pscustomobject]@{
                         PackageId   = $PackageId
@@ -126,13 +140,21 @@ function Test-MPAIGOV1011 {
                 }
             }
         }
-        if ($PackageHadParseFailure -or -not $Recognised) { $FailedPackageCount++ }
+        if ($PackageHadParseFailure -or $UsesDynamicDiscovery -or -not $Recognised) {
+            $FailedPackageCount++
+            $UnreadReasons.Add($(
+                    if ($PackageHadParseFailure) { 'DefinitionUnreadable' }
+                    elseif ($UsesDynamicDiscovery) { 'DynamicToolDiscovery' }
+                    elseif ($UsesOpenApiConnector) { 'OpenApiConnector' }
+                    else { 'DefinitionUnreadable' }
+                ))
+        }
     }
 
     if ($TenantWideMcpPackages.Count -gt 0 -and $FailedPackageCount -eq $TenantWideMcpPackages.Count -and $RiskyTools.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result (
             "Could not evaluate any of the $($TenantWideMcpPackages.Count) tenant-wide package(s) with an MCP or connector " +
-            "server element -- no server definition could be read from any of them. See verbose logs for details."
+            "server element -- no server definition could be read from any of them ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)). See verbose logs for details."
         )
         return $null
     }
@@ -144,7 +166,7 @@ function Test-MPAIGOV1011 {
             # A check never passes on data it couldn't read.
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
                 "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
-                'evaluated (detail read failed, or a definition or tool list was missing or unreadable).'
+                "evaluated ($(Get-AIGovUnreadSummary -Reason $UnreadReasons))."
             )
             return $null
         }
@@ -154,7 +176,7 @@ function Test-MPAIGOV1011 {
 
     $Result = "Found $($RiskyTools.Count) MCP tool(s) with a destructive or open-world effect in a tenant-wide package."
     if ($FailedPackageCount -gt 0) {
-        $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a definition or tool list was missing or unreadable) " +
+        $Result += " $FailedPackageCount package(s) could not be evaluated ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)) " +
             'and are not reflected below.'
     }
     $Result += "`n`n| Package ID | Display name | Tool name | Annotation(s) |"

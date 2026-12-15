@@ -15,12 +15,15 @@ function Test-MPAIGOV1086 {
     change, or someone guessing. Resolved alerts are counted for information. An alert says that
     failures rose. It doesn't say why.
 
-    Microsoft Entra health monitoring alerts are in preview and need a Microsoft Entra ID P1 or P2
-    license. The test skips when the alerts can't be read.
+    Microsoft Entra health monitoring alerts are in preview. Microsoft requires a non-trial Microsoft Entra ID
+    P1 or P2 license and at least 100 monthly active users to view alerts and get notifications. This test
+    can't read either, so it takes any returned alert (of any type) as proof that the tenant gets alerts.
+    When none is returned, it skips: an empty list isn't evidence that agent sign-ins are healthy. It also
+    skips when the alerts can't be read.
     .EXAMPLE
     Test-MPAIGOV1086
     .LINK
-    https://learn.microsoft.com/graph/api/healthmonitoring-alert-list?view=graph-rest-beta
+    https://learn.microsoft.com/graph/api/healthmonitoring-healthmonitoringroot-list-alerts?view=graph-rest-beta
     .LINK
     https://learn.microsoft.com/entra/identity/monitoring-health/scenario-health-agent-id-autonomous-sign-ins
     .LINK
@@ -76,6 +79,14 @@ function Test-MPAIGOV1086 {
         "Read $($Alerts.Count) health monitoring alert(s) from the past 30 days: $($AgentAlerts.Count) for Agent ID sign-in failures, $($AgentAlerts.Count - $Active.Count) of those resolved."
         'An alert says that sign-in failures rose, not why. Use the sign-in logs for service principal sign-ins to find the cause.'
     )
+
+    if ($Alerts.Count -eq 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            'No health monitoring alert of any type was returned for the past 30 days, so this run can''t tell whether the tenant gets alerts. ' +
+            'Microsoft requires a non-trial Microsoft Entra ID P1 or P2 license and at least 100 monthly active users. Check Entra ID > Monitoring & health > Health.'
+        )
+        return $null
+    }
 
     if ($Active.Count -eq 0) {
         Add-MtTestResultDetail -Result (@('Well done. No Agent ID sign-in failure alert is active.') + $Notes -join "`n`n")

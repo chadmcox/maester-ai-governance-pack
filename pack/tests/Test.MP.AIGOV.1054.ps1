@@ -14,7 +14,8 @@ function Test-MPAIGOV1054 {
 
     Fails (Medium) when a category in AIGOV.RequiredAgentLogCategories (default RiskyAgents and
     AgentRiskEvents) that the tenant offers isn't turned on in a diagnostic setting with a destination.
-    Categories the tenant doesn't offer are listed and don't fail. Skips when neither can be read.
+    Categories the tenant doesn't offer are listed and don't fail. Skips when neither can be read, or when the
+    tenant offers none of the required categories.
     .PARAMETER RequiredCategories
     Entra log categories that must be exported.
     .EXAMPLE
@@ -81,6 +82,11 @@ function Test-MPAIGOV1054 {
     )
     $Table = @('| Category | Status |', '| --- | --- |') + @($Rows | ForEach-Object { "| $($_.Category) | $($_.Status) |" }) -join "`n"
     $Missing = @($Rows | Where-Object Status -EQ 'Not exported')
+
+    if (@($Rows | Where-Object Status -NE 'Not offered in this tenant').Count -eq 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Microsoft Entra offers none of the required log categories ($($RequiredCategories -join ', ')) in this tenant, so there was nothing to check."
+        return $null
+    }
 
     if ($Missing.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. The agent risk logs Microsoft Entra offers are exported by a diagnostic setting.`n`n$Table"

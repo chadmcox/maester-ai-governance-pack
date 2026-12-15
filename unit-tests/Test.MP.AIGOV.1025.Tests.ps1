@@ -22,7 +22,18 @@ Describe 'Test-MPAIGOV1025' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done' }
     }
 
-    It 'flags an all-users policy as High' {
+    It 'does not flag an all-users policy that has a per-user limit (issue #64)' {
+        Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'p1' -Name 'Default' -Kind 'all' -PerUser 5000)))
+        Test-MPAIGOV1025 | Should -BeTrue
+    }
+
+    It 'skips as partial, not failed, while a policy is provisioning (issue #64)' {
+        Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'p1' -Name 'New one' -Status 'provisioning')))
+        Test-MPAIGOV1025 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'still provisioning' }
+    }
+
+    It 'flags an all-users policy with no per-user limit as High' {
         Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'p1' -Name 'Everyone' -Kind 'all'))) 
         Test-MPAIGOV1025 | Should -BeFalse
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'High' -and $Result -match 'Covers all users' }

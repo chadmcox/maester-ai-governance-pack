@@ -3,10 +3,10 @@ function Test-MPAIGOV1003 {
     .SYNOPSIS
     Finds agents assigned directly to users instead of via a group.
     .DESCRIPTION
-    The audience collections (allowedUsersAndGroups, acquireUsersAndGroups) are only returned by the
-    per-package detail call, GET /copilot/admin/catalog/packages/{id} -- the list call does not
+    The audience collections (allowedUsersAndGroups, acquireUsersAndGroups, sharedWithUsersAndGroups)
+    are only returned by the per-package detail call, GET /copilot/admin/catalog/packages/{id} -- the list call does not
     return them, so every package in the catalog needs its own detail request. Flags entries where
-    resourceType eq 'user': a direct user assignment has no group to audit membership through and no
+    resourceType eq 'user' (blocked packages and packages allowed for no one are skipped): a direct user assignment has no group to audit membership through and no
     single place to see who has access. Reading this endpoint may require a Microsoft Agent 365
     license depending on tenant -- validated 2026-11-05 against an F7-licensed test tenant where
     CopilotPackages.Read.All alone was sufficient.
@@ -35,7 +35,11 @@ function Test-MPAIGOV1003 {
 
     try {
         Write-Verbose 'Reading the Copilot package catalog, then each package detail, for direct user assignments.'
-        $Packages = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' -Select @('id', 'displayName'))
+        # Blocked packages and packages allowed for no one can't be used, so they're out of scope.
+        $Packages = @(
+            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' -Select @('id', 'displayName', 'availableTo', 'isBlocked') |
+                Where-Object { $_ -and (Test-AIGovPackageUserAccessible -Package $_) }
+        )
     } catch {
         $ErrorRecord = $_
     }
@@ -55,8 +59,7 @@ function Test-MPAIGOV1003 {
         if ([string]::IsNullOrWhiteSpace($PackageId)) { continue }
 
         try {
-            $Detail = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "copilot/admin/catalog/packages/$PackageId" `
-                -Select @('id', 'allowedUsersAndGroups', 'acquireUsersAndGroups')
+            $Detail = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "copilot/admin/catalog/packages/$PackageId"
         } catch {
             # One package's detail call failing (for example, it was removed between the list and the
             # detail call) should not fail every other package already evaluated.
@@ -65,9 +68,19 @@ function Test-MPAIGOV1003 {
             continue
         }
 
+        # A detail with none of the audience collections wasn't evaluated; an empty collection was.
+        $Returned = @('allowedUsersAndGroups', 'acquireUsersAndGroups', 'sharedWithUsersAndGroups' | Where-Object {
+                if ($Detail -is [System.Collections.IDictionary]) { $Detail.Contains($_) } else { $null -ne $Detail -and $null -ne $Detail.PSObject.Properties[$_] }
+            })
+        if ($Returned.Count -eq 0) {
+            Write-Verbose "Package $PackageId came back without any audience collection."
+            $FailedReads++
+            continue
+        }
+
         $DirectUsers = @(
-            @($Detail.allowedUsersAndGroups) + @($Detail.acquireUsersAndGroups) |
-                Where-Object { $_ -and $_.resourceType -eq 'user' }
+            @($Detail.allowedUsersAndGroups) + @($Detail.acquireUsersAndGroups) + @($Detail.sharedWithUsersAndGroups) |
+                Where-Object { $_ -and $_.resourceType -eq 'user' } | ForEach-Object { [string]$_.resourceId } | Sort-Object -Unique
         )
         if ($DirectUsers.Count -gt 0) {
             $DirectAssignments.Add([pscustomobject]@{
@@ -79,7 +92,7 @@ function Test-MPAIGOV1003 {
     }
 
     $ReadNote = if ($FailedReads -gt 0) {
-        "$FailedReads of $($Packages.Count) package(s) couldn't be read (for example, throttled or removed during the run) and aren't reflected in this result."
+        "$FailedReads of $($Packages.Count) package(s) couldn't be read (for example, throttled, removed during the run, or returned without any audience collection) and aren't reflected in this result."
     } else { '' }
 
     if ($Packages.Count -gt 0 -and $FailedReads -eq $Packages.Count) {

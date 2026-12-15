@@ -3,7 +3,8 @@ Copilot DLP is what stops Copilot from processing sensitive prompts and labeled 
 #### Remediation action
 
 Add the missing rules to an enforced Copilot DLP policy in the Microsoft Purview portal, test them in simulation,
-then turn them on.
+then turn them on. If a policy covers only a pilot group or administrative unit, widen its Copilot location to all
+users and groups.
 
 #### Related links
 

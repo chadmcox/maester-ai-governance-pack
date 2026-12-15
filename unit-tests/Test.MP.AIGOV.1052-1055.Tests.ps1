@@ -72,10 +72,11 @@ Describe 'Test-MPAIGOV1052' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done' -and $Result -match '9 of 12 agent' }
     }
 
-    It 'passes when Defender lists no agents' {
+    It 'skips when Defender lists no agents (issue #129)' {
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'AgentsWithRiskData' } { @([pscustomobject]@{ Agents = 0; AgentsWithRiskData = 0 }) }
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'AgentsWithRiskData' } { @() }
-        Test-MPAIGOV1052 | Should -Be $true
+        Test-MPAIGOV1052 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'no active agent' }
     }
 
     It 'skips with Error when the risk data probe fails' {
@@ -110,9 +111,51 @@ Describe 'Test-MPAIGOV1053' {
         }
     }
 
-    It 'passes when Defender reports no MCP servers' {
-        Mock Invoke-MtGraphSecurityQuery { @() }
+    It 'fails on a shared-hosting host and honors AIGOV.AllowedMcpHosts (issue #74)' {
+        Mock Invoke-MtGraphSecurityQuery { @((New-Mcp 'A' 'Draft' 'https://x.azurewebsites.net/mcp')) }
+        Test-MPAIGOV1053 | Should -Be $false
+        Test-MPAIGOV1053 -AllowedHosts 'x.azurewebsites.net' | Should -Be $true
+    }
+
+    It 'skips as partial when a published agent server has no approvalModeKind (issue #74)' {
+        Mock Invoke-MtGraphSecurityQuery { @((New-Mcp 'A' 'Published' 'https://learn.microsoft.com/api/mcp')) }
+        Test-MPAIGOV1053 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '1 MCP server\(s\) on published agents have no approvalModeKind' }
+    }
+
+    It 'still fails, and counts the servers with no approvalModeKind (issue #74)' {
+        Mock Invoke-MtGraphSecurityQuery { @(
+                (New-Mcp 'A' 'Published' 'http://learn.microsoft.com/api/mcp'),
+                (New-Mcp 'B' 'Published' 'https://learn.microsoft.com/api/mcp' 'some_other_mode')
+            ) }
+        Test-MPAIGOV1053 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 of 2' -and $Result -match '1 MCP server\(s\) on published agents have no approvalModeKind' }
+    }
+
+    It 'passes when agents exist but Defender reports no MCP servers' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'WithColumn' } { @([pscustomobject]@{ Agents = 4; LocalAgents = 1; WithColumn = 4 }) }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'WithColumn' } { @() }
         Test-MPAIGOV1053 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '4 agent\(s\), 1 of them local' }
+    }
+
+    It 'skips when <Name> (issue #129)' -ForEach @(
+        @{ Name = 'AgentsInfo has no agent'; Agents = 0; WithColumn = 0; Reason = 'no agent record' }
+        @{ Name = 'the McpServers column is absent'; Agents = 4; WithColumn = 0; Reason = 'no McpServers column' }
+    ) {
+        $script:Probe = [pscustomobject]@{ Agents = $Agents; LocalAgents = 0; WithColumn = $WithColumn }
+        $script:Reason = $Reason
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'WithColumn' } { $script:Probe }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'WithColumn' } { @() }
+        Test-MPAIGOV1053 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match $script:Reason }
+    }
+
+    It 'skips with Error when the MCP probe fails (issue #129)' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'WithColumn' } { throw 'Query timed out' }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'WithColumn' } { @() }
+        Test-MPAIGOV1053 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
     }
 }
 
@@ -139,10 +182,19 @@ Describe 'Test-MPAIGOV1054' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'AgentRiskEvents \| Not exported' -and $Result -match 'RiskyAgents \| Exported' }
     }
 
-    It 'does not fail for a category the tenant does not offer' {
+    It 'skips when the tenant offers none of the required categories (issue #114)' {
         Mock Invoke-MtAzureRequest {
             if ($RelativeUri -match 'Categories') { return @{ value = @(@{ name = 'AuditLogs'; properties = @{ categoryType = 'Logs' } }) } }
             @{ value = @() }
+        }
+        Test-MPAIGOV1054 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'offers none' }
+    }
+
+    It 'passes when the offered category is exported and notes the one not offered' {
+        Mock Invoke-MtAzureRequest {
+            if ($RelativeUri -match 'Categories') { return @{ value = @(@{ name = 'RiskyAgents'; properties = @{ categoryType = 'Logs' } }) } }
+            @{ value = @(@{ properties = @{ workspaceId = 'w'; logs = @(@{ category = 'RiskyAgents'; enabled = $true }) } }) }
         }
         Test-MPAIGOV1054 | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Not offered in this tenant' }
@@ -179,8 +231,35 @@ Describe 'Test-MPAIGOV1055' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match "1 local agent\(s\) didn't report both" }
     }
 
-    It 'passes when there are no local agents' {
+    It 'reads AgentName or Name, whichever the tenant has (issue #80)' {
         Mock Invoke-MtGraphSecurityQuery { @() }
+        Test-MPAIGOV1055
+        Should -Invoke Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'column_ifexists\("AgentName", column_ifexists\("Name"' -and $Query -notmatch 'arg_max\(Timestamp, Name' }
+    }
+
+    It 'skips with Error when the query fails (issue #80)' {
+        Mock Invoke-MtGraphSecurityQuery { throw "Failed to resolve scalar expression named 'Name'" }
+        Test-MPAIGOV1055 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+    }
+
+    It 'passes when every recorded local agent was removed' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { @([pscustomobject]@{ Rows = 2 }) }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } { @() }
         Test-MPAIGOV1055 | Should -Be $true
+    }
+
+    It 'skips when AgentsInfo has no local agent record (issue #129)' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { @([pscustomobject]@{ Rows = 0 }) }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } { @() }
+        Test-MPAIGOV1055 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'no local agent records' }
+    }
+
+    It 'skips with Error when the local agent probe fails (issue #129)' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { throw 'Query timed out' }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } { @() }
+        Test-MPAIGOV1055 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
     }
 }

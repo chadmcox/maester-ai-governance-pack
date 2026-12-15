@@ -43,9 +43,9 @@ Describe 'Get-AIGovPolicyCoverage' {
     It 'reads the assignments of each subscription once, with api-version 2023-04-01' {
         Set-AzureRoute @{ '/policyAssignments$' = @{ value = @() } }
         $Rows = @(Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1' 's1'), (New-Account 'a2' 's1'), (New-Account 'a3' 's2')))
-        $Rows.Count | Should -Be 2
+        $Rows.Count | Should -Be 3
         Should -Invoke Invoke-MtAzureRequest -Times 2 -Exactly -ParameterFilter { $RelativeUri -match '^/subscriptions/s[12]/providers/Microsoft.Authorization/policyAssignments$' -and $ApiVersion -eq '2023-04-01' }
-        ($Rows | Where-Object Subscription -EQ 's1').Accounts | Should -Be @('a1', 'a2')
+        ($Rows | Where-Object Subscription -EQ 's1').Account | Should -Be @('a1', 'a2')
     }
 
     It 'covers a subscription with a direct assignment and shows its effect' {
@@ -79,9 +79,43 @@ Describe 'Get-AIGovPolicyCoverage' {
         $Row.ReadError | Should -BeNullOrEmpty
     }
 
+    It 'counts account and resource group assignments for the accounts they reach (issue #51)' {
+        $Rg = '/subscriptions/s1/resourceGroups/rg'
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'On a1' $Wanted @{ scope = "$Rg/providers/Microsoft.CognitiveServices/accounts/a1" })) } }
+        $Rows = @(Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'), (New-Account 'a10')))
+        $Rows.Covered | Should -Be @($true, $false)
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'On rg' $Wanted @{ scope = $Rg.ToUpperInvariant() })) } }
+        (Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))).Covered | Should -Be $true
+    }
+
+    It 'does not count a project scope, and honours notScopes at or inside the account' {
+        $Id = (New-Account 'a1').id
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @(
+                    (New-Assignment 'Project' $Wanted @{ scope = "$Id/projects/p1" })
+                    (New-Assignment 'Excluded rg' $Wanted @{ notScopes = @('/subscriptions/s1/resourceGroups/rg') })
+                ) } }
+        $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+        $Row.Covered | Should -Be $false
+        $Row.ReadError | Should -BeNullOrEmpty
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Excludes a project' $Wanted @{ notScopes = @("$Id/projects/p1") })) } }
+        $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+        $Row.Covered | Should -Be $false
+        $Row.ReadError | Should -Match 'exclusion'
+    }
+
+    It 'does not count an empty deny list' {
+        $Deny = @{ $Other = 'deniedAgentKinds' }
+        foreach ($Parameters in @(@{}, @{ deniedAgentKinds = @{ value = @() } })) {
+            Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Deny none' $Other @{ parameters = $Parameters })) } }
+            (Get-AIGovPolicyCoverage -DefinitionId $Other -Account @((New-Account 'a1')) -DenyListParameter $Deny).Covered | Should -Be $false
+        }
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Deny hosted' $Other @{ parameters = @{ deniedAgentKinds = @{ value = @('hosted') } } })) } }
+        (Get-AIGovPolicyCoverage -DefinitionId $Other -Account @((New-Account 'a1')) -DenyListParameter $Deny).Covered | Should -Be $true
+    }
+
     It 'finds the definition inside an initiative, and reads each initiative once' {
         $SetId = '/providers/Microsoft.Authorization/policySetDefinitions/set1'
-        $Assignment = @{ name = 'Initiative'; properties = @{ displayName = 'Foundry initiative'; policyDefinitionId = $SetId; scope = '/subscriptions/s1'; enforcementMode = 'Default'; notScopes = @() } }
+        $Assignment = @{ name = 'Initiative'; properties = @{ displayName = 'Foundry initiative'; policyDefinitionId = $SetId; scope = '/providers/Microsoft.Management/managementGroups/mg1'; enforcementMode = 'Default'; notScopes = @() } }
         Set-AzureRoute @{
             '/policyAssignments$'    = @{ value = @($Assignment) }
             '/policySetDefinitions/' = @{ properties = @{ policyDefinitions = @(@{ policyDefinitionId = "/providers/Microsoft.Authorization/policyDefinitions/$Wanted" }) } }
@@ -109,6 +143,35 @@ Describe 'Get-AIGovPolicyCoverage' {
         $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
         $Row.Covered | Should -Be $false
         $Row.ReadError | Should -Match "couldn't read initiative.*set1"
+    }
+
+    It 'does not count an assignment whose override disables the effect (issue #132)' {
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Off' $Wanted @{ overrides = @(@{ kind = 'policyEffect'; value = 'disabled' }) })) } }
+        $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+        $Row.Covered | Should -Be $false
+        $Row.ReadError | Should -BeNullOrEmpty
+    }
+
+    It 'honours an override by reference id inside an initiative' {
+        $Set = @{ properties = @{ policyDefinitions = @(@{ policyDefinitionId = "/providers/Microsoft.Authorization/policyDefinitions/$Wanted"; policyDefinitionReferenceId = 'kinds' }) } }
+        $Assignment = @{ name = 'Initiative'; properties = @{ policyDefinitionId = '/providers/Microsoft.Authorization/policySetDefinitions/set1'; scope = '/subscriptions/s1'; enforcementMode = 'Default'
+                overrides = @(@{ kind = 'policyEffect'; value = 'disabled'; selectors = @(@{ kind = 'policyDefinitionReferenceId'; in = @('kinds') }) }) } }
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @($Assignment) }; '/policySetDefinitions/' = $Set }
+        (Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))).Covered | Should -Be $false
+        $Assignment.properties.overrides[0].selectors[0].in = @('something-else')
+        (Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))).Covered | Should -Be $true
+    }
+
+    It 'reports unknown for resource selectors or a location override' {
+        foreach ($Limit in @(
+                @{ resourceSelectors = @(@{ name = 'east'; selectors = @(@{ kind = 'resourceLocation'; in = @('eastus') }) }) }
+                @{ overrides = @(@{ kind = 'policyEffect'; value = 'disabled'; selectors = @(@{ kind = 'resourceLocation'; in = @('eastus') }) }) }
+            )) {
+            Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Partly' $Wanted $Limit)) } }
+            $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+            $Row.Covered | Should -Be $false
+            $Row.ReadError | Should -Match 'limited by resource selectors.*Partly'
+        }
     }
 
     It 'reports no access when Azure answers 401 or 403' {

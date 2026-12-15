@@ -36,9 +36,8 @@ function Test-MPAIGOV1016 {
     object -- as opposed to a well-formed authorization object whose type is the documented literal
     "None" -- is reported separately as "Unspecified" rather than folded into the "None" bucket,
     because a missing block isn't proof the server is anonymous, and an admin reviewing the observed-values list should be able to tell a deliberately anonymous MCP
-    server from one whose manifest is missing or malformed. Either Medium or High finding is reported as
-    worse when the package is tenant-wide, using the same availableTo/deployedTo signal as
-    MP.AIGOV.1007/1011. Only the MCP server's scheme and host are ever reported -- never the full
+    server from one whose manifest is missing or malformed. The result has a Tenant-wide column, using
+    the same availableTo/deployedTo signal as MP.AIGOV.1007/1011; it doesn't change a finding's rating. Only the MCP server's scheme and host are ever reported -- never the full
     mcpServerUrl, matching MP.AIGOV.1008. Reading this endpoint may require a Microsoft Agent 365
     license depending on tenant.
     .EXAMPLE
@@ -115,6 +114,7 @@ function Test-MPAIGOV1016 {
     $ConnectionVault = [System.Collections.Generic.List[string]]::new()
     $ConfirmedMcpPackageIds = [System.Collections.Generic.HashSet[string]]::new()
     $FailedPackageCount = 0
+    $UnreadReasons = [System.Collections.Generic.List[string]]::new()
     foreach ($Package in $CandidatePackages) {
         $PackageId = [string]$Package.id
         if ([string]::IsNullOrWhiteSpace($PackageId)) { continue }
@@ -127,11 +127,13 @@ function Test-MPAIGOV1016 {
         } catch {
             Write-Verbose "Skipping package $PackageId after a detail-read error: $($_.Exception.Message)"
             $FailedPackageCount++
+            $UnreadReasons.Add('DetailReadFailed')
             continue
         }
 
         $AgentConnectorDetails = @($Detail.elementDetails | Where-Object { $_.elementType -eq 'AgentConnectors' })
         $PackageHadParseFailure = $false
+        $UsesOpenApiConnector = $false
         # Set once a definition has a shape this check understands.
         $Recognised = $false
         foreach ($ConnectorDetail in $AgentConnectorDetails) {
@@ -151,6 +153,7 @@ function Test-MPAIGOV1016 {
                 if ($null -ne $Parsed.toolSource -and ($null -ne $Parsed.toolSource.remoteMcpServer -or $Package.elementTypes -notcontains 'MCPServers')) {
                     $Recognised = $true
                 }
+                if ($null -ne $Parsed.toolSource.openApiConnector) { $UsesOpenApiConnector = $true }
 
                 $RemoteMcpServer = $Parsed.toolSource.remoteMcpServer
                 if ($null -eq $RemoteMcpServer) { continue }
@@ -198,13 +201,16 @@ function Test-MPAIGOV1016 {
                 }
             }
         }
-        if ($PackageHadParseFailure -or -not $Recognised) { $FailedPackageCount++ }
+        if ($PackageHadParseFailure -or -not $Recognised) {
+            $FailedPackageCount++
+            $UnreadReasons.Add($(if (-not $PackageHadParseFailure -and $UsesOpenApiConnector) { 'OpenApiConnector' } else { 'DefinitionUnreadable' }))
+        }
     }
 
     if ($CandidatePackages.Count -gt 0 -and $FailedPackageCount -eq $CandidatePackages.Count -and $WeakAuth.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result (
             "Could not evaluate any of the $($CandidatePackages.Count) candidate package(s) " +
-            "-- no server definition could be read from any of them. See verbose logs for details."
+            "-- no server definition could be read from any of them ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)). See verbose logs for details."
         )
         return $null
     }
@@ -227,7 +233,7 @@ function Test-MPAIGOV1016 {
             # A check never passes on data it couldn't read.
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
                 "Partial check: nothing was found in what could be read, but $FailedPackageCount package(s) could not be " +
-                'evaluated (detail read failed, or a definition or tool list was missing or unreadable).'
+                "evaluated ($(Get-AIGovUnreadSummary -Reason $UnreadReasons))."
             )
             return $null
         }
@@ -240,7 +246,7 @@ function Test-MPAIGOV1016 {
     $Result = "Found $($WeakAuth.Count) MCP server(s) using weak or no authentication. $ObservedSummary"
     $Result += $ScopeNote
     if ($FailedPackageCount -gt 0) {
-        $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a definition or tool list was missing or unreadable) " +
+        $Result += " $FailedPackageCount package(s) could not be evaluated ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)) " +
             'and are not reflected below.'
     }
     $Result += "`n`n| Package ID | Display name | MCP server host | Authorization type | Severity | Tenant-wide |"

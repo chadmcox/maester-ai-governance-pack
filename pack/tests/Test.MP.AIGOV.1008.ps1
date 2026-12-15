@@ -66,6 +66,7 @@ function Test-MPAIGOV1008 {
 
     $InsecureUrls = [System.Collections.Generic.List[pscustomobject]]::new()
     $FailedPackageCount = 0
+    $UnreadReasons = [System.Collections.Generic.List[string]]::new()
     $ParsedUrlCount = 0
     foreach ($Package in $McpPackages) {
         $PackageId = [string]$Package.id
@@ -78,11 +79,13 @@ function Test-MPAIGOV1008 {
             # but it must be counted so a silent gap in coverage is never reported as a clean pass.
             Write-Verbose "Skipping package $PackageId after a detail-read error: $($_.Exception.Message)"
             $FailedPackageCount++
+            $UnreadReasons.Add('DetailReadFailed')
             continue
         }
 
         $AgentConnectorDetails = @($Detail.elementDetails | Where-Object { $_.elementType -eq 'AgentConnectors' })
         $PackageHadParseFailure = $false
+        $UsesOpenApiConnector = $false
         # Set once a definition has a shape this check understands.
         $Recognised = $false
         foreach ($ConnectorDetail in $AgentConnectorDetails) {
@@ -102,6 +105,7 @@ function Test-MPAIGOV1008 {
                 if ($null -ne $Parsed.toolSource -and ($null -ne $Parsed.toolSource.remoteMcpServer -or $Package.elementTypes -notcontains 'MCPServers')) {
                     $Recognised = $true
                 }
+                if ($null -ne $Parsed.toolSource.openApiConnector) { $UsesOpenApiConnector = $true }
 
                 $McpServerUrl = $Parsed.toolSource.remoteMcpServer.mcpServerUrl
                 if ([string]::IsNullOrWhiteSpace($McpServerUrl)) { continue }
@@ -126,13 +130,16 @@ function Test-MPAIGOV1008 {
                 }
             }
         }
-        if ($PackageHadParseFailure -or -not $Recognised) { $FailedPackageCount++ }
+        if ($PackageHadParseFailure -or -not $Recognised) {
+            $FailedPackageCount++
+            $UnreadReasons.Add($(if (-not $PackageHadParseFailure -and $UsesOpenApiConnector) { 'OpenApiConnector' } else { 'DefinitionUnreadable' }))
+        }
     }
 
     if ($McpPackages.Count -gt 0 -and $FailedPackageCount -eq $McpPackages.Count -and $InsecureUrls.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result (
             "Could not evaluate any of the $($McpPackages.Count) package(s) with an MCP server or agent connector element " +
-            "-- no server definition could be read from any of them. See verbose logs for details."
+            "-- no server definition could be read from any of them ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)). See verbose logs for details."
         )
         return $null
     }
@@ -144,7 +151,8 @@ function Test-MPAIGOV1008 {
     if ($InsecureUrls.Count -eq 0 -and $ParsedUrlCount -eq 0 -and $DeclaredMcpCount -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "$DeclaredMcpCount package(s) list an MCP server, but no MCP server URL could be read from any package " +
-            'definition. The definition shape may have changed, so this check could not measure anything.'
+            'definition. The definition shape may have changed, so this check could not measure anything.' +
+            $(if ($FailedPackageCount -gt 0) { " Not evaluated: $(Get-AIGovUnreadSummary -Reason $UnreadReasons)." })
         )
         return $null
     }
@@ -153,7 +161,7 @@ function Test-MPAIGOV1008 {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "Partial check: no plain HTTP MCP endpoint was found, but $FailedPackageCount of $($McpPackages.Count) " +
-            "package(s) couldn't be evaluated (detail read failed, or a definition or tool list was missing or unreadable).$ScopeNote"
+            "package(s) couldn't be evaluated ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)).$ScopeNote"
         )
         return $null
     }
@@ -168,7 +176,7 @@ function Test-MPAIGOV1008 {
     $Result = "Found $($InsecureUrls.Count) MCP server endpoint(s) reachable over plain HTTP or ws."
     $Result += $ScopeNote
     if ($FailedPackageCount -gt 0) {
-        $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a definition or tool list was missing or unreadable) " +
+        $Result += " $FailedPackageCount package(s) could not be evaluated ($(Get-AIGovUnreadSummary -Reason $UnreadReasons)) " +
             'and are not reflected below.'
     }
     $Result += "`n`n| Package ID | Display name | MCP server host |"
