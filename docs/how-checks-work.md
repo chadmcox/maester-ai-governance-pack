@@ -951,16 +951,20 @@ Administrator** and **Agent Registry Administrator**. All three are labeled priv
 AI Administrator can change every Copilot setting, approve and publish agents, manage admin consent request
 policies, and manage the full lifecycle of agent identities and blueprints.
 
-Reads `GET /roleManagement/directory/roleAssignmentScheduleInstances` for each role with the principal expanded.
+Reads `GET /roleManagement/directory/roleAssignmentScheduleInstances` (active) and
+`roleEligibilityScheduleInstances` (PIM eligible) for each role with the principal expanded. A group that holds a
+role is replaced by its [transitive members](https://learn.microsoft.com/graph/api/group-list-transitivemembers?view=graph-rest-1.0).
 Expanded users can omit `userType`; a nested-selection attempt failed during live validation.
 The test reads `users/{id}?$select=id,userType` once per affected user, using `User.Read.All`,
 and skips if user type still cannot be established. It reports:
 
 - **Permanent active assignment** (`assignmentType` `Assigned`, no `endDateTime`). Microsoft's agent prerequisites
   guidance recommends PIM just-in-time activation for AI Administrator. (High)
-- **Guest holder.** (High)
+- **Guest holder**, active or eligible, direct or through a group. (High)
 - **Service principal holder.** `MT.1209` covers agent identities with privileged roles; this catches other apps. (High)
 - **More distinct holders than `MaxHoldersPerRole`** (default 3, setting `AIGOV.MaxAiAdminRoleHolders`). (Medium)
+
+**Fixed Dec 14, 2026 (issue #117):** eligible holders and members of role-holding groups used to be left out. Both are now checked and counted. If [eligible assignments](https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0) (needs Entra ID P2) or a group's members can't be read and nothing else is found, the check skips as partial. Permissions: `RoleManagement.Read.Directory` (accepted by Learn for both schedule reads), `User.Read.All`, `GroupMember.Read.All`. Users who are only eligible for a group through PIM for Groups still aren't read. Unit-tested only; not run live since this change.
 
 If the PIM schedule API isn't available (no Entra ID P2), the test falls back to `roleAssignments` and says it
 can't tell permanent from activated assignments. AI Reader isn't checked: it can't change settings.
@@ -977,7 +981,7 @@ Framework: CISA draft SCuBA agent baseline MS.SI.6.4 (AI admin roles by least pr
 > **Seeded rerun** Nov 18, 2026: an agent identity given AI Administrator as a permanent active assignment (a test object created for this run and removed afterwards)
 > was reported as a non-human holder, as expected. The guest branch is still unproven: the test tenant blocks guest invites.
 
-**Fixed Dec 10, 2026 (issue #73):** without PIM schedule data the check can't tell permanent assignments from activated ones. It used to pass and say *none is permanent*. It now skips as a partial check when there are active assignments and no other finding. Guest, non-human and crowded-role findings still fail in fallback mode. Group-held role assignments still aren't expanded.
+**Fixed Dec 10, 2026 (issue #73):** without PIM schedule data the check can't tell permanent assignments from activated ones. It used to pass and say *none is permanent*. It now skips as a partial check when there are active assignments and no other finding. Guest, non-human and crowded-role findings still fail in fallback mode.
 
 <a id="mp-aigov-1035"></a>
 
