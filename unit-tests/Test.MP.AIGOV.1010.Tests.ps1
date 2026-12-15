@@ -6,6 +6,7 @@ BeforeAll {
     foreach ($Name in 'Get-AIGovCatalogPackage', 'Get-AIGovPackageCatalogSkipMessage', 'Test-AIGovPackageUserAccessible', 'Get-AIGovUnreadSummary') {
         . "$PSScriptRoot/../pack/helpers/$Name.ps1"
     }
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1010.ps1"
 
     function Set-UrlRoute([string]$Url) {

@@ -1,5 +1,6 @@
 BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1005.ps1"
 
     $script:Known = '33333333-3333-3333-3333-333333333333'

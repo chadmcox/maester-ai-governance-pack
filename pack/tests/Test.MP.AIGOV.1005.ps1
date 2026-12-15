@@ -108,8 +108,7 @@ function Test-MPAIGOV1005 {
         foreach ($Agent in $ClassicAgents.Values) {
             $DisplayName = [string]$Agent.displayName
             if ([string]::IsNullOrWhiteSpace($DisplayName)) { $DisplayName = '(unnamed)' }
-            $DisplayName = [System.Net.WebUtility]::HtmlEncode($DisplayName) -replace '\|', '&#124;'
-            $DisplayName = $DisplayName -replace "`r?`n", ' '
+            $DisplayName = ConvertTo-AIGovMarkdownCell -Text $DisplayName
             $Result += "`n| $([string]$Agent.id) | $([string]$Agent.appId) | $DisplayName |"
         }
 

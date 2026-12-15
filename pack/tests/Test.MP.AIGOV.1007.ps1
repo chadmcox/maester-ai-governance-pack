@@ -87,9 +87,8 @@ function Test-MPAIGOV1007 {
     foreach ($Item in $TenantWideCustom) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
-        $Result += "`n| $($Item.PackageId) | $Name | $($Item.Publisher) |"
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
+        $Result += "`n| $($Item.PackageId) | $Name | $(ConvertTo-AIGovMarkdownCell -Text $Item.Publisher) |"
     }
 
     Add-MtTestResultDetail -Result $Result -Severity 'High'

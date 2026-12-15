@@ -167,11 +167,10 @@ function Test-MPAIGOV1019 {
     foreach ($Item in $Findings) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
-        $Scopes = [System.Net.WebUtility]::HtmlEncode($Item.Scopes) -replace '\|', '&#124;'
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
+        $Scopes = ConvertTo-AIGovMarkdownCell -Text $Item.Scopes
         $HighRiskScopesText = if ([string]::IsNullOrWhiteSpace($Item.HighRiskScopes)) { '-' } else {
-            [System.Net.WebUtility]::HtmlEncode($Item.HighRiskScopes) -replace '\|', '&#124;'
+            (ConvertTo-AIGovMarkdownCell -Text $Item.HighRiskScopes)
         }
         $Result += "`n| $($Item.AgentId) | $Name | $($Item.ConsentingUsersCount) | $Scopes | " +
             "$HighRiskScopesText | $($Item.Severity) |"

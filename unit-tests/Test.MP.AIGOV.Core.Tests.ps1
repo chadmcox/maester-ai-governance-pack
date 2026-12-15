@@ -3,6 +3,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCostManagementSkipMessage.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     foreach ($Id in '1002', '1004', '1009', '1013', '1014') {
         . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.$Id.ps1"
     }

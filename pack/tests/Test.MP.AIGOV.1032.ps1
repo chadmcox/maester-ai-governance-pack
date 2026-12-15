@@ -95,13 +95,14 @@ function Test-MPAIGOV1032 {
 
     # Copilot SKUs in this tenant.
     $CopilotSkuIds = @()
+    $SkuPlanIds = @{}
     $LicenseCheck = $true
     try {
-        $CopilotSkuIds = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'subscribedSkus' -Select @('skuId', 'servicePlans') |
-                Where-Object { @($_.servicePlans | Where-Object { [string]$_.servicePlanId -in $CopilotServicePlanIds }).Count -gt 0 } |
-                ForEach-Object { [string]$_.skuId }
-        )
+        Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'subscribedSkus' -Select @('skuId', 'servicePlans') | ForEach-Object {
+            $Plans = @($_.servicePlans | ForEach-Object { [string]$_.servicePlanId } | Where-Object { $_ -in $CopilotServicePlanIds })
+            if ($Plans.Count -gt 0) { $SkuPlanIds[[string]$_.skuId] = $Plans }
+        }
+        $CopilotSkuIds = @($SkuPlanIds.Keys)
     } catch {
         Write-Verbose "Couldn't read subscribedSkus: $($_.Exception.Message)"
         $LicenseCheck = $false
@@ -233,7 +234,8 @@ function Test-MPAIGOV1032 {
                 $FallbackCount++
                 $RawDates = @($Activity.lastSignInDateTime, $Activity.lastNonInteractiveSignInDateTime)
             }
-            $RawDates = @($RawDates | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+            # Year 1 is how an API says "never", so it counts as no date.
+            $RawDates = @($RawDates | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) -and [string]$_ -notmatch '0001' })
             $LastDate = $RawDates | ForEach-Object { ConvertTo-AIGovUtcDate -Value $_ } |
                 Sort-Object -Descending | Select-Object -First 1
             if ($null -ne $LastDate) {
@@ -260,7 +262,7 @@ function Test-MPAIGOV1032 {
         }
 
         if ($LicenseCheck -and $Entry.NeedsLicense) {
-            $State = Get-AIGovCopilotLicenseState -User $User -CopilotSkuIds $CopilotSkuIds -CopilotServicePlanIds $CopilotServicePlanIds
+            $State = Get-AIGovCopilotLicenseState -User $User -CopilotSkuIds $CopilotSkuIds -CopilotServicePlanIds $CopilotServicePlanIds -SkuPlanIds $SkuPlanIds
             switch ($State) {
                 'None' { $Issues.Add('No Copilot license, but a policy turns on a service that needs one') }
                 'Turned off' { $Issues.Add('Copilot is turned off in their license') }

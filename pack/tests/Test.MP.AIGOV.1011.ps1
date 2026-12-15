@@ -184,12 +184,10 @@ function Test-MPAIGOV1011 {
     foreach ($Item in $RiskyTools) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
         $ToolName = [string]$Item.ToolName
         if ([string]::IsNullOrWhiteSpace($ToolName)) { $ToolName = '(unnamed)' }
-        $ToolName = [System.Net.WebUtility]::HtmlEncode($ToolName) -replace '\|', '&#124;'
-        $ToolName = $ToolName -replace "`r?`n", ' '
+        $ToolName = ConvertTo-AIGovMarkdownCell -Text $ToolName
         $Result += "`n| $($Item.PackageId) | $Name | $ToolName | $($Item.Reasons) |"
     }
 

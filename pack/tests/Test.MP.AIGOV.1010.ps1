@@ -195,9 +195,8 @@ function Test-MPAIGOV1010 {
     foreach ($Item in $NonAllowlisted) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
-        $SchemeHost = [System.Net.WebUtility]::HtmlEncode([string]$Item.SchemeHost) -replace '\|', '&#124;'
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
+        $SchemeHost = ConvertTo-AIGovMarkdownCell -Text ([string]$Item.SchemeHost)
         $Result += "`n| $($Item.PackageId) | $Name | $SchemeHost |"
     }
 

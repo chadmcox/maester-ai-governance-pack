@@ -114,3 +114,45 @@ Describe 'Test-AIGovPackageUserAccessible' {
         Test-AIGovPackageUserAccessible -Package $Package | Should -BeTrue
     }
 }
+
+Describe 'Shared helper defects (issue #62)' {
+    BeforeAll {
+        . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
+        . "$PSScriptRoot/../pack/helpers/Get-AIGovCopilotLicenseState.ps1"
+    }
+
+    It 'does not let a display name render as a link' {
+        ConvertTo-AIGovMarkdownCell -Text '[Sign in](https://evil.example) `x` *y* a|b' | Should -Be '\[Sign in\](https://evil.example) \`x\` \*y\* a&#124;b'
+        ConvertTo-AIGovMarkdownCell -Text 'CONTOSO\[x]' | Should -Be 'CONTOSO\\\[x\]'
+    }
+
+    It 'treats a 404 as not found but not a bad request about a missing property' {
+        Test-AIGovNotFoundError -ErrorRecord "Resource 'abc' does not exist or one of its queried reference-property objects are not present." | Should -BeTrue
+        Test-AIGovNotFoundError -ErrorRecord 'Response status code does not indicate success: 404 (Not Found).' | Should -BeTrue
+        Test-AIGovNotFoundError -ErrorRecord "400 BadRequest: Property 'owners' does not exist as a declared property." | Should -BeFalse
+    }
+
+    It 'does not call <Name> unclear' -ForEach @(
+        @{ Name = 'Demographics Analyst' }, @{ Name = 'Testimonial Collector' }, @{ Name = 'Contoso Agent 365' }
+    ) {
+        Test-AIGovUnclearName -Name $Name | Should -BeFalse
+    }
+
+    It 'still calls <Name> unclear' -ForEach @(
+        @{ Name = 'TestBot' }, @{ Name = 'Testing flow' }, @{ Name = 'Demonstration' }, @{ Name = 'Agent 3650' }
+    ) {
+        Test-AIGovUnclearName -Name $Name | Should -BeTrue
+    }
+
+    It 'reads a date with no time zone as UTC and treats year 1 as no date' {
+        $Unspecified = [datetime]::new(2026, 3, 1, 12, 0, 0, [System.DateTimeKind]::Unspecified)
+        (ConvertTo-AIGovUtcDate -Value $Unspecified).Hour | Should -Be 12
+        ConvertTo-AIGovUtcDate -Value '0001-01-01T00:00:00Z' | Should -BeNullOrEmpty
+        ConvertTo-AIGovUtcDate -Value ([datetime]::MinValue) | Should -BeNullOrEmpty
+    }
+
+    It 'does not call a license working when the only Copilot plan in its SKU is disabled' {
+        $User = [pscustomobject]@{ assignedLicenses = @([pscustomobject]@{ skuId = 'sku'; disabledPlans = @('planA') }); licenseAssignmentStates = @() }
+        Get-AIGovCopilotLicenseState -User $User -CopilotSkuIds 'sku' -CopilotServicePlanIds 'planA', 'planB' -SkuPlanIds @{ sku = @('planA') } | Should -Be 'Turned off'
+    }
+}

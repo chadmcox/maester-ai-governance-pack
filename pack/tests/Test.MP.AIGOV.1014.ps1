@@ -131,9 +131,8 @@ function Test-MPAIGOV1014 {
     foreach ($Item in $Flagged) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
-        $Policies = [System.Net.WebUtility]::HtmlEncode($Item.Policies) -replace '\|', '&#124;'
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
+        $Policies = ConvertTo-AIGovMarkdownCell -Text $Item.Policies
         $Result += "`n| $($Item.GroupId) | $Name | $($Item.OwnerCount) | $($Item.HasDescription) | $Policies |"
     }
 

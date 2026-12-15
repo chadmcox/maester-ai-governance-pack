@@ -24,6 +24,16 @@ Each check lists what it needs in its `Permission` metadata as `Service:Kind:Nam
 
 **Fixed Dec 14, 2026 (issue #133):** permissions that are all required were joined with `|`, which reads as "any one of these", and the kind was `Application`, which Maester doesn't define. No check asks for a different permission than before.
 
+## Shared rules used by several checks
+
+**Fixed Dec 14, 2026 (issue #62):**
+
+- Tenant text in result tables (names, publishers) is HTML-encoded and has backslashes, backticks, asterisks and square brackets escaped, so a display name can't show up as a link with different text. A bare URL in a name can still be clickable, and shows where it goes.
+- A group, owner or identity counts as deleted only on a 404 or Graph's "Resource ... does not exist" message, not on a 400 such as "Property ... does not exist".
+- The unclear-name rule (`MP.AIGOV.1023`) no longer matches Demographics, democracy, demolish or testimonial words, or a name ending in "Agent 365".
+- Dates with no time zone are read as UTC, and the year-1 value some APIs send for "never" is read as no date.
+- A Microsoft 365 Copilot license counts as working only when a Copilot service plan that the SKU contains is turned on.
+
 <a id="agent-id-permissions"></a>
 
 ## Permissions for Agent ID reads

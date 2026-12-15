@@ -89,8 +89,7 @@ function Test-MPAIGOV1013 {
     foreach ($Item in $Unlimited) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
         $Result += "`n| $($Item.PolicyId) | $Name | $($Item.PerUserLimit) |"
     }
 

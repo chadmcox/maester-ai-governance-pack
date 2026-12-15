@@ -174,7 +174,7 @@ function Test-MPAIGOV1012 {
         $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a skill definition was missing or unreadable) " +
             'and are not reflected below.'
     }
-    $Encode = { param($Text) [System.Net.WebUtility]::HtmlEncode([string]$Text) -replace '\|', '&#124;' -replace "`r?`n", ' ' }
+    $Encode = { param($Text) ConvertTo-AIGovMarkdownCell -Text $Text }
     $Shorten = {
         param([string[]]$Items)
         (@($Items | Select-Object -First 10) -join ', ') + $(if ($Items.Count -gt 10) { ", and $($Items.Count - 10) more" } else { '' })

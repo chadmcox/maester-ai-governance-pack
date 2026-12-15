@@ -12,6 +12,9 @@ function Get-AIGovCopilotLicenseState {
     SKU IDs (from subscribedSkus) that include a Copilot service plan.
     .PARAMETER CopilotServicePlanIds
     The Copilot service plan IDs.
+    .PARAMETER SkuPlanIds
+    Optional: SKU ID to the Copilot service plan IDs that SKU contains. With it, a plan the SKU doesn't
+    contain can't count as turned on.
     .EXAMPLE
     Get-AIGovCopilotLicenseState -User $User -CopilotSkuIds $SkuIds -CopilotServicePlanIds $PlanIds
     #>
@@ -26,7 +29,10 @@ function Get-AIGovCopilotLicenseState {
         [string[]]$CopilotSkuIds = @(),
 
         [Parameter(Mandatory = $true)]
-        [string[]]$CopilotServicePlanIds
+        [string[]]$CopilotServicePlanIds,
+
+        [Parameter(Mandatory = $false)]
+        [hashtable]$SkuPlanIds = @{}
     )
 
     $Copilot = @($User.assignedLicenses | Where-Object { $_ -and [string]$_.skuId -in $CopilotSkuIds })
@@ -39,7 +45,8 @@ function Get-AIGovCopilotLicenseState {
 
     foreach ($License in $Copilot) {
         $Disabled = @($License.disabledPlans | ForEach-Object { [string]$_ })
-        if ($CopilotServicePlanIds | Where-Object { $_ -notin $Disabled }) { return 'Working' }
+        $InSku = if ($SkuPlanIds.ContainsKey([string]$License.skuId)) { @($SkuPlanIds[[string]$License.skuId]) } else { $CopilotServicePlanIds }
+        if ($InSku | Where-Object { $_ -notin $Disabled }) { return 'Working' }
     }
     return 'Turned off'
 }

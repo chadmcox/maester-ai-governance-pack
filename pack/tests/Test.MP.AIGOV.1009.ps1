@@ -112,8 +112,7 @@ function Test-MPAIGOV1009 {
     foreach ($Item in $NearingExpiration) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
         $Result += "`n| $($Item.BlueprintId) | $Name | $($Item.AppId) | $($Item.Type) | $($Item.KeyId) | " +
             "$($Item.DaysRemaining) | $($Item.EndDateTime) |"
     }

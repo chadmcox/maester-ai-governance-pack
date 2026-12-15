@@ -90,8 +90,7 @@ function Test-MPAIGOV1006 {
     foreach ($Item in $Unclear) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(empty)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
         $Result += "`n| $($Item.PackageId) | $Name | $($Item.Reason) |"
     }
 

@@ -120,8 +120,7 @@ function Test-MPAIGOV1003 {
     foreach ($Item in $DirectAssignments) {
         $DisplayName = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($DisplayName)) { $DisplayName = '(unnamed)' }
-        $DisplayName = [System.Net.WebUtility]::HtmlEncode($DisplayName) -replace '\|', '&#124;'
-        $DisplayName = $DisplayName -replace "`r?`n", ' '
+        $DisplayName = ConvertTo-AIGovMarkdownCell -Text $DisplayName
         $Result += "`n| $($Item.PackageId) | $DisplayName | $($Item.UserCount) |"
     }
 

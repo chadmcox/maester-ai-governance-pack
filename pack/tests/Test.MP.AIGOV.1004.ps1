@@ -141,8 +141,7 @@ function Test-MPAIGOV1004 {
         foreach ($Item in $SinglePointOfFailure) {
             $DisplayName = [string]$Item.DisplayName
             if ([string]::IsNullOrWhiteSpace($DisplayName)) { $DisplayName = '(unnamed)' }
-            $DisplayName = [System.Net.WebUtility]::HtmlEncode($DisplayName) -replace '\|', '&#124;'
-            $DisplayName = $DisplayName -replace "`r?`n", ' '
+            $DisplayName = ConvertTo-AIGovMarkdownCell -Text $DisplayName
             $Result += "`n| $($Item.ObjectId) | $DisplayName | $($Item.ObjectType) |"
         }
 

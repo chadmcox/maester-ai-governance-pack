@@ -96,8 +96,7 @@ function Test-MPAIGOV1018 {
     foreach ($Item in (@($AtRisk) + @($ConfirmedCompromised))) {
         $Name = [string]$Item.agentDisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
         $EnabledText = if ($Item.isEnabled -eq $true) { 'Yes' } elseif ($Item.isEnabled -eq $false) { 'No' } else { '(unknown)' }
         $Result += "`n| $([string]$Item.id) | $Name | $([string]$Item.riskState) | $([string]$Item.riskLevel) | $EnabledText |"
     }
