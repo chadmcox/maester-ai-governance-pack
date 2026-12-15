@@ -43,6 +43,19 @@ tenant results below were not rerun by these tests; remaining live gaps are kept
 CI also compares the copied high-risk permission list with a pinned Maester source file. That parity check
 requires a sibling `maester-src` checkout locally; it skips when absent locally but fails if missing in CI.
 
+## Release checklist
+
+`Install-MtPack` and `Update-MtPack` install from the repository's newest release that is past Maester's
+[cooldown](https://maester.dev/docs/packs/security#cooldown), so a change on `main` reaches users only after a release.
+
+1. In the pull request, raise `Version` in `pack/maester-pack.json`.
+2. Merge it after the `Test pack` workflow passes.
+3. Publish a GitHub release from `main` with the tag `v<Version>`.
+
+Turn on [release immutability](https://docs.github.com/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases)
+in the repository settings before publishing. It applies to releases published afterwards. An immutable release's
+cooldown starts when it is published; otherwise it starts when each computer first sees the commit.
+
 ## Tests
 
 [`catalog.csv`](catalog.csv) lists every test in plain language: severity, area, title, why it matters, action, Microsoft Learn link and permissions.
