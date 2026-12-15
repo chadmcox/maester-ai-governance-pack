@@ -1,5 +1,7 @@
 When a user is in more than one policy for the same service, only one applies: the one with the highest per-user limit, then the largest policy limit, then the newest. A lower per-user limit that another policy overrides gives a false sense of control: the cap you think applies does nothing for the people it overlaps with.
 
+The check compares policies on the same group, and, by reading group members, policies on different groups that share people.
+
 #### Remediation action
 
 For each finding, decide which limit should apply to that audience. Then either remove the group from the

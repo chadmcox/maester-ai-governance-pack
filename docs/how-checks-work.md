@@ -410,6 +410,13 @@ This test reads every enabled spending policy. For each group in an enabled grou
 
 A policy whose services or groups can't be read, or that returns no enabled service, leaves the check partial.
 
+**Fixed Dec 14, 2026 (issue #131):** people who are in two policies through two **different** groups are now
+compared. When two or more group-scoped policies govern the same service, the check reads the
+[transitive user members](https://learn.microsoft.com/graph/api/group-list-transitivemembers) of their groups
+(`GroupMember.Read.All`) and reports each combination of policies with the number of users in it. If a group's
+members can't be read and nothing was found, the check skips as partial. Large groups make the run longer. Not yet
+validated live.
+
 A group-scoped policy that is **more** permissive than an all-users base policy is the normal tiering
 pattern (for example, everyone gets 100 credits and a pilot group gets 1,000) and is not reported.
 

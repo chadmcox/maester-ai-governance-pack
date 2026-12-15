@@ -9,6 +9,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingLimit.ps1"
     . "$PSScriptRoot/../pack/helpers/Add-AIGovSpendingAudiencePolicy.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1015.ps1"
 
     function New-Limit([object]$Value, [string]$Unit = 'credits') {
@@ -26,8 +27,9 @@ BeforeAll {
 
     # Mock Invoke-MtGraphRequest from a policy list and a policyId -> groups map.
     # Every policy governs cowork unless ServicesByPolicy says otherwise ('throw' fails the read).
-    function Set-GraphMock([object[]]$Policies, [hashtable]$GroupsByPolicy, [hashtable]$ServicesByPolicy = @{}) {
+    function Set-GraphMock([object[]]$Policies, [hashtable]$GroupsByPolicy, [hashtable]$ServicesByPolicy = @{}, [hashtable]$MembersByGroup = @{}) {
         $script:MockServices = $ServicesByPolicy
+        $script:MockMembers = $MembersByGroup
         $script:MockPolicies = $Policies
         $script:MockGroups = $GroupsByPolicy
         Mock Invoke-MtGraphRequest {
@@ -45,6 +47,11 @@ BeforeAll {
                 $Services = if ($script:MockServices.ContainsKey($Id)) { $script:MockServices[$Id] } else { 'cowork' }
                 if ($Services -contains 'throw') { throw [System.Exception]::new('Service unavailable') }
                 return @($Services | ForEach-Object { [pscustomobject]@{ serviceId = $_; state = 'enabled' } })
+            }
+            if ($Uri -match '^groups/([^/]+)/transitiveMembers/microsoft\.graph\.user$') {
+                $Members = $script:MockMembers[$Matches[1]]
+                if ($Members -contains 'throw') { throw [System.Exception]::new('403 Forbidden') }
+                return @($Members | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ id = $_ } })
             }
             throw "Unexpected RelativeUri: $Uri"
         }
@@ -219,6 +226,53 @@ Describe 'Test-MPAIGOV1015' {
 
         Test-MPAIGOV1015 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match '^Partial check' }
+    }
+
+    Context 'people in two different policy groups (issue #131)' {
+        BeforeAll {
+            $GroupB = [pscustomobject]@{ id = 'g-b'; displayName = 'Contractors' }
+        }
+
+        It 'fails High when a shared member is capped by one policy and uncapped by another' {
+            Set-GraphMock @(
+                (New-Policy 'p-cap' 'Capped' 'groups' 100),
+                (New-Policy 'p-open' 'Open' 'groups' 'unlimited')
+            ) @{ 'p-cap' = @($GroupA); 'p-open' = @($GroupB) } -MembersByGroup @{ 'g-a' = @('u1', 'u2'); 'g-b' = @('u2') }
+
+            Test-MPAIGOV1015 | Should -BeFalse
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $Severity -eq 'High' -and $Result -match '1 user\(s\) in Contractors \+ Copilot Pilot' -and $Result -match 'Capped \(100 credits\)'
+            }
+        }
+
+        It 'passes when the groups share no member' {
+            Set-GraphMock @(
+                (New-Policy 'p-cap' 'Capped' 'groups' 100),
+                (New-Policy 'p-open' 'Open' 'groups' 'unlimited')
+            ) @{ 'p-cap' = @($GroupA); 'p-open' = @($GroupB) } -MembersByGroup @{ 'g-a' = @('u1'); 'g-b' = @('u2') }
+
+            Test-MPAIGOV1015 | Should -BeTrue
+        }
+
+        It 'skips as partial when members cannot be read' {
+            Set-GraphMock @(
+                (New-Policy 'p-cap' 'Capped' 'groups' 100),
+                (New-Policy 'p-open' 'Open' 'groups' 'unlimited')
+            ) @{ 'p-cap' = @($GroupA); 'p-open' = @($GroupB) } -MembersByGroup @{ 'g-a' = @('u1'); 'g-b' = @('throw') }
+
+            Test-MPAIGOV1015 | Should -BeNullOrEmpty
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'GroupMember\.Read\.All' }
+        }
+
+        It 'does not read members when the policies govern different services' {
+            Set-GraphMock @(
+                (New-Policy 'p-cap' 'Capped' 'groups' 100),
+                (New-Policy 'p-open' 'Open' 'groups' 'unlimited')
+            ) @{ 'p-cap' = @($GroupA); 'p-open' = @($GroupB) } @{ 'p-open' = @('chat') }
+
+            Test-MPAIGOV1015 | Should -BeTrue
+            Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'transitiveMembers' }
+        }
     }
 
     It 'skips with NotAuthorized on a 403' {

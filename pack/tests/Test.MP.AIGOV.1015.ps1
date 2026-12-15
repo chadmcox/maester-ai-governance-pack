@@ -10,14 +10,17 @@ function Test-MPAIGOV1015 {
 
     This test reads every enabled spendingPolicy (beta Cost Management API) and its serviceSettings, and
     the assignedGroups of each selectedGroupsSpendingPolicy. An enabled allUsersSpendingPolicy applies to
-    every group as well. For each audience and service covered by two or more policies it reports:
+    every group as well. When two or more group-scoped policies govern the same service, it also reads
+    the transitive user members of their groups (GroupMember.Read.All), so a person in two different
+    groups is compared too. For each audience and service covered by two or more policies it reports:
       - High:   a policy's cap is overridden by a policy with no per-user limit and no overall limit.
       - Medium: a policy's cap is overridden by a policy with a higher value.
       - Low:    two or more group-scoped policies with the same value (redundant overlap), or values that
                 can't be compared (missing limit or different units).
     A group-scoped policy that is more permissive than an all-users base policy is the normal tiering
     pattern and is not reported. Policies for different services aren't compared. A policy whose services
-    or groups can't be read, or that returns no enabled service, leaves the check partial: it never passes.
+    or groups can't be read, or that returns no enabled service, or a group whose members can't be read,
+    leaves the check partial: it never passes.
     .EXAMPLE
     Test-MPAIGOV1015
     .LINK
@@ -87,6 +90,7 @@ function Test-MPAIGOV1015 {
     # Audience key -> list of applicable policies. 'All users' is its own audience so that two
     # enabled all-users policies are compared with each other too.
     $Audiences = @{}
+    $PolicyGroups = @{}
     foreach ($Policy in $GroupPolicies) {
         if (-not $PolicyServices.ContainsKey([string]$Policy.id)) { continue }
         try {
@@ -103,6 +107,7 @@ function Test-MPAIGOV1015 {
             $FailedGroupPolicyCount++
             continue
         }
+        $PolicyGroups[[string]$Policy.id] = @($AssignedGroups | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_.id) })
         foreach ($Group in $AssignedGroups) {
             if ([string]::IsNullOrWhiteSpace([string]$Group.id)) { continue }
             Add-AIGovSpendingAudiencePolicy -Audiences $Audiences -Key ([string]$Group.id) -DisplayName ([string]$Group.displayName) -Policy $Policy -Services $PolicyServices[[string]$Policy.id] -IsGroupScoped
@@ -115,6 +120,69 @@ function Test-MPAIGOV1015 {
             'policies, so overlap couldn''t be evaluated. See verbose output for details.'
         )
         return $null
+    }
+
+    # People can be in two policies through two different groups. Read members only for policies that
+    # share a service with another group-scoped policy.
+    $Shared = @($GroupPolicies | Where-Object {
+            $Id = [string]$_.id
+            $PolicyGroups.ContainsKey($Id) -and @($PolicyGroups.Keys | Where-Object {
+                    $_ -ne $Id -and @($PolicyServices[$_] | Where-Object { $PolicyServices[$Id] -contains $_ }).Count -gt 0
+                }).Count -gt 0
+        })
+    $MemberCache = @{}
+    $UnreadGroups = [System.Collections.Generic.HashSet[string]]::new()
+    $UserPolicies = @{}
+    $UserGroups = @{}
+    foreach ($Policy in $Shared) {
+        foreach ($Group in $PolicyGroups[[string]$Policy.id]) {
+            $GroupId = [string]$Group.id
+            if (-not $MemberCache.ContainsKey($GroupId)) {
+                try {
+                    $MemberCache[$GroupId] = @(
+                        Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "groups/$GroupId/transitiveMembers/microsoft.graph.user" -Select @('id') |
+                            Where-Object { $_.id } | ForEach-Object { [string]$_.id }
+                    )
+                } catch {
+                    # A deleted group has no members (MP.AIGOV.1025 reports it).
+                    if (-not (Test-AIGovNotFoundError -ErrorRecord $_)) {
+                        Write-Verbose "Couldn't read members of group $GroupId`: $($_.Exception.Message)"
+                        [void]$UnreadGroups.Add($GroupId)
+                    }
+                    $MemberCache[$GroupId] = @()
+                }
+            }
+            foreach ($UserId in $MemberCache[$GroupId]) {
+                if (-not $UserPolicies.ContainsKey($UserId)) {
+                    $UserPolicies[$UserId] = [System.Collections.Generic.SortedSet[string]]::new()
+                    $UserGroups[$UserId] = [System.Collections.Generic.HashSet[string]]::new()
+                }
+                [void]$UserPolicies[$UserId].Add([string]$Policy.id)
+                [void]$UserGroups[$UserId].Add([string]$Group.displayName)
+            }
+        }
+    }
+
+    # One audience per distinct combination of policies, unless one group already has exactly that set.
+    $GroupSets = @{}
+    foreach ($Audience in $Audiences.Values) { $GroupSets[(@($Audience.Policies.Id | Sort-Object) -join '|')] = $true }
+    $Combinations = @{}
+    foreach ($UserId in $UserPolicies.Keys) {
+        if ($UserPolicies[$UserId].Count -lt 2) { continue }
+        $SetKey = @($UserPolicies[$UserId] | Sort-Object) -join '|'
+        if ($GroupSets.ContainsKey($SetKey)) { continue }
+        if (-not $Combinations.ContainsKey($SetKey)) {
+            $Combinations[$SetKey] = @{ Ids = @($UserPolicies[$UserId]); Users = 0; Groups = [System.Collections.Generic.HashSet[string]]::new() }
+        }
+        $Combinations[$SetKey].Users++
+        $Combinations[$SetKey].Groups.UnionWith($UserGroups[$UserId])
+    }
+    foreach ($SetKey in $Combinations.Keys) {
+        $Combination = $Combinations[$SetKey]
+        $Label = "$($Combination.Users) user(s) in $((@($Combination.Groups) | Sort-Object) -join ' + ')"
+        foreach ($Policy in @($Shared | Where-Object { $Combination.Ids -contains [string]$_.id })) {
+            Add-AIGovSpendingAudiencePolicy -Audiences $Audiences -Key "members:$SetKey" -DisplayName $Label -Policy $Policy -Services $PolicyServices[[string]$Policy.id] -IsGroupScoped
+        }
     }
 
     # An all-users policy applies to every group that has its own policy, and to the 'All users' audience.
@@ -201,8 +269,11 @@ function Test-MPAIGOV1015 {
     if ($FailedPolicyCount -gt 0) {
         $FailedText = " $FailedPolicyCount spending policy(ies) could not be read and are not reflected in this result."
     }
+    if ($UnreadGroups.Count -gt 0) {
+        $FailedText += " The members of $($UnreadGroups.Count) group(s) could not be read (GroupMember.Read.All), so overlaps between groups may be missing."
+    }
 
-    if ($Findings.Count -eq 0 -and $FailedPolicyCount -gt 0) {
+    if ($Findings.Count -eq 0 -and ($FailedPolicyCount -gt 0 -or $UnreadGroups.Count -gt 0)) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ("Partial check: no overlap was found in what could be read.$FailedText")
         return $null
@@ -224,7 +295,7 @@ function Test-MPAIGOV1015 {
     $Result += "`n`n| Audience | Severity | Services | Effective per-user limit | Overridden policies | All applicable policies | Why |"
     $Result += "`n| --- | --- | --- | --- | --- | --- | --- |"
     foreach ($Item in $Ordered) {
-        $Name = if ([string]::IsNullOrWhiteSpace($Item.Audience)) { $Item.AudienceId } else { "$($Item.Audience) ($($Item.AudienceId))" }
+        $Name = if ([string]::IsNullOrWhiteSpace($Item.Audience)) { $Item.AudienceId } elseif ($Item.AudienceId -like 'members:*') { $Item.Audience } else { "$($Item.Audience) ($($Item.AudienceId))" }
         $Result += "`n| $(ConvertTo-AIGovMarkdownCell -Text $Name) | $($Item.Severity) | $(ConvertTo-AIGovMarkdownCell -Text $Item.Services) | $(ConvertTo-AIGovMarkdownCell -Text $Item.Effective) | $(ConvertTo-AIGovMarkdownCell -Text $Item.Overridden) | " +
             "$(ConvertTo-AIGovMarkdownCell -Text $Item.Policies) | $(ConvertTo-AIGovMarkdownCell -Text $Item.Reason) |"
     }
