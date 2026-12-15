@@ -10,7 +10,7 @@ function Test-MPAIGOV1047 {
 
     An account fails when no diagnostic setting with a destination turns on each required log
     category (AIGOV.RequiredAiLogCategories, default Audit and RequestResponse). The allLogs category
-    group counts for every category, and the audit group counts for Audit. No accounts is a pass.
+    group counts for every category, and the audit group counts for Audit. Skips when no account is visible.
     .PARAMETER RequiredCategories
     Resource log categories that must be exported. Microsoft.CognitiveServices/accounts supports Audit,
     RequestResponse, Trace, AzureOpenAIRequestUsage and ManagedNetworkEvent.
@@ -50,8 +50,9 @@ function Test-MPAIGOV1047 {
         return $null
     }
     if ($Accounts.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'No Azure OpenAI or Azure AI Services accounts were found in the subscriptions Maester can read.'
-        return $true
+        # An empty list is also what Azure returns to a caller with no role on any subscription.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'No Azure OpenAI or Azure AI Services accounts are visible, so nothing was checked. Either there are none, or Maester has no Reader role on the subscriptions that hold them.'
+        return $null
     }
 
     $Checked = @(

@@ -141,7 +141,7 @@ Describe 'Test-MPAIGOV1083' {
             '/subscriptions/s1/providers/Microsoft.Authorization/policyAssignments$' = @{ value = @((New-Assignment 'ACS baseline' $AcsBaseline)) }
         }
         Test-MPAIGOV1083 | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done. All 1 subscription' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done. All 1 account' }
     }
 
     It 'fails Low for a subscription with an ACS guardrail and no baseline policy' {
@@ -195,13 +195,26 @@ Describe 'Test-MPAIGOV1084' {
         Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Allowed kinds' $AllowedKinds)) } }
         Test-MPAIGOV1084 | Should -Be $true
         Should -Invoke Invoke-MtAzureRequest -Times 1 -Exactly -ParameterFilter { $RelativeUri -match '/subscriptions/s1/' }
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done. All 1 subscription' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done. All 1 Foundry account' }
+    }
+
+    It 'fails Low for an empty denied agent kinds list (issue #51)' {
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Denied kinds' 'b6ca2367-8597-4a3f-ab19-48f58d6d9278')) } }
+        Test-MPAIGOV1084 | Should -Be $false
     }
 
     It 'fails Low when none is assigned' {
         Set-AzureRoute @{ '/policyAssignments$' = @{ value = @() } }
         Test-MPAIGOV1084 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Found 1 of 1' -and $Result -match 'a1' -and $Result -notmatch 'oai1' }
+    }
+
+    It 'skips when the only assignment is limited by resource selectors (issue #132)' {
+        $Limited = New-Assignment 'Kinds east' $AllowedKinds
+        $Limited.properties.resourceSelectors = @(@{ name = 'e'; selectors = @(@{ kind = 'resourceLocation'; in = @('eastus') }) })
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @($Limited) } }
+        Test-MPAIGOV1084 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'resource selectors' }
     }
 
     It 'skips when the policy assignments can''t be read' {

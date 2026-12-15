@@ -11,7 +11,7 @@ function Test-MPAIGOV1048 {
     Wildcards work ("gpt-5*"). Matching ignores case. A deployment fails when no entry matches it.
 
     Skipped until you set AIGOV.ApprovedModels, because only you know which models you approved.
-    No deployments is a pass.
+    No deployments is a pass. Skips when no account is visible.
     .PARAMETER ApprovedModels
     Approved models as name or name:version, with optional wildcards.
     .EXAMPLE
@@ -54,8 +54,9 @@ function Test-MPAIGOV1048 {
         return $null
     }
     if ($Accounts.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'No Azure OpenAI or Azure AI Services accounts were found in the subscriptions Maester can read.'
-        return $true
+        # An empty list is also what Azure returns to a caller with no role on any subscription.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'No Azure OpenAI or Azure AI Services accounts are visible, so nothing was checked. Either there are none, or Maester has no Reader role on the subscriptions that hold them.'
+        return $null
     }
 
     $Rows = @($Accounts | Get-AIGovAzureAiDeployment)

@@ -1269,6 +1269,17 @@ disabled.
 | Block web search for sensitive prompts | `RestrictWebGrounding` = `true` | Low |
 | Exclude external email from grounding (preview) | `FromScope` `NotInOrganization` + the processing block | Low |
 
+A protection counts as on only when a policy that applies to the whole tenant turns it on. The scope is read from the
+Copilot location's `Inclusions` and `Exclusions` in the policy's `Locations`, `MicrosoftCopilotLocation`,
+`LocationInclusions` when Copilot is the only location, and `PolicyRBACScopes`, the same properties Maester core's
+CIS M365 3.2.3 reads. A protection turned on only for some users, groups or administrative units fails at **Low**, with
+the scope shown. Exclusions from a tenant-wide policy are listed and don't fail. When the only policies turning a
+protection on have no readable scope, the test skips as a partial check.
+
+**Fixed Dec 14, 2026 (issue #57):** a pilot-only policy used to pass. The scope shape of `Get-DlpCompliancePolicy`
+output isn't yet confirmed live; Learn documents the input shape
+([New-DlpCompliancePolicy](https://learn.microsoft.com/powershell/module/exchangepowershell/new-dlpcompliancepolicy)).
+
 When no enforced Copilot DLP policy exists the test skips: `MT.1175` and CIS M365 3.2.3 report that. Rule conditions
 are matched from the rule's text, so confirm a *Missing* row in the Purview portal. Blocking labeled content needs
 Microsoft 365 E5-level Purview; blocking prompts is available to all Copilot users.
@@ -1304,10 +1315,15 @@ Framework: CISA draft SCuBA agent baseline MS.SI.10.2, 10.3, 10.5, 10.6; NIST 80
 
 Checks how long Copilot and agent interaction audit records are kept. Reads `Get-UnifiedAuditLogRetentionPolicy`
 (Security & Compliance PowerShell). A policy covers Copilot when its `RecordTypes` include `CopilotInteraction`
-(Microsoft 365 Copilot, Copilot Chat, Cowork, Security Copilot and Copilot Studio agents) and it isn't narrowed by
-`Operations` or `UserIds`.
+(Microsoft 365 Copilot, Copilot Chat, Cowork, Security Copilot and Copilot Studio agents) or are empty (all record
+types), and it isn't narrowed by `Operations` or `UserIds`. When several apply, the lowest `Priority` number wins.
+The test skips when the winner can't be told or its duration isn't recognized.
 
-Fails (Medium) when no policy covers `CopilotInteraction`, or the longest one is shorter than `MinimumRetention`
+**Fixed Dec 14, 2026 (issue #58):** the check used the longest matching policy and ignored catch-all policies
+([Manage audit log retention policies](https://learn.microsoft.com/purview/audit-log-retention-policies)). Learn lists
+7 day, 30 day and 3 year options but not the values the cmdlet returns for them, so those names are unconfirmed.
+
+Fails (Medium) when no policy covers `CopilotInteraction`, or the winning one is shorter than `MinimumRetention`
 (default `TwelveMonths`, setting `AIGOV.MinimumAiAuditRetention`). Without a policy, Audit (Standard) keeps these
 records for 180 days. Coverage of `ConnectedAIAppInteraction` is reported for information.
 
@@ -1334,8 +1350,15 @@ Cloud AI plan (`Microsoft.Security/pricings/AI`). An account fails (Medium) when
 - `publicNetworkAccess` is `Enabled` and `networkAcls.defaultAction` isn't `Deny`;
 - the subscription's Defender for AI Services plan isn't `Standard`.
 
-No accounts is a pass. Azure Policy may already enforce these settings; the pack's other Azure checks cover
+**Fixed Dec 14, 2026 (issue #54):** a plan that can't be read (401, 403 or an error) used to be reported as Defender off.
+It's now noted as unread, and when nothing else is found the check skips as a partial check. Only the subscription plan is
+read: Microsoft's [Pricings - Get](https://learn.microsoft.com/rest/api/defenderforcloud/pricings/get) reference supports resource-level
+reads only for virtual machines, scale sets and Arc machines.
+
+Skips when no account is visible. Azure Policy may already enforce these settings; the pack's other Azure checks cover
 deployments, logs, hosted-agent egress and agent role assignments.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 Framework: NIST 800-53 IA-2, SC-7, SI-4.
 
@@ -1375,7 +1398,9 @@ Resource Manager. A text model deployment fails (Medium) when:
 Embedding, speech and image models are left out. A deployment on `Microsoft.DefaultV2` that the account
 doesn't list is counted as passing, because Microsoft documents Prompt Shields for user prompts as on by
 default. The filter's `Mode` is shown for information: `Asynchronous_filter` lets streamed completions
-return before filtering finishes. No deployments is a pass.
+return before filtering finishes. No deployments is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP LLM01 (prompt injection) and ASI01 (agent
 goal hijack); NIST 800-53 SI-10.
@@ -1408,7 +1433,9 @@ Analytics, a storage account, an event hub or a partner solution.
 An account fails (Medium) when no diagnostic setting with a destination turns on every category in
 `AIGOV.RequiredAiLogCategories` (default `Audit` and `RequestResponse`). The `allLogs` category group counts
 for every category, and the `audit` group counts for `Audit`. Settings without a destination are ignored.
-No accounts is a pass.
+Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 The account supports the `Audit`, `RequestResponse`, `Trace`, `AzureOpenAIRequestUsage` and
 `ManagedNetworkEvent` categories. Add `Trace` or `AzureOpenAIRequestUsage` to the setting if you need them.
@@ -1435,6 +1462,10 @@ model (`properties.model.name` and `version`) to `AIGOV.ApprovedModels`.
 Each entry is a model name (`gpt-4.1`) or a name and version (`gpt-4o:2024-11-20`). Wildcards work
 (`gpt-5*`, `text-embedding-3-*`), and matching ignores case. A deployment fails (Medium) when no entry
 matches it.
+
+No deployments is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 The test **skips until you set** `AIGOV.ApprovedModels`, because only you know which models you approved:
 
@@ -1618,7 +1649,9 @@ Maester core's CISA MS.AAD.4.1 check covers the categories CISA names, and these
   that the tenant offers isn't turned on in a diagnostic setting with a destination.
 - **Not offered:** a category the tenant doesn't list is shown and doesn't fail.
 - **Skip:** the settings can't be read (needs an Entra role such as Security Reader or Global Reader, through
-  Maester's Azure connection).
+  Maester's Azure connection), or the tenant offers none of the required categories.
+
+**Fixed Dec 14, 2026 (issue #114):** when every required category is *Not offered*, the check now skips instead of passing.
 
 Frameworks: MCSB v2 AI-6 (monitoring and detection); Five Eyes Careful Adoption of Agentic AI (logging); NIST
 800-53 AU-6.
@@ -1674,14 +1707,22 @@ don't return them. A policy with egress rules fails (Medium) when:
 
 - `mode` is `Audit`: requests that should be denied are logged but still go out;
 - `defaultAction` is `Allow`: any host no rule names is reachable;
-- an `Allow` rule has no `match.host`, or `*`: rules are evaluated in order and the first match wins, so that rule
-  lets everything through before the default action is reached.
+- an `Allow` or `Transform` rule, or a `Rewrite` rule that keeps the original host, has no `match.host`, or `*`: rules
+  are evaluated in order and the first match wins, so that rule lets everything through before the default action is
+  reached. A `Rewrite` rule that sends every request to one named host (an egress gateway) isn't counted; review that
+  gateway's own rules.
+
+**Fixed Dec 14, 2026 (issue #53):** only `Allow` rules on every host were counted. Learn says a request that should be
+blocked goes through when an `Allow`, `Transform` or `Rewrite` rule matches first
+([Troubleshoot egress](https://learn.microsoft.com/azure/foundry/agents/how-to/troubleshoot-hosted-agent-egress)).
 
 Microsoft documents `Enforced` and `Deny` as the defaults when the values are omitted, and says a GET always returns
 the effective values, so a missing value counts as the default. Policies without `egressPolicy` are counted in a note:
 most RAI policies only filter model content. Accounts whose policies can't be read are named in a note; if none can
-be read (no Reader role, or a region or cloud without api-version `2026-09-01`), the test skips. No accounts, or no
-policy with egress rules, is a pass.
+be read (no Reader role, or a region or cloud without api-version `2026-09-01`), the test skips. No policy with
+egress rules is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 What it can't see: hosted agents are a Foundry data-plane object (`Microsoft.CognitiveServices.Data/accounts/projects/agents`),
 not an Azure Resource Manager resource, so a hosted agent that uses no RAI policy with egress rules isn't found. The
@@ -2064,9 +2105,10 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 
 **Rules**
 
-- A subscription is covered when an assignment of one of these preview built-ins applies to all of it: [Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline (`9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf`), or should satisfy an ACS policy baseline without automatic changes (`11f7e854-02de-41b2-a10e-0bad91fcea42`). Direct assignments and assignments through an initiative count.
-- An assignment doesn't count when it is `DoNotEnforce`, has its `effect` parameter set to `Disabled`, lists the subscription in `notScopes`, or applies only to a resource group or resource. `Audit` counts.
-- **Low:** a subscription with an ACS guardrail and no covering assignment.
+- An account is covered when an assignment of one of these preview built-ins applies to all of it, at management group, subscription, resource group or account scope: [Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline (`9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf`), or should satisfy an ACS policy baseline without automatic changes (`11f7e854-02de-41b2-a10e-0bad91fcea42`). Direct assignments and assignments through an initiative count.
+- An assignment doesn't count when it is `DoNotEnforce`, has its effect set to `Disabled` (parameter or `overrides`), lists the account or a parent of it in `notScopes`, or applies only to something inside the account. An exclusion inside the account makes it not evaluated. `Audit` counts.
+- **Fixed Dec 14, 2026 (issue #132):** `overrides` and `resourceSelectors` were ignored. An assignment narrowed by [resource selectors](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure#resource-selectors) or a location [override](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure#overrides) is now reported as not evaluated, so the check skips when nothing else covers.
+- **Low:** an account with an ACS guardrail and no covering assignment.
 - No accounts, or no ACS guardrail, is a pass. Skips when no RAI policy, or no subscription's assignments, can be read.
 
 **Permissions:** Reader on the subscriptions (Azure). Reader includes reading policy assignments.
@@ -2096,17 +2138,18 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 
 **Rules**
 
-- A subscription is covered when an enforced assignment of at least one of these preview built-ins applies to all of it: allowed agent kinds (`85455646-5d02-433e-a42d-265151140427`), denied agent kinds (`b6ca2367-8597-4a3f-ab19-48f58d6d9278`), or approved tools (`e7352ad2-6c86-4a07-9573-47f67b557ba8`). Direct assignments and assignments through an initiative count.
-- The same exclusions as `MP.AIGOV.1083`: `DoNotEnforce`, a `Disabled` effect, `notScopes`, resource group scope. `Audit` counts.
-- **Low:** a subscription with a Foundry account and no covering assignment. Plain Azure OpenAI accounts don't have Foundry agents and aren't counted.
+- An account is covered when an enforced assignment of at least one of these preview built-ins applies to all of it, at management group, subscription, resource group or account scope: allowed agent kinds (`85455646-5d02-433e-a42d-265151140427`), denied agent kinds (`b6ca2367-8597-4a3f-ab19-48f58d6d9278`), or approved tools (`e7352ad2-6c86-4a07-9573-47f67b557ba8`). Direct assignments and assignments through an initiative count.
+- The same exclusions as `MP.AIGOV.1083`: `DoNotEnforce`, a `Disabled` effect (parameter or override), `notScopes`, scope inside the account. `Audit` counts. A denied agent kinds assignment with an empty `deniedAgentKinds` doesn't count. Assignments limited by resource selectors or a location override are reported as not evaluated (issue #132, Dec 14, 2026).
+- **Low:** a Foundry account with no covering assignment. Plain Azure OpenAI accounts don't have Foundry agents and aren't counted.
 - No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
+
+**Fixed Dec 14, 2026 (issue #51):** coverage was judged per subscription, so an assignment at the account scope, which [Microsoft recommends for the tools policy](https://learn.microsoft.com/azure/foundry/control-plane/govern-tools#assign-an-azure-policy-for-tools), was reported as a finding. It's now judged per account (also in `MP.AIGOV.1083`), `notScopes` is honored at resource group and account level, and an empty denied agent kinds list no longer counts.
 
 **Permissions:** Reader on the subscriptions (Azure).
 
 **Limits**
 
-- The allowed or denied values aren't read, so an assignment with an empty list passes. Microsoft says an empty denied list restricts nothing.
-- Microsoft's agent policy page recommends assigning at the Foundry account scope where possible, because an assignment can evaluate only a limited number of agents. An assignment at account or resource group scope doesn't count here, so a subscription that is covered that way is reported as a finding. Read the result as "no subscription-wide limit".
+- Which values are allowed or denied isn't judged. An empty allow list counts (nothing is allowed); an empty denied list on a direct assignment doesn't (Microsoft says it restricts nothing). Inside an initiative, parameter values aren't read.
 - Two Microsoft policies on this page (hosted agent container images, and hosted agent egress) aren't checked here; egress is `MP.AIGOV.1056`.
 - Policies are preview and may not be offered in every region or cloud. Policy exemptions aren't read.
 - **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026, same terms as `MP.AIGOV.1083`. No core test reads Foundry agent kind or tool policies. Open core PRs weren't checked.

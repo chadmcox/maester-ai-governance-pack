@@ -18,7 +18,8 @@ function Test-MPAIGOV1046 {
     Embedding, speech and image models are left out: Prompt Shields screen text prompts to generative
     models. A deployment on Microsoft.DefaultV2 that the account doesn't return in its filter list is
     counted as passing, because Microsoft documents Prompt Shields for user prompts as on by default.
-    Deployments whose filter can't be read are listed for information. No deployments is a pass.
+    Deployments whose filter can't be read are listed for information. No deployments is a pass. Skips when no account is
+    visible.
     .PARAMETER RequireIndirectAttackFilter
     Also require Prompt Shields for indirect attacks. Off by default, as it is in Azure, because it only
     works when the app marks documents in the prompt.
@@ -65,8 +66,9 @@ function Test-MPAIGOV1046 {
         return $null
     }
     if ($Accounts.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'No Azure OpenAI or Azure AI Services accounts were found in the subscriptions Maester can read.'
-        return $true
+        # An empty list is also what Azure returns to a caller with no role on any subscription.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'No Azure OpenAI or Azure AI Services accounts are visible, so nothing was checked. Either there are none, or Maester has no Reader role on the subscriptions that hold them.'
+        return $null
     }
 
     $Rows = @($Accounts | Get-AIGovAzureAiDeployment)
