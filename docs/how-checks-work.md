@@ -107,9 +107,9 @@ Graph only — this test does not need a Microsoft Agent 365 license.
 
 Checks for classic Copilot Studio service principals — tagged `AgentCreatedBy:CopilotStudio`,
 `AgenticApp`, `AIAgentBuilder`, `AgenticInstance`, or a `power-virtual-agents-*` tag — that have no
-corresponding Agent Identity or Agent Identity Blueprint Principal registration. This describes a
-current state, not a required migration: Microsoft has not published an in-place way to convert a
-classic service principal into an Agent ID.
+corresponding Agent Identity or Agent Identity Blueprint Principal registration.
+
+**Fixed Dec 14, 2026 (issue #88):** the check used to say there is no in-place way to convert these. Microsoft now documents an [in-place migration](https://learn.microsoft.com/microsoft-copilot-studio/govern-migrate-api-entra-agent-identity) (preview) for Copilot Studio agents that use an app-registration identity, and says it is migrating them automatically. To migrate sooner, use the recommendation in the Power Platform admin center or the Power Platform API. The migration covers Copilot Studio agents, not every service principal this check can list (for example apps on `AIGOV.KnownAgentAppIds`). Whether a migrated agent's old service principal still carries these tags hasn't been checked live.
 
 Graph only — this test does not need a Microsoft Agent 365 license.
 
