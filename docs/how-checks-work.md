@@ -449,9 +449,9 @@ pass. Since pack 0.21.0, `ConnectionVault` (developer preview) is listed for inf
 Microsoft [describes it](https://learn.microsoft.com/plugins/configure-plugin-mcp-servers#configure-authentication)
 as a connection configuration referenced by ID and doesn't call it weak. The ratings are this pack's choice, not a
 Microsoft rating. Live Dec 4, 2026: findings went from 22 to 3 (all `None`), with 19 `ConnectionVault` servers
-listed. Any finding is
-reported as worse when its package is available or deployed tenant-wide, using the same
-`availableTo`/`deployedTo` signal as `MP.AIGOV.1007`/`MP.AIGOV.1011`. Only the MCP server's scheme
+listed. The result marks findings whose package is available or deployed tenant-wide, using the same
+`availableTo`/`deployedTo` signal as `MP.AIGOV.1007`/`MP.AIGOV.1011`; this doesn't change the rating (Fixed
+Dec 14, 2026, issue #64: this page used to say it did). Only the MCP server's scheme
 and host are ever reported, never the full `mcpServerUrl`, matching `MP.AIGOV.1008`. Detail-call and
 definition-parse failures are counted the same way as those tests: a partial failure is noted in
 the result, and a total failure skips with `Error` instead of reporting a false pass.
@@ -690,6 +690,8 @@ Agents assigned directly to users are `MP.AIGOV.1003`.
 
 ## MP.AIGOV.1022: Agent identity should not hold broad Microsoft Graph write permissions
 
+**Fixed Dec 14, 2026 (issue #64):** delegated `User.ReadWrite` (the signed-in user's own profile) is no longer rated High. `full_access_as_app` was dropped from the list: it isn't a Microsoft Graph permission, so it never matched.
+
 > [!NOTE]
 > **Validated** 2026-11-09 against a real Microsoft 365 test tenant, via an actual `Invoke-Maester` run.
 > The run correctly **Passed**: none of 19 agent identities or blueprint principals holds a broad Graph
@@ -706,7 +708,7 @@ agent identity blueprint principals:
 
 | Severity | Condition |
 | --- | --- |
-| High | A high-privilege permission: Directory, RoleManagement, Application, AppRoleAssignment, Policy, User, Group, GroupMember, Domain or Organization ReadWrite permissions, or Mail.Send, Mail.ReadWrite, Sites.FullControl.All, Sites.ReadWrite.All, Files.ReadWrite.All, Directory.AccessAsUser.All, full_access_as_app. |
+| High | A high-privilege permission: Directory, RoleManagement, Application, AppRoleAssignment, Policy, User, Group, GroupMember, Domain or Organization ReadWrite permissions, or Mail.Send, Mail.ReadWrite, Sites.FullControl.All, Sites.ReadWrite.All, Files.ReadWrite.All, Directory.AccessAsUser.All. |
 | Medium | Any other tenant-wide write permission (`*.ReadWrite.All`). |
 
 Application permissions (including ones agent identities inherit from their blueprint) and admin-consented
@@ -727,6 +729,8 @@ chadmcox/Copilot's, not Microsoft's: Microsoft's guidance is least privilege, wi
 > (ported from `MP.AIGOV.1006`) works against live Entra Agent ID objects.
 
 Checks names and descriptions on Entra Agent ID objects (`MP.AIGOV.1006` does the same for catalog packages).
+
+**Fixed Dec 14, 2026 (issue #64):** agent identities created from another publisher's blueprint, including Microsoft's, are skipped and counted, because their names aren't yours to set. A blueprint counts as another publisher's when its blueprint principal is in the tenant and the blueprint itself isn't registered here. Not yet validated live.
 
 - **Unclear name** (agent identities and blueprints): empty, fewer than 4 characters, a placeholder word
   (test, demo, sample, sandbox, temp, tmp, copy, draft, POC, untitled, dummy, delete me, do not use), "new
@@ -778,12 +782,14 @@ says so.
 > 2,000-credit threshold). No `allUsersSpendingPolicy` exists in this tenant yet, so the "scope All users"
 > High-severity path wasn't exercised against real data this run.
 
-Checks that every Copilot spending policy is scoped to an existing security group and fully configured.
+Checks that every Copilot spending policy is enabled, scoped and fully configured.
+
+**Fixed Dec 14, 2026 (issue #64):** an all-users policy is reported only when it has no per-user limit. Before, every one was High, although Microsoft tells admins to [activate the default spending policy](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits#before-you-begin). A `provisioning` policy is no longer reported as not enabled; with nothing else found, the check skips as partial until provisioning ends.
 
 | Severity | Condition |
 | --- | --- |
-| High | The policy covers all users instead of a security group. |
-| High | The policy's status isn't `enabled`. |
+| High | The policy covers all users and has no per-user limit. |
+| High | The policy's status isn't `enabled` (`provisioning` excepted). |
 | High | A group-scoped policy has no group linked. |
 | High | A group linked to the policy no longer exists. |
 | Medium | The billing method isn't set. |
@@ -891,6 +897,8 @@ Owners and descriptions are `MP.AIGOV.1014`. A linked group that no longer exist
 
 Checks the people in groups linked to enabled Copilot spending policies (including members of nested groups).
 Each one reported is Medium:
+
+**Fixed Dec 14, 2026 (issue #64):** Teams resource accounts are excluded, because they [must stay disabled for sign-in](https://learn.microsoft.com/microsoftteams/aa-cq-manage-resource-accounts). They're recognized as disabled accounts holding a [Teams Phone Resource Account service plan](https://learn.microsoft.com/entra/identity/users/licensing-service-plan-reference). A resource account without that license is still reported. Not yet validated live.
 
 - The account is disabled.
 - The account is a guest.

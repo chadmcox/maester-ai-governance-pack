@@ -68,6 +68,18 @@ Describe 'Test-MPAIGOV1032' {
         }
     }
 
+    It 'excludes a disabled Teams resource account, but not an enabled one (issue #64)' {
+        $Plan = @([pscustomobject]@{ servicePlanId = 'f47330e9-c134-43b3-9993-e7f004506889'; capabilityStatus = 'Enabled' })
+        $Disabled = New-Member 'queue' -Enabled $false -License 'None' | Add-Member assignedPlans $Plan -PassThru
+        Set-AIGovGraphRoute (Get-Routes @($Disabled, (New-Member 'fine')))
+        Test-MPAIGOV1032 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'among 1 evaluated' -and $Result -match '1 Teams resource account\(s\) excluded' }
+
+        $Enabled = New-Member 'aa' -License 'None' | Add-Member assignedPlans $Plan -PassThru
+        Set-AIGovGraphRoute (Get-Routes @($Enabled))
+        Test-MPAIGOV1032 | Should -BeFalse
+    }
+
     It 'does not check licenses when the policy has no licensed service' {
         Set-AIGovGraphRoute (Get-Routes @((New-Member 'nolic' -License 'None')) -Services @('workIQ'))
         Test-MPAIGOV1032 | Should -BeTrue

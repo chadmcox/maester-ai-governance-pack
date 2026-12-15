@@ -5,8 +5,10 @@ function Test-MPAIGOV1025 {
     .DESCRIPTION
     Reads every spendingPolicy (beta Cost Management API) and applies the policy rules from
     chadmcox/Copilot "Billing Health Check":
-      - High:   the policy covers all users (allUsersSpendingPolicy) instead of a security group.
-      - High:   the policy's status isn't 'enabled'.
+      - High:   the policy covers all users (allUsersSpendingPolicy) with no per-user limit. An all-users
+                policy with a per-user limit isn't reported: Microsoft tells admins to activate the default one.
+      - High:   the policy's status isn't 'enabled'. A 'provisioning' policy is still being set up and isn't
+                evaluated; if nothing else is found, the check skips as a partial check.
       - High:   a group-scoped policy has no group linked.
       - High:   a group linked to the policy no longer exists.
       - Medium: the billing method isn't set (notSpecified or empty).
@@ -71,14 +73,25 @@ function Test-MPAIGOV1025 {
 
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
     $Unread = [System.Collections.Generic.List[string]]::new()
+    $Provisioning = [System.Collections.Generic.List[string]]::new()
 
     foreach ($Policy in $Policies) {
         $Name = [string]$Policy.displayName
         $Type = [string]$Policy.'@odata.type'
         $Status = [string]$Policy.status
 
+        if ($Status -eq 'provisioning') {
+            $Provisioning.Add($Name)
+            continue
+        }
+
         if ($Type -match '(?i)allUsersSpendingPolicy$') {
-            $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'High'; Check = 'Covers all users'; Fix = 'Scope it to a security group.' })
+            $AllUsersCap = Get-AIGovSpendingLimit -Limit $Policy.perUserLimit
+            if (-not $AllUsersCap.Known) {
+                $Unread.Add("$Name (per-user limit)")
+            } elseif ($AllUsersCap.Unlimited) {
+                $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'High'; Check = 'Covers all users with no per-user limit'; Fix = 'Set a per-user limit.' })
+            }
         }
 
         if ($Status -ne 'enabled') {
@@ -140,14 +153,18 @@ function Test-MPAIGOV1025 {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
 
-    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+    if ($Provisioning.Count -gt 0) {
+        $UnreadText += " $($Provisioning.Count) policy(ies) still provisioning weren't evaluated: $(($Provisioning | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
+    }
+
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or $Provisioning.Count -gt 0)) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$UnreadText"
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($Policies.Count) spending policy(ies) are enabled, scoped to existing groups and fully configured.$UnreadText"
+        Add-MtTestResultDetail -Result "Well done. All $($Policies.Count) spending policy(ies) are enabled and fully configured, and group-scoped ones point at existing groups.$UnreadText"
         return $true
     }
 

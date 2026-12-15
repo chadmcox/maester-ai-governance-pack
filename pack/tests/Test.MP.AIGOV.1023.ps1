@@ -5,7 +5,8 @@ function Test-MPAIGOV1023 {
     .DESCRIPTION
     Applies the naming rules from chadmcox/Copilot "Agent and Tools Health Check" to Entra Agent ID objects
     (MP.AIGOV.1006 does the same for catalog packages):
-      - Unclear name (agent identities and blueprints registered in this tenant): empty, fewer than 4
+      - Unclear name (blueprints registered in this tenant, and agent identities except those created from
+        another publisher's blueprint, including Microsoft's): empty, fewer than 4
         characters, a placeholder word (test, demo, sample, sandbox, temp, tmp, copy, draft, POC, untitled,
         dummy, delete me, do not use), "new/my agent" and similar, or a trailing number or copy marker.
         The " (Microsoft Copilot Studio)" suffix is ignored.
@@ -41,8 +42,9 @@ function Test-MPAIGOV1023 {
 
     try {
         Write-Verbose 'Reading agent identities and agent identity blueprints.'
-        $Identities = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'servicePrincipals/microsoft.graph.agentIdentity' -Select @('id', 'displayName'))
-        $Blueprints = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'applications/microsoft.graph.agentIdentityBlueprint' -Select @('id', 'displayName', 'description', 'serviceManagementReference'))
+        $Identities = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'servicePrincipals/microsoft.graph.agentIdentity' -Select @('id', 'displayName', 'agentIdentityBlueprintId'))
+        $Blueprints = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'applications/microsoft.graph.agentIdentityBlueprint' -Select @('id', 'appId', 'displayName', 'description', 'serviceManagementReference'))
+        $BlueprintPrincipals = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'servicePrincipals/microsoft.graph.agentIdentityBlueprintPrincipal' -Select @('id', 'appId'))
     } catch {
         $ErrorRecord = $_
     }
@@ -58,6 +60,15 @@ function Test-MPAIGOV1023 {
     $Identities = @($Identities | Where-Object { $_ -and $_.id })
     $Blueprints = @($Blueprints | Where-Object { $_ -and $_.id })
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
+
+    # An application object exists only in its home tenant, so a blueprint principal with no blueprint
+    # here belongs to another publisher. Its identities' names aren't this tenant's to set.
+    $LocalAppIds = @($Blueprints | ForEach-Object { [string]$_.appId } | Where-Object { $_ })
+    $ForeignAppIds = @($BlueprintPrincipals | ForEach-Object { [string]$_.appId } | Where-Object { $_ -and $_ -notin $LocalAppIds })
+    $AllIdentityCount = $Identities.Count
+    $Identities = @($Identities | Where-Object { [string]$_.agentIdentityBlueprintId -notin $ForeignAppIds -or -not $_.agentIdentityBlueprintId })
+    $SkippedCount = $AllIdentityCount - $Identities.Count
+    $SkippedText = if ($SkippedCount -gt 0) { " $SkippedCount agent identity(ies) from other publishers' blueprints weren't checked." } else { '' }
 
     foreach ($Identity in $Identities) {
         if (Test-AIGovUnclearName -Name $Identity.displayName) {
@@ -75,11 +86,11 @@ function Test-MPAIGOV1023 {
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($Identities.Count) agent identities and $($Blueprints.Count) blueprints have clear names, and every blueprint has a description."
+        Add-MtTestResultDetail -Result "Well done. All $($Identities.Count) agent identities and $($Blueprints.Count) blueprints have clear names, and every blueprint has a description.$SkippedText"
         return $true
     }
 
-    $Result = "Found $($Findings.Count) agent identities or blueprints that are hard to identify. Rename them so people can tell what they do and who owns them, and describe each blueprint's purpose, scope and owning team."
+    $Result = "Found $($Findings.Count) agent identities or blueprints that are hard to identify. Rename them so people can tell what they do and who owns them, and describe each blueprint's purpose, scope and owning team.$SkippedText"
     $Result += "`n`n| Kind | Object ID | Name | Issues |"
     $Result += "`n| --- | --- | --- | --- |"
     foreach ($Item in ($Findings | Sort-Object Kind, Name)) {
