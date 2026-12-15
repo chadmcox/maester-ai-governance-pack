@@ -122,6 +122,8 @@ description, reviewers and users have nothing to judge the agent's purpose by.
 
 ## MP.AIGOV.1007: Custom or external package is available or deployed tenant-wide
 
+**Fixed Dec 14, 2026 (issue #40):** both `microsoft` (Learn's [`packageType`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) value) and `firstParty` (observed live) now count as Microsoft-published. `external`, `shared` and `custom` are reported. Before, a `microsoft` package would have been reported as custom.
+
 > [!NOTE]
 > **Validated** 2026-11-05 against a real Microsoft 365 test tenant (F7-licensed; the package
 > catalog API was reachable with `CopilotPackages.Read.All` alone, so this endpoint may require a
