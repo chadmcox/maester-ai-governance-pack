@@ -1849,13 +1849,35 @@ ASI02 (tool misuse and exploitation); NIST 800-53 SC-7 (boundary protection).
 
 Checks Copilot Studio agents that have been published (`lastPublishedAt` is set) and whose `authentication` is `None`.
 Reads the `PowerPlatformResources` table in Azure Resource Graph (type `microsoft.copilotstudio/agents`) because the
-Power Platform inventory API returns 403 for service principals and managed identities. Agents with no authentication
-value, such as Microsoft 365 Copilot Agent Builder agents, are not flagged. No agents is a pass.
+Power Platform inventory API returns 403 for service principals and managed identities. Microsoft 365 Copilot Agent
+Builder agents with no authentication value are listed and not judged. No agents is a pass.
+
+**Fixed Dec 14, 2026 (issue #115):** 1057, 1058, 1063 and 1065 used to count a published agent with no value in the
+preview field they read as compliant. With no findings, such a run is now skipped as a partial check that names the
+agents, and the pass text counts only what was judged. Agent Builder agents with no value are still not flagged in 1057
+and 1063 (Microsoft's [schema](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory) says some
+fields are null for them); they're named. For 1058 and 1065 nothing documented says the field is empty for any agent
+type, so no type is exempt. Which agents return null hasn't been seen in a live tenant.
 
 Every test in 1057–1060 first reads the environments (`microsoft.powerplatform/environments`). A tenant always has
 the default environment, so zero environments means the identity can't see the table and the test skips instead of
 passing on an empty inventory. The inventory shows the published version, refreshes within about 20 minutes and leaves
 out V1 (Power Virtual Agents) agents.
+
+**Fixed Dec 14, 2026 (issue #128):** the pack's Resource Graph queries now keep `id` and order by it. Resource Graph
+returns a skip token only when `id` is in the output, so more than 1,000 rows could be cut without notice
+([paging](https://learn.microsoft.com/azure/governance/resource-graph/concepts/paging-results)). This applies to the
+environment and agent queries, the AI account queries, `tools/Get-AgentRiskTier.ps1` and MP.AIGOV.1080. Not
+reproduced in a tenant with more than 1,000 rows.
+
+**US government clouds (1057–1065, 1067).** Microsoft's [sovereign cloud table](https://learn.microsoft.com/power-platform/admin/power-platform-inventory#sovereign-clouds)
+says the inventory has no agents on the Microsoft Copilot or Copilot Chat harness and no Agent Builder agents in GCC,
+GCC High or DoD, and no Standard harness agents in DoD. **Fixed Dec 14, 2026 (issue #116):** in those clouds a run with
+no findings is skipped as a partial check that names what wasn't evaluated, and a failing result carries the same note.
+The cloud comes from Maester's `Get-MtTenantContext`. Graph detects GCC High and DoD; it can't tell GCC from
+Commercial, so a GCC tenant must set `"Environment": { "Cloud": "GCC" }` in its Maester config, or the check still
+treats it as Commercial. 1066 reads environments and their settings, which the table lists in every government cloud, so
+it isn't changed. Not run in a sovereign tenant.
 
 Data source facts are from Microsoft Learn: [Copilot Studio agent inventory](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory)
 and [Power Platform inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api).
@@ -1892,6 +1914,8 @@ relates to 1057, MT.1113 to 1058, MT.1118 to 1059 and MT.1122 to 1061; each sect
 Flags published agents whose `sharedWithViewers.entireTenant` is true. Microsoft notes the flag is set when a maker
 shared the agent with the whole tenant, even if an admin didn't approve it. The field is preview in the schema.
 
+**Fixed Dec 14, 2026 (issue #115):** an agent with no value is not judged; with no findings the run is a partial skip.
+
 **Compared with MT.1113:** core flags an access control policy of `Any` or `Any multitenant`. This test reads a different field, `sharedWithViewers.entireTenant`. Whether the two agree for the same agent hasn't been checked.
 
 > [!NOTE]
@@ -1901,10 +1925,17 @@ shared the agent with the whole tenant, even if an admin didn't approve it. The 
 
 ## MP.AIGOV.1059: Published Copilot Studio agents should not run connector operations on the maker's credentials
 
-Flags published agents with an enabled connector operation whose `connectionProvider` is `Maker` (the maker set the
-connection at authoring time, so every user acts with the maker's access). Operations where the end user supplies the connection pass (`connectionProvider` is `End user` in a live tenant; Microsoft's
-reference says `User`). The result is a review list, not proof of a misconfiguration: a shared service account can be intended. The
-per-operation fields are preview, and an agent with more than 200 operations of one type shows a random 200.
+Flags published agents with an enabled connector operation on a maker connection (the maker set it at authoring time,
+so every user acts with the maker's access): `connectionIdSharedByMaker` is set, or `connectionProvider` is anything
+other than `User` or `End user`. A live tenant returns `End user` for the end-user case; Microsoft's
+[reference](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory#connector-properties) says `User`
+and `Maker`, and the live maker value hasn't been seen. The result is a review list, not proof of a misconfiguration: a
+shared service account can be intended. The per-operation fields are preview.
+
+**Fixed Dec 14, 2026 (issue #90):** only the exact value `Maker` used to fail, and the 200-item limit was ignored. With
+no findings, the run is now a partial skip when an enabled operation has neither value, or when fewer operations or
+connectors are listed than `capabilitiesCounts` says are configured (the inventory shows a random 200 of more than 200).
+How `capabilitiesCounts` compares with the list on an agent with connectors hasn't been checked in a live tenant.
 
 **Compared with MT.1118:** the same finding from a different source. Core flags a connector tool with a `connectionReference` and no `mode: Invoker` in the agent's Dataverse data, drafts included.
 
@@ -1948,7 +1979,14 @@ Compares each published agent's `channels` (preview field, display names) with `
 
 ## MP.AIGOV.1063: Published Copilot Studio agents in Production should be deployed as managed solutions
 
-Flags published agents in `Production` environments whose `isManaged` (preview) is false, following Microsoft's [ALM guidance](https://learn.microsoft.com/microsoft-copilot-studio/guidance/manage-checklist) of managed solutions in production. Agents with no value, and agents outside Production, aren't flagged.
+Flags published agents in `Production` environments whose `isManaged` (preview) is false, following Microsoft's [ALM guidance](https://learn.microsoft.com/microsoft-copilot-studio/guidance/manage-checklist) of managed solutions in production. Agents outside Production aren't flagged.
+
+**Fixed Dec 14, 2026 (issue #115):** Agent Builder agents with no value are named and not judged; any other Production
+agent with no value makes a run with no findings a partial skip.
+
+**Fixed Dec 14, 2026 (issue #130):** an agent whose environment (or environment type) isn't listed in the inventory used
+to count as not in Production. Unless the agent is known to be managed (or is an Agent Builder agent with no value), a
+run with no findings is now skipped as a partial check that names it.
 
 > [!NOTE]
 > Validated live Dec 1, 2026: passed, but the test tenant has no Production environment, so nothing was evaluated (0 agents). The Fail branch is covered by unit tests only.
@@ -1959,6 +1997,9 @@ Flags published agents in `Production` environments whose `isManaged` (preview) 
 
 Flags environments with at least one published agent and an empty `environmentGroupId`. Environment groups apply rules (sharing limits, connector policies) to many environments at once. See [environment groups](https://learn.microsoft.com/power-platform/admin/environment-groups).
 
+**Fixed Dec 14, 2026 (issue #130):** published agents in environments the inventory didn't list used to be dropped. A run
+with no findings is now skipped as a partial check that names them; a failing run lists them in a note.
+
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for the Default and one Developer environment (no groups in the tenant).
 
@@ -1967,6 +2008,9 @@ Flags environments with at least one published agent and an empty `environmentGr
 ## MP.AIGOV.1065: Published Copilot Studio agents should not use public web search unless approved
 
 Lists published agents with `isWebSearchEnabledForKnowledge` (preview) true whose agent ID isn't in `AIGOV.ApprovedWebSearchAgents`. The setting is empty by default, so every such agent is listed until you approve it. Entries are agent IDs (the inventory item ID, shown in the result), matched without regard to case; the environment isn't part of the match. Web search is sometimes intended, so this is Low severity.
+
+**Fixed Dec 14, 2026 (issue #115):** an unapproved agent with no value is not judged; with no findings the run is a partial
+skip.
 
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for one agent (`TestEntraID`). The approval list was added Dec 4, 2026 and is covered by unit tests only.
@@ -2526,6 +2570,9 @@ agent identity or agent user:
 Needs Reader at the scopes to check. Only direct assignments are matched: a role held through a group isn't
 found (see MP.AIGOV.1079 for memberships). Eligible (PIM) assignments that aren't active aren't read, and
 custom roles aren't evaluated. If management groups can't be read, a run with no findings is skipped.
+
+**Fixed Dec 14, 2026 (issue #128):** the role assignment query now keeps `id` and orders by it, so more than 1,000
+assignments are paged instead of cut.
 
 Permissions: `Application.Read.All`, `AgentIdentity.Read.All`, `User.Read.All`. Azure Reader at the scopes to check.
 

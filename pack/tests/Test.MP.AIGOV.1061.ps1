@@ -48,6 +48,11 @@ function Test-MPAIGOV1061 {
 
     $Published = @($Inventory.Agents | Where-Object { [string]$_.lastPublishedAt })
     if ($Published.Count -eq 0) {
+        $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+        if ($Gaps.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+            return $null
+        }
         Add-MtTestResultDetail -Result 'No published Copilot Studio agents were found.'
         return $true
     }
@@ -82,23 +87,24 @@ function Test-MPAIGOV1061 {
     }
     $Note = if ($Unread.Count -gt 0) { "Couldn't read the owner of $($Unread.Count) agent(s): $(@($Unread.Agent) -join ', ')." }
 
-    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+    $Gaps = @($Note, $Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            (@('Partial check: nothing was found in what could be read, but not everything could be read.') + @($Note)) -join ' '
+            (@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' '
         )
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result ((@("Well done. All $($Rows.Count - $Unread.Count) published Copilot Studio agent(s) checked have an active owner.", $Note) | Where-Object { $_ }) -join "`n`n")
+        Add-MtTestResultDetail -Result "Well done. All $($Rows.Count - $Unread.Count) published Copilot Studio agent(s) checked have an active owner."
         return $true
     }
 
     $Result = @(
         "Found $($Findings.Count) of $($Rows.Count) published Copilot Studio agent(s) whose owner is disabled, deleted or missing."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Owner state'
-        $Note
+        $Gaps
     ) | Where-Object { $_ }
     Add-MtTestResultDetail -Result ($Result -join "`n`n") -Severity 'Medium'
     return $false

@@ -1,5 +1,7 @@
 An agent whose owner has left or whose account is disabled has nobody to fix its settings, review its access or answer for what it does. It keeps running with the access it had.
 
+In GCC and GCC High the inventory leaves out some agent types, and in DoD it has none, so the check doesn't pass there: with no findings it's skipped as a partial check. Set `Environment.Cloud` to `GCC` in your Maester config for a GCC tenant.
+
 #### Remediation action
 
 Reassign each listed agent to an active owner. In the Microsoft 365 admin center, go to **Agents** > **All agents**, select the agent and choose **Assign new owner**, or call the Power Platform API reassign operation (needs the `CopilotStudio.AdminActions.Invoke` scope and an admin role). If the agent is no longer needed, delete it or quarantine it first.

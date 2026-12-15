@@ -9,9 +9,13 @@ BeforeAll {
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1060.ps1"
 
     # Mocks Azure Resource Graph: one list for the environments query, one for the agents query.
-    function Set-Inventory([object[]]$Environments, [object[]]$Agents) {
+    if (-not (Get-Command Get-MtTenantContext -ErrorAction SilentlyContinue)) { function Get-MtTenantContext { param($Service, $Environment) } }
+
+    function Set-Inventory([object[]]$Environments, [object[]]$Agents, [string]$Cloud = 'Commercial') {
         $script:Envs = $Environments
         $script:Bots = $Agents
+        $script:Cloud = $Cloud
+        Mock Get-MtTenantContext { [pscustomobject]@{ Cloud = $script:Cloud } }
         Mock Invoke-MtAzureResourceGraphRequest {
             if ($Query -match 'powerplatform/environments') { return $script:Envs }
             if ($Query -match 'copilotstudio/agents') { return $script:Bots }
@@ -40,6 +44,11 @@ Describe 'Get-AIGovCopilotStudioAgent' {
         $Inventory = Get-AIGovCopilotStudioAgent
         $Inventory.Agents.Count | Should -Be 1
         $Inventory.Environments.Count | Should -Be 1
+    }
+    It 'keeps id and orders by it so Resource Graph can page past 1,000 rows (issue #128)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @()
+        $null = Get-AIGovCopilotStudioAgent
+        Should -Invoke Invoke-MtAzureResourceGraphRequest -Times 2 -ParameterFilter { $Query -match '\| project id,' -and $Query -match '\| order by id asc' }
     }
 }
 
@@ -84,9 +93,17 @@ Describe 'Test-MPAIGOV1057' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Auth 'None' -Published '')
         Test-MPAIGOV1057 | Should -Be $true
     }
-    It 'does not flag an agent with no authentication value' {
-        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'builder' -Auth '')
+    It 'skips as partial when a Copilot Studio agent has no authentication value (issue #115)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'blank' -Auth ''), (New-Agent 'ok'))
+        Test-MPAIGOV1057 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'blank' }
+    }
+    It 'names and does not judge an Agent Builder agent with no authentication value' {
+        $Builder = New-Agent 'builder' -Auth ''
+        $Builder.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Builder, (New-Agent 'ok'))
         Test-MPAIGOV1057 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'None of the 1 ' -and $Result -match 'Not judged.*builder' }
     }
 }
 
@@ -96,6 +113,13 @@ Describe 'Test-MPAIGOV1058' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'wide' -Tenant $true), (New-Agent 'narrow'))
         Test-MPAIGOV1058 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'wide' }
+    }
+    It 'skips as partial when an agent has no sharing value (issue #115)' {
+        $Blank = New-Agent 'blank'
+        $Blank.entireTenant = $null
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Blank, (New-Agent 'ok'))
+        Test-MPAIGOV1058 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'blank' }
     }
     It 'ignores an unpublished agent shared with the whole tenant' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'wide' -Tenant $true -Published '')
@@ -112,6 +136,39 @@ Describe 'Test-MPAIGOV1059' {
     }
     It 'passes when the end user provides the connection' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'user' -Connectors (New-Connector 'User'))
+        Test-MPAIGOV1059 | Should -Be $true
+    }
+    It 'passes for the live end-user value (issue #90)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'user' -Connectors (New-Connector 'End user'))
+        Test-MPAIGOV1059 | Should -Be $true
+    }
+    It 'fails for a provider value it does not know' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'odd' -Connectors (New-Connector 'Author'))
+        Test-MPAIGOV1059 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Author' }
+    }
+    It 'fails when a maker connection ID is shared, whatever the provider says' {
+        $Connectors = @(New-Connector 'User')
+        $Connectors[0].operations[0].connectionIdSharedByMaker = '11112222-3333-4444-5555-666677778888'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'shared' -Connectors $Connectors)
+        Test-MPAIGOV1059 | Should -Be $false
+    }
+    It 'skips as partial when an enabled operation has no provider' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'blank' -Connectors (New-Connector ''))
+        Test-MPAIGOV1059 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'no connection provider' -and $SkippedCustomReason -match 'blank' }
+    }
+    It 'skips as partial when the operation list is capped' {
+        $Agent = New-Agent 'big' -Connectors (New-Connector 'User')
+        $Agent.capabilitiesCounts = @{ distinctPowerPlatformConnectors = 1; distinctPowerPlatformConnectorsOperations = 201 }
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Agent)
+        Test-MPAIGOV1059 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'big' }
+    }
+    It 'passes when every configured operation is listed' {
+        $Agent = New-Agent 'all' -Connectors (New-Connector 'User')
+        $Agent.capabilitiesCounts = @{ distinctPowerPlatformConnectors = 1; distinctPowerPlatformConnectorsOperations = 1 }
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Agent)
         Test-MPAIGOV1059 | Should -Be $true
     }
     It 'ignores a disabled maker operation' {
@@ -143,5 +200,37 @@ Describe 'Test-MPAIGOV1060' {
     It 'does not flag an environment with no isManaged value' {
         Set-Inventory -Environments @(New-Env 'e1' -Managed $null) -Agents @(New-Agent 'a')
         Test-MPAIGOV1060 | Should -Be $true
+    }
+}
+
+Describe 'US government clouds (1057-1060, issue #116)' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'skips <Name> as partial in GCC High when there are no findings' -ForEach @(
+        @{ Name = '1057'; Run = { Test-MPAIGOV1057 } }, 
+        @{ Name = '1058'; Run = { Test-MPAIGOV1058 } }, 
+        @{ Name = '1059'; Run = { Test-MPAIGOV1059 } }, 
+        @{ Name = '1060'; Run = { Test-MPAIGOV1060 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a') -Cloud 'GCCHigh'
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'Agent Builder' }
+    }
+
+    It 'skips <Name> in DoD with a reason' -ForEach @(
+        @{ Name = '1057'; Run = { Test-MPAIGOV1057 } }, 
+        @{ Name = '1058'; Run = { Test-MPAIGOV1058 } }, 
+        @{ Name = '1059'; Run = { Test-MPAIGOV1059 } }, 
+        @{ Name = '1060'; Run = { Test-MPAIGOV1060 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @() -Cloud 'DoD'
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'In DoD' }
+    }
+
+    It 'still fails in GCC and names what was left out' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'open' -Auth 'None') -Cloud 'GCC'
+        Test-MPAIGOV1057 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'open' -and $Result -match 'In GCC the Power Platform inventory' }
     }
 }

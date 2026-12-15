@@ -36,6 +36,7 @@ Describe 'Test-MPAIGOV1080' {
         }
         Test-MPAIGOV1080 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'High' -and $Result -match 'Agent one \| Owner \| /subscriptions/sub1' }
+        Should -Invoke Invoke-MtAzureResourceGraphRequest -Times 1 -ParameterFilter { $Query -match '\| project id,' -and $Query -match '\| order by id asc' }
     }
 
     It 'fails for a management group assignment' {

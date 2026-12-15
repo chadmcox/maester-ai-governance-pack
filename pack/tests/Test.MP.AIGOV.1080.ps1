@@ -74,7 +74,8 @@ function Test-MPAIGOV1080 {
         "| extend roleId = tostring(split(roleDefinitionId, '/')[-1]) " +
         "| where roleId in~ ($RoleList) " +
         "| where array_length(split(scope, '/')) == 3 and scope startswith '/subscriptions/' " +
-        "| project principalId, roleId, scope"
+        "| project id, principalId, roleId, scope " +
+        "| order by id asc"
 
     try {
         $Assignments = @(Invoke-MtAzureResourceGraphRequest -Query $Query | Where-Object { $null -ne $_ })

@@ -52,6 +52,11 @@ function Test-MPAIGOV1067 {
     foreach ($Environment in $Inventory.Environments) { $EnvironmentNames[[string]$Environment.environmentId] = [string]$Environment.environmentName }
     $Published = @($Inventory.Agents | Where-Object { [string]$_.lastPublishedAt })
     if ($Published.Count -eq 0) {
+        $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+        if ($Gaps.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+            return $null
+        }
         Add-MtTestResultDetail -Result 'No published Copilot Studio agents were found.'
         return $true
     }
@@ -63,6 +68,11 @@ function Test-MPAIGOV1067 {
     }
     $Published = @($Published | Where-Object { [string]$_.entraAgentId -or [string]$_.createdIn -notmatch 'Agent Builder' })
     if ($Published.Count -eq 0) {
+        $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+        if ($Gaps.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps + @($BuilderNote | Where-Object { $_ })) -join ' ')
+            return $null
+        }
         Add-MtTestResultDetail -Result "No published Copilot Studio agents with identity properties to check. $BuilderNote"
         return $true
     }
@@ -99,23 +109,24 @@ function Test-MPAIGOV1067 {
     }
     $Note = if ($Unread.Count -gt 0) { "Couldn't read the identity of $($Unread.Count) agent(s): $(@($Unread.Agent) -join ', ')." }
 
-    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+    $Gaps = @($Note, $Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            (@('Partial check: nothing was found in what could be read, but not everything could be read.') + @($Note) + @($BuilderNote)) -join ' '
+            (@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps + @($BuilderNote | Where-Object { $_ })) -join ' '
         )
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result ((@("Well done. All $($Rows.Count - $Unread.Count) published Copilot Studio agent(s) checked have an active Microsoft Entra agent identity.", $Note, $BuilderNote) | Where-Object { $_ }) -join "`n`n")
+        Add-MtTestResultDetail -Result ((@("Well done. All $($Rows.Count - $Unread.Count) published Copilot Studio agent(s) checked have an active Microsoft Entra agent identity.", $BuilderNote) | Where-Object { $_ }) -join "`n`n")
         return $true
     }
 
     $Result = @(
         "Found $($Findings.Count) of $($Rows.Count) published Copilot Studio agent(s) with no active Microsoft Entra agent identity."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Identity state'
-        $Note
+        $Gaps
         $BuilderNote
     ) | Where-Object { $_ }
     Add-MtTestResultDetail -Result ($Result -join "`n`n") -Severity 'Low'

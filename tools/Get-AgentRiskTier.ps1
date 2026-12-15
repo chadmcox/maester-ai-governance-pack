@@ -73,8 +73,9 @@ $InventoryQuery = @'
 PowerPlatformResources
 | where type =~ 'microsoft.copilotstudio/agents'
 | extend p = parse_json(properties)
-| project entraAgentId = tostring(p.entraAgentId), orchestration = tostring(p.orchestration),
+| project id, entraAgentId = tostring(p.entraAgentId), orchestration = tostring(p.orchestration),
     connectors = p.powerPlatformConnectors, webSearch = tobool(p.isWebSearchEnabledForKnowledge)
+| order by id asc
 '@
 $Inventory = @{}
 try {

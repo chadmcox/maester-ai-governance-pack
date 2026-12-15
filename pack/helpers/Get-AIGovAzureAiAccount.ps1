@@ -17,6 +17,7 @@ Resources
 | where type =~ 'microsoft.cognitiveservices/accounts'
 | where kind in~ ('OpenAI', 'AIServices')
 | project id, name, subscriptionId, resourceGroup, kind
+| order by id asc
 '@
     @(Invoke-MtAzureResourceGraphRequest -Query $Query | Where-Object { $null -ne $_ })
 }

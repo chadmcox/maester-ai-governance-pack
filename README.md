@@ -164,6 +164,12 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 | MP.AIGOV.1054 | Azure | Microsoft Entra diagnostic settings (`microsoft.aadiam`), read the same way as Maester core's CISA MS.AAD.4.1 |
 | MP.AIGOV.1049–1051 | SharePoint Online | Tenant settings for agents and oversharing controls aren't in Graph. Uses Maester's PnP connection; some settings are preview and newer than older PnP.PowerShell versions |
 
+**US government clouds.** In GCC and GCC High the Power Platform inventory has no agents on the Microsoft Copilot or
+Copilot Chat harness and no Agent Builder agents, and in DoD it has no agents at all
+([availability table](https://learn.microsoft.com/power-platform/admin/power-platform-inventory#sovereign-clouds)).
+MP.AIGOV.1057–1065 and 1067 then skip as a partial check instead of passing. Graph can't tell GCC from Commercial, so
+set `"Environment": { "Cloud": "GCC" }` in your Maester config for a GCC tenant (fixed Dec 14, 2026, issue #116).
+
 MP.AIGOV.1042 reads an API that supports delegated permissions only, so it skips in an app-only run.
 MP.AIGOV.1037 needs Microsoft Defender XDR with Microsoft Agent 365 for the `AgentsInfo` table.
 MP.AIGOV.1070 is Graph only and needs Microsoft Entra ID P2 or ID Governance; it skips without one.

@@ -68,6 +68,12 @@ function Test-MPAIGOV1060 {
         }
     )
 
+    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. All $($Published.Count) published Copilot Studio agent(s) run in a managed environment other than the default one."
         return $true
@@ -76,6 +82,7 @@ function Test-MPAIGOV1060 {
     $Result = @(
         "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) in the default environment or an unmanaged environment."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Type', 'Owner', 'Reason'
+        $Gaps
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Medium'
     return $false

@@ -75,6 +75,12 @@ function Test-MPAIGOV1062 {
         }
     )
 
+    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. All $($Published.Count) published Copilot Studio agent(s) only use approved channels ($($ApprovedChannels -join ', '))."
         return $true
@@ -84,6 +90,7 @@ function Test-MPAIGOV1062 {
         "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) on a channel that isn't approved."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Channels not approved'
         "Approved channels: $($ApprovedChannels -join ', '). Change them with the AIGOV.ApprovedAgentChannels setting."
+        $Gaps
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Medium'
     return $false

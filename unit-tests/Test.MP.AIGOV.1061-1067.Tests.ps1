@@ -10,9 +10,13 @@ BeforeAll {
     # Az.Accounts may not be installed where these tests run, so Mock needs a command to replace.
     if (-not (Get-Command Get-AzAccessToken -ErrorAction SilentlyContinue)) { function Get-AzAccessToken { param($ResourceUrl) } }
 
-    function Set-Inventory([object[]]$Environments, [object[]]$Agents) {
+    if (-not (Get-Command Get-MtTenantContext -ErrorAction SilentlyContinue)) { function Get-MtTenantContext { param($Service, $Environment) } }
+
+    function Set-Inventory([object[]]$Environments, [object[]]$Agents, [string]$Cloud = 'Commercial') {
         $script:Envs = $Environments
         $script:Bots = $Agents
+        $script:Cloud = $Cloud
+        Mock Get-MtTenantContext { [pscustomobject]@{ Cloud = $script:Cloud } }
         Mock Invoke-MtAzureResourceGraphRequest {
             if ($Query -match 'powerplatform/environments') { return $script:Envs }
             if ($Query -match 'copilotstudio/agents') { return $script:Bots }
@@ -59,6 +63,7 @@ Describe 'Test-MPAIGOV1061' {
     }
     It 'skips as partial when one owner cannot be read and the rest are active (issue #78)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Owner 'o1'), (New-Agent 'b' -Owner 'o2'))
+        Mock Invoke-MtGraphRequest { throw 'unexpected lookup' }
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'users/o1' } { @{ id = 'o1'; accountEnabled = $true } }
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'users/o2' } { throw '503 Service Unavailable' }
         Test-MPAIGOV1061 | Should -BeNullOrEmpty
@@ -122,6 +127,15 @@ Describe 'Test-MPAIGOV1062' {
 
 Describe 'Test-MPAIGOV1063' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'skips as partial when an unmanaged agent''s environment is not listed (issue #130)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a'), (New-Agent 'lost' -EnvId 'gone' -ManagedSolution $false))
+        Test-MPAIGOV1063 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'lost' }
+    }
+    It 'passes when the agent in the unlisted environment is managed' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a'), (New-Agent 'lost' -EnvId 'gone' -ManagedSolution $true))
+        Test-MPAIGOV1063 | Should -Be $true
+    }
     It 'fails Low for an unmanaged agent in Production' {
         Set-Inventory -Environments @(New-Env 'e1' -Type 'Production') -Agents @(New-Agent 'a' -ManagedSolution $false)
         Test-MPAIGOV1063 | Should -Be $false
@@ -131,14 +145,40 @@ Describe 'Test-MPAIGOV1063' {
         Set-Inventory -Environments @(New-Env 'e1' -Type 'Production') -Agents @(New-Agent 'a' -ManagedSolution $true)
         Test-MPAIGOV1063 | Should -Be $true
     }
-    It 'ignores unmanaged agents outside Production and agents with no value' {
-        Set-Inventory -Environments @((New-Env 'e1' -Type 'Developer'), (New-Env 'e2' -Type 'Production')) -Agents @((New-Agent 'dev' -EnvId 'e1' -ManagedSolution $false), (New-Agent 'builder' -EnvId 'e2' -ManagedSolution $null))
+    It 'ignores unmanaged agents outside Production' {
+        Set-Inventory -Environments @(New-Env 'e1' -Type 'Developer') -Agents @(New-Agent 'dev' -ManagedSolution $false)
         Test-MPAIGOV1063 | Should -Be $true
+    }
+    It 'skips as partial when a Copilot Studio agent in Production has no value (issue #115)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'blank' -ManagedSolution $null)
+        Test-MPAIGOV1063 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'blank' }
+    }
+    It 'names and does not judge an Agent Builder agent with no value' {
+        $Builder = New-Agent 'builder' -ManagedSolution $null
+        $Builder.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Builder, (New-Agent 'ok'))
+        Test-MPAIGOV1063 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'None of the 1 ' -and $Result -match 'Not judged.*builder' }
     }
 }
 
 Describe 'Test-MPAIGOV1064' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'skips as partial when a published agent''s environment is not listed (issue #130)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a'), (New-Agent 'lost' -EnvId 'gone'))
+        Test-MPAIGOV1064 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'lost' }
+    }
+    It 'still fails and names the unlisted agent' {
+        Set-Inventory -Environments @(New-Env 'e1' -Group '') -Agents @((New-Agent 'a'), (New-Agent 'lost' -EnvId 'gone'))
+        Test-MPAIGOV1064 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Env e1' -and $Result -match 'lost' }
+    }
+    It 'ignores a draft in an unlisted environment' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -EnvId 'gone' -Published '')
+        Test-MPAIGOV1064 | Should -Be $true
+    }
     It 'fails for an environment with published agents and no group' {
         Set-Inventory -Environments @(New-Env 'e1' -Group '') -Agents @(New-Agent 'a')
         Test-MPAIGOV1064 | Should -Be $false
@@ -160,6 +200,15 @@ Describe 'Test-MPAIGOV1065' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'web' -WebSearch $true), (New-Agent 'plain'))
         Test-MPAIGOV1065 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'web' }
+    }
+    It 'skips as partial when an agent has no web search value (issue #115)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'blank' -WebSearch $null), (New-Agent 'ok'))
+        Test-MPAIGOV1065 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'blank' }
+    }
+    It 'passes when the agent with no web search value is approved' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'blank' -WebSearch $null)
+        Test-MPAIGOV1065 -ApprovedAgentIds @('blank') | Should -Be $true
     }
     It 'ignores a draft with web search' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -WebSearch $true)
@@ -239,6 +288,7 @@ Describe 'Test-MPAIGOV1067' {
     }
     It 'skips as partial when one identity cannot be read and the rest are active (issue #78)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Identity 'i1'), (New-Agent 'b' -Identity 'i2'))
+        Mock Invoke-MtGraphRequest { throw 'unexpected lookup' }
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'servicePrincipals/i1' } { @{ id = 'i1'; accountEnabled = $true } }
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'servicePrincipals/i2' } { throw '503 Service Unavailable' }
         Test-MPAIGOV1067 | Should -BeNullOrEmpty
@@ -269,6 +319,45 @@ Describe 'Test-MPAIGOV1067' {
     }
 }
 
+Describe 'US government clouds (1061-1067, issue #116)' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        Mock Invoke-MtGraphRequest { @{ id = 'x'; accountEnabled = $true } }
+    }
+
+    It 'skips <Name> as partial in GCC High when there are no findings' -ForEach @(
+        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } },
+        @{ Name = '1062'; Run = { Test-MPAIGOV1062 } },
+        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } },
+        @{ Name = '1064'; Run = { Test-MPAIGOV1064 } },
+        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } },
+        @{ Name = '1067'; Run = { Test-MPAIGOV1067 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a') -Cloud 'GCCHigh'
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'Agent Builder' }
+    }
+
+    It 'skips <Name> in DoD instead of saying there are no agents' -ForEach @(
+        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } },
+        @{ Name = '1062'; Run = { Test-MPAIGOV1062 } },
+        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } },
+        @{ Name = '1064'; Run = { Test-MPAIGOV1064 } },
+        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } },
+        @{ Name = '1067'; Run = { Test-MPAIGOV1067 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @() -Cloud 'DoD'
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'In DoD' }
+    }
+
+    It 'still fails in GCC High and names what was left out' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a' -Owner '') -Cloud 'GCCHigh'
+        Test-MPAIGOV1061 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No owner' -and $Result -match 'weren''t evaluated' }
+    }
+}
+
 Describe 'Test-MPAIGOV1067 legacy and Agent Builder agents (issue #89)' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
     It 'reports an app-registration-only agent as a legacy identity to migrate' {
@@ -293,5 +382,12 @@ Describe 'Test-MPAIGOV1067 legacy and Agent Builder agents (issue #89)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built)
         Test-MPAIGOV1067 | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "weren't judged" }
+    }
+    It 'does not pass with only Agent Builder agents where the inventory has gaps (issue #116)' {
+        $Built = New-Agent 'builder' -Identity ''
+        $Built.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built) -Cloud 'GCCHigh'
+        Test-MPAIGOV1067 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'builder' }
     }
 }
