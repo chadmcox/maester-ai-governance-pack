@@ -125,7 +125,7 @@ function Test-MPAIGOV1024 {
 
     $Ordered = @($Findings | Sort-Object @{ Expression = { if ($_.Severity -eq 'Medium') { 0 } else { 1 } } }, Name)
     $Result = "Found $($Findings.Count) of $($Classic.Count) classic Copilot Studio service principal(s) with no owner or no recent use. " +
-        "There's no in-place migration to Agent ID: retire unused ones, and give the rest an owner.$NoteText"
+        "Retire unused ones and give the rest an owner. To move a Copilot Studio agent to Agent ID, use the recommendation in the Power Platform admin center (Actions > Recommendations) or the Power Platform agent identity migration API (preview).$NoteText"
     $Result += "`n`n| Service principal | Severity | Issues |"
     $Result += "`n| --- | --- | --- |"
     foreach ($Item in $Ordered) {

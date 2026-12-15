@@ -52,4 +52,12 @@ Describe 'Test-MPAIGOV1077' {
         Test-MPAIGOV1077 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
     }
+
+    It 'passes for an inheritable User.ReadWrite, the signed-in user profile scope (issue #119)' {
+        Set-AIGovGraphRoute @(
+            , @('^applications/microsoft\.graph\.agentIdentityBlueprint$', @(@{ id = 'b1'; displayName = 'Blueprint one' }))
+            , @('^applications/b1/microsoft\.graph\.agentIdentityBlueprint/inheritablePermissions$', @(@{ resourceAppId = 'res-app'; inheritableScopes = @{ kind = 'enumerated'; scopes = @('User.ReadWrite') } }))
+        )
+        Test-MPAIGOV1077 | Should -Be $true
+    }
 }

@@ -25,7 +25,7 @@ Describe 'Test-MPAIGOV1041' {
         Test-MPAIGOV1041 | Should -Be $true
     }
 
-    It 'fails Medium for an unverified foreign blueprint when the response demonstrates publisher data is available' {
+    It 'fails Medium for an unverified foreign blueprint' {
         Set-AIGovGraphRoute @(
             , @('^organization$', @(@{ id = $Tenant }))
             , @('agentIdentityBlueprintPrincipal', @(
@@ -37,17 +37,34 @@ Describe 'Test-MPAIGOV1041' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Unknown vendor \| a3 \| vendor-tenant' }
     }
 
-    It 'skips when every publisher ID is empty, as in the live derived-type response' {
+    It 'fails when every foreign publisher ID is empty (issue #87)' {
         Set-AIGovGraphRoute @(
             , @('^organization$', @(@{ id = $Tenant }))
             , @('agentIdentityBlueprintPrincipal', @(
                     @{ id = 's3'; appOwnerOrganizationId = 'vendor-tenant'; verifiedPublisher = @{ displayName = $null; verifiedPublisherId = $null; addedDateTime = $null } }
                 ))
         )
+        Test-MPAIGOV1041 | Should -Be $false
+    }
+
+    It 'passes when there are only own and Microsoft blueprints, with no verified publisher (issue #87)' {
+        Set-AIGovGraphRoute @(
+            , @('^organization$', @(@{ id = $Tenant }))
+            , @('agentIdentityBlueprintPrincipal', @(
+                    @{ id = 's1'; appOwnerOrganizationId = $Tenant; verifiedPublisher = @{ verifiedPublisherId = $null } },
+                    @{ id = 's2'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a' }
+                ))
+        )
+        Test-MPAIGOV1041 | Should -Be $true
+    }
+
+    It 'skips as partial when a foreign blueprint comes back without verifiedPublisher (issue #87)' {
+        Set-AIGovGraphRoute @(
+            , @('^organization$', @(@{ id = $Tenant }))
+            , @('agentIdentityBlueprintPrincipal', @(@{ id = 's3'; appId = 'a3'; appOwnerOrganizationId = 'vendor-tenant' }))
+        )
         Test-MPAIGOV1041 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'verifiedPublisher'
-        }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
     }
 
     It 'fails High for an unapproved foreign blueprint even without publisher data' {

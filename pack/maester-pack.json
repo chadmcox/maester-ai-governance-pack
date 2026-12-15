@@ -35,7 +35,7 @@
     "AIGOV.ApprovedBlueprintPrincipalGrants": {
       "Type": "string[]",
       "Default": [],
-      "Description": "Approved grants as blueprint app ID|resource name|permission, wildcards allowed; empty skips the test when grants exist (MP.AIGOV.1078)."
+      "Description": "Approved grants as blueprint app ID|resource app ID|permission (a resource name is still accepted, with a warning), wildcards allowed; empty skips the test when grants exist (MP.AIGOV.1078)."
     },
     "AIGOV.ApprovedAgentGroups": {
       "Type": "string[]",
@@ -202,6 +202,8 @@
       "ConsentRequest.Read.All",
       "EntitlementManagement.Read.All",
       "AgentIdentity.Read.All",
+      "AgentIdentityBlueprint.Read.All",
+      "AgentIdentityBlueprintPrincipal.Read.All",
       "HealthMonitoringAlert.Read.All"
     ],
     "Network": [

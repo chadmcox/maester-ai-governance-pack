@@ -53,4 +53,21 @@ Describe 'Test-MPAIGOV1079' {
         Test-MPAIGOV1079 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
     }
+
+    It 'warns when a group is approved only by display name (issue #96)' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @(@{ id = 'i1'; displayName = 'Agent one' }))
+            , @('^servicePrincipals/i1/microsoft\.graph\.agentIdentity/transitiveMemberOf$', @(@{ '@odata.type' = '#microsoft.graph.group'; id = 'g1'; displayName = 'Sales data' }))
+        )
+        Test-MPAIGOV1079 -ApprovedGroups 'Sales data' | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'approved by group display name' }
+    }
+
+    It 'does not let a group named like an approved group ID match it (issue #96)' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @(@{ id = 'i1'; displayName = 'Agent one' }))
+            , @('^servicePrincipals/i1/microsoft\.graph\.agentIdentity/transitiveMemberOf$', @(@{ '@odata.type' = '#microsoft.graph.group'; id = 'g2'; displayName = '22222222-2222-2222-2222-222222222222' }))
+        )
+        Test-MPAIGOV1079 -ApprovedGroups '22222222-2222-2222-2222-222222222222' | Should -Be $false
+    }
 }
