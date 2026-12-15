@@ -35,7 +35,8 @@ Describe 'Test-MPAIGOV1037' {
     }
 
     It 'reads both the documented and the live AgentsInfo column spellings' {
-        Mock Invoke-MtGraphSecurityQuery { @() }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { @(@{ Rows = 3 }) }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } { @() }
         Test-MPAIGOV1037 | Should -Be $true
         Should -Invoke Invoke-MtGraphSecurityQuery -Times 1 -ParameterFilter {
             $Query -cmatch 'column_ifexists\("AgentName",\s*column_ifexists\("Name"' -and
@@ -103,6 +104,22 @@ Describe 'Test-MPAIGOV1037' {
         Mock Invoke-MtGraphSecurityQuery { throw "'project' operator: Failed to resolve scalar expression named 'AgentName'." }
         Test-MPAIGOV1037 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+    }
+
+    It 'skips when AgentsInfo has no cloud agent record (issue #129)' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { @(@{ Rows = 0 }) }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } {
+            @(@{ AgentId = 'd2'; AgentName = 'Coding agent'; Platform = 'LocalAgents'; EntraAgentId = ''; EntraBlueprintId = '' })
+        }
+        Test-MPAIGOV1037 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'no cloud agent records' }
+    }
+
+    It 'skips with Error when the cloud agent probe fails (issue #129)' {
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { throw 'Query timed out' }
+        Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } { @() }
+        Test-MPAIGOV1037 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
     }
 
     It 'skips NotAuthorized on 403' {

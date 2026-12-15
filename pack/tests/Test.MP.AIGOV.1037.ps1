@@ -29,7 +29,8 @@ function Test-MPAIGOV1037 {
 
     AgentsInfo replaced AIAgentsInfo in June 2026; the old table was readable until July 1, 2026.
     The table needs Microsoft Defender XDR with Microsoft Agent 365. Without it the query fails and the
-    test skips.
+    test skips. It also skips when the table has no cloud agent at all, because discovery that was never
+    turned on looks the same as a tenant with no agents.
 
     CISA/NSA "Careful Adoption of Agentic AI Services" says to keep a trusted registry of agents,
     reconcile it against live agents, and deny unregistered ones.
@@ -153,6 +154,24 @@ AgentsInfo
         if ($Count -gt 0) { "$Count agent(s) on excluded platforms ($($ExcludedPlatforms -join ', ')) aren't counted." }
     ) -join ' '
     $Footer = $(if ($Rows.Count -gt 0) { "`n`nAgents by platform:`n`n$PlatformTable" } else { '' }) + $(if ($Info) { "`n`n$Info" } else { '' })
+
+    if (@($Rows | Where-Object { $_.Scope -ne 'Local' }).Count -eq 0) {
+        # No cloud row can mean no live agents, or that cloud agent discovery was never turned on.
+        try {
+            $Probe = @(Invoke-MtGraphSecurityQuery -Query 'AgentsInfo | where Platform != "LocalAgents" | summarize Rows = count()' -Timespan 'P30D' |
+                    Where-Object { $null -ne $_ }) | Select-Object -First 1
+        } catch {
+            Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
+            return $null
+        }
+        if ([int]$Probe.Rows -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                'AgentsInfo has no cloud agent records from the last 30 days. Cloud agent discovery needs security for AI agents, ' +
+                'including the Microsoft 365 connector, in Microsoft Defender. No data is not the same as no agents.'
+            )
+            return $null
+        }
+    }
 
     if ($InScope.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. Defender's inventory has no published cloud agents that need a Microsoft Entra agent identity.$Footer"

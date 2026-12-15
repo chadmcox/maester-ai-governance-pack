@@ -178,6 +178,8 @@ agent should get.
 
 ## MP.AIGOV.1008: MCP server endpoint should not be reachable over plain HTTP
 
+**Fixed Dec 14, 2026 (issue #146):** results and skip reasons now count why packages couldn't be evaluated: detail read failed, an [`openApiConnector`](https://learn.microsoft.com/microsoft-365/extensibility/schema/root-agent-connectors-tool-source-open-api-connector) tool source (not read by this check), or a missing or unreadable definition. These packages still never produce a pass.
+
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 > [!NOTE]
@@ -242,10 +244,14 @@ excludes any `endDateTime` in the past.
 
 ## MP.AIGOV.1010: MCP server should be hosted on an allowlisted domain
 
+**Fixed Dec 14, 2026 (issue #146):** results and skip reasons now count why packages couldn't be evaluated: detail read failed, an [`openApiConnector`](https://learn.microsoft.com/microsoft-365/extensibility/schema/root-agent-connectors-tool-source-open-api-connector) tool source (not read by this check), or a missing or unreadable definition. These packages still never produce a pass.
+
+**Fixed Dec 14, 2026 (issue #74):** the default allowlist no longer trusts `azurewebsites.net`, `windows.net` or `azure.com`, where any customer can run a server (for example [`contoso.azurewebsites.net`](https://learn.microsoft.com/azure/architecture/best-practices/host-name-preservation) or a [VM DNS label](https://learn.microsoft.com/azure/virtual-network/ip-services/public-ip-addresses#domain-name-label) under `cloudapp.azure.com`). Only the Microsoft-run `mcp.ai.azure.com` and `mcp.dev.azure.com` are listed. The list is now the `AIGOV.AllowedMcpHosts` setting, shared with MP.AIGOV.1053; your list replaces the default. `sharepoint.com`, `dynamics.com`, `powerapps.com` and `powerplatform.com` stay in the default, but they also cover other organizations' tenant subdomains, so narrow the setting to your own hosts if that matters.
+
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 Checks whether any MCP server endpoint referenced by an installed package is hosted on a domain
-outside a configurable allowlist (`-AllowedHosts`). The URL comes from the per-package detail call
+outside a configurable allowlist (the `AIGOV.AllowedMcpHosts` setting). The URL comes from the per-package detail call
 (`GET /copilot/admin/catalog/packages/{id}`), specifically the `elementDetails` entry with
 `elementType` `AgentConnectors`, whose `elements[].definition` (a JSON string) contains
 `toolSource.remoteMcpServer.mcpServerUrl`. A host matches the allowlist if it equals an entry
@@ -263,13 +269,17 @@ failure skips with `Error` instead of reporting a false pass.
 > (Microsoft-only) allowlist, the run correctly **Failed** (true positive): all 37 packages with an
 > MCP server element resolved to a non-Microsoft host (no Microsoft-hosted MCP server exists in this
 > tenant today). This is expected for an unreviewed allowlist, not evidence of a broken check — add
-> each reviewed vendor host to `-AllowedHosts` as it's approved.
+> each reviewed vendor host to the `AIGOV.AllowedMcpHosts` setting as it's approved.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1011"></a>
 
 ## MP.AIGOV.1011: MCP tool with a destructive or open-world effect should not be in a tenant-wide package
+
+**Fixed Dec 14, 2026 (issue #146):** results and skip reasons now count why packages couldn't be evaluated: detail read failed, [dynamic tool discovery](https://learn.microsoft.com/plugins/configure-plugin-mcp-servers#use-dynamic-tool-discovery) (no packaged tool list), an [`openApiConnector`](https://learn.microsoft.com/microsoft-365/extensibility/schema/root-agent-connectors-tool-source-open-api-connector) tool source (not read by this check), or a missing or unreadable definition. These packages still never produce a pass.
+
+**Fixed Dec 14, 2026 (issue #49):** a tool with no annotations is no longer treated as safe. When `readOnlyHint` isn't `true`, a missing `destructiveHint` or `openWorldHint` counts as `true`, and only an explicit `false` clears it. Copilot Cowork also treats tools without annotations as destructive ([MCP annotation and confirmation management](https://learn.microsoft.com/copilot/cowork/cowork-plugin-development#mcp-annotation-and-confirmation-management)). The Annotation(s) column marks these `(not set)`. Expect new findings for packages with unannotated tools.
 
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
@@ -281,7 +291,7 @@ through a package that's available or deployed tenant-wide (`availableTo` indica
 `AgentConnectors`, whose `elements[].definition` (a JSON string) contains
 `toolSource.remoteMcpServer.mcpToolDescription.tools[].annotations`.
 
-A `destructiveHint: true` tool can make an irreversible change; an `openWorldHint: true` tool can
+A tool with `readOnlyHint: true` is reported only for a hint that is explicitly `true`. A `destructiveHint: true` tool can make an irreversible change; an `openWorldHint: true` tool can
 interact with an open-ended, not-fully-enumerable set of external entities. Either one, combined
 with the tool being reachable by everyone in the tenant by default, is materially riskier than the
 same tool scoped to a reviewed pilot group. Detail-call and definition-parse failures are counted
@@ -449,6 +459,8 @@ Microsoft 365 admin center.
 <a id="mp-aigov-1016"></a>
 
 ## MP.AIGOV.1016: MCP server should not use weak or no authentication
+
+**Fixed Dec 14, 2026 (issue #146):** results and skip reasons now count why packages couldn't be evaluated: detail read failed, an [`openApiConnector`](https://learn.microsoft.com/microsoft-365/extensibility/schema/root-agent-connectors-tool-source-open-api-connector) tool source (not read by this check), or a missing or unreadable definition. These packages still never produce a pass.
 
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
@@ -1081,6 +1093,8 @@ Framework: CISA draft SCuBA agent baseline MS.SI.3.1 (every agent SHALL have a s
 
 ## MP.AIGOV.1037: Agents discovered by Microsoft Defender should have a Microsoft Entra identity
 
+**Fixed Dec 14, 2026 (issue #129):** an `AgentsInfo` table with no cloud agent record in 30 days now skips instead of passing. Cloud agent discovery needs [security for AI agents, including the Microsoft 365 connector](https://learn.microsoft.com/defender-xdr/security-for-ai/ai-agent-inventory), and a tenant without it must not look compliant. A tenant that truly has no cloud agents also skips.
+
 Reconciles Microsoft Defender's agent inventory with Microsoft Entra. Runs an advanced hunting query through Graph
 (`POST /security/runHuntingQuery`, via Maester's `Invoke-MtGraphSecurityQuery`) against the `AgentsInfo` table,
 latest record per agent. Agents whose `LifecycleStatus` is `Deleted`, `Uninstalled` or `Blocked` are dropped, and
@@ -1656,10 +1670,10 @@ Agent" (Low), and "Connection count" (a blast-radius indicator with no severity)
 - **Not counted:** blast-radius indicators, indicators below the minimum (counted in a note), vendor agents
   from the Microsoft 365 agent catalog, and platforms in `AIGOV.ExcludedAgentPlatforms` (as in MP.AIGOV.1037).
 - **Included:** local AI agents found on devices, since their indicators describe the device they run on.
-- **Skip:** the `AgentsInfo` table isn't available.
+- **Skip:** the `AgentsInfo` table isn't available, it has no active agent, or no agent has risk data.
 
 Risk indicators need Microsoft 365 E7, or Microsoft Agent 365 (with Defender for Endpoint Plan 2 for local
-agents). Without them the column is empty and the test passes.
+agents). Without them the column is empty and the test skips.
 
 Frameworks: OWASP ASI10 (rogue agents); MCSB v2 AI-6 (monitoring and detection); Five Eyes Careful Adoption of
 Agentic AI (continuous monitoring); NIST 800-53 RA-5.
@@ -1675,9 +1689,15 @@ three local agents "Running on a Device with Vulnerabilities" (High) and two Cop
 
 **Fixed Dec 10, 2026 (issue #79):** when the query returns no indicator, the check runs a second query that counts agents with any `RiskIndicators` value. It skips when no agent has risk data (column missing, or no Microsoft 365 E7 or Agent 365) instead of saying *Well done*, because no data isn't the same as no risk ([AI agent risk indicators](https://learn.microsoft.com/defender-xdr/security-for-ai/ai-agent-risk-indicators-recommendations)). It passes when Defender lists no agents at all.
 
+**Fixed Dec 14, 2026 (issue #129):** listing no active agent now skips instead of passing.
+
 <a id="mp-aigov-1053"></a>
 
 ## MP.AIGOV.1053: MCP servers on agents found by Microsoft Defender should use HTTPS, trusted hosts and approval
+
+**Fixed Dec 14, 2026 (issue #129):** when no MCP server is returned, a second query checks that there is something to judge. The check skips when `AgentsInfo` has no agent record in 30 days or no `McpServers` column, and otherwise passes, reporting how many agents (and how many local) the table holds.
+
+**Fixed Dec 14, 2026 (issue #74):** the allowlist is the `AIGOV.AllowedMcpHosts` setting and no longer trusts shared Azure hosting suffixes (see MP.AIGOV.1010). A server on a published agent (other than a local agent) with no `approvalModeKind` is counted; with no other finding the check skips as a partial check instead of passing.
 
 Applies the pack's MCP rules to MCP servers that the Copilot agent catalog doesn't show. Runs an advanced hunting
 query on the `AgentsInfo` table (latest record per agent) and expands its `McpServers` column. That covers MCP
@@ -1687,8 +1707,7 @@ Claude Code that Microsoft Defender for Endpoint found on devices. MP.AIGOV.1008
 An MCP server on an agent that isn't deleted, uninstalled or blocked fails (Medium) when:
 
 - its endpoint uses plain HTTP;
-- its endpoint host isn't on the allowlist (the MP.AIGOV.1010 list plus `cloud.microsoft`, which hosts
-  Microsoft's Enterprise MCP server); or
+- its endpoint host isn't on the allowlist (the `AIGOV.AllowedMcpHosts` setting, shared with MP.AIGOV.1010); or
 - it's on a **published** agent and its `approvalModeKind` is `always_allow`, so the agent runs the server's
   tools without asking the user.
 
@@ -1741,7 +1760,11 @@ exported. The fail branch is validated live.
 
 ## MP.AIGOV.1055: Local AI agents should ask before acting and run in a trusted process
 
+**Fixed Dec 14, 2026 (issue #129):** with no local agent record in 30 days the check now skips instead of passing, because [local agent discovery](https://learn.microsoft.com/defender-endpoint/discover-local-ai-agents#prerequisites) that isn't set up looks the same. A tenant whose devices truly run no local AI agent also skips. It still passes when every recorded local agent is `Deleted` or `Uninstalled`.
+
 **Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
+
+**Fixed Dec 14, 2026 (issue #80):** the query read the display name from `Name` only. The [table reference](https://learn.microsoft.com/defender-xdr/advanced-hunting-agentsinfo-table) calls it `AgentName`, while the [local agents article](https://learn.microsoft.com/defender-endpoint/discover-local-ai-agents) uses `Name`, so the query now reads whichever exists, as MP.AIGOV.1052 and 1053 do.
 
 Finds local AI agents on devices that act on their own. Runs Microsoft's documented advanced hunting query on the
 `AgentsInfo` table for `Platform == "LocalAgents"` (latest record per agent) and reads
@@ -1753,8 +1776,8 @@ Finds local AI agents on devices that act on their own. Runs Microsoft's documen
 
 - **Fail (Medium):** an agent that isn't deleted or uninstalled has either value.
 - **Not judged:** agents that report neither value (counted in a note).
-- **Pass:** no local agents, or none with either value.
-- **Skip:** the `AgentsInfo` table isn't available.
+- **Pass:** every recorded local agent removed, or none with either value.
+- **Skip:** the `AgentsInfo` table isn't available, or it has no local agent record.
 
 Local AI agent discovery needs Microsoft Defender for Endpoint Plan 2 on onboarded Windows or macOS devices
 (commercial cloud only).

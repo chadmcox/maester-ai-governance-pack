@@ -125,6 +125,26 @@
       "Default": [],
       "Description": "Approved models as name or name:version, wildcards allowed; empty skips the test (MP.AIGOV.1048)."
     },
+    "AIGOV.AllowedMcpHosts": {
+      "Type": "string[]",
+      "Default": [
+        "microsoft.com",
+        "microsoftonline.com",
+        "dynamics.com",
+        "powerplatform.com",
+        "powerapps.com",
+        "powerbi.com",
+        "office.com",
+        "office365.com",
+        "sharepoint.com",
+        "msidentity.com",
+        "visualstudio.com",
+        "cloud.microsoft",
+        "mcp.ai.azure.com",
+        "mcp.dev.azure.com"
+      ],
+      "Description": "MCP server hosts you trust; subdomains of an entry match. Replaces the default list (MP.AIGOV.1010 and 1053)."
+    },
     "AIGOV.MinAgentRiskSeverity": {
       "Type": "string",
       "Default": "Medium",

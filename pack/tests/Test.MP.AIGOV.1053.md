@@ -2,7 +2,8 @@ MCP servers set up in Copilot Studio agents or in developer tools on devices don
 
 #### Remediation action
 
-- Move MCP servers to HTTPS endpoints on hosts you've reviewed, and remove the ones you haven't.
+- Move MCP servers to HTTPS endpoints on hosts you've reviewed, and remove the ones you haven't. Add
+  reviewed hosts to the `AIGOV.AllowedMcpHosts` setting.
 - In Copilot Studio, open the agent's **Tools**, select the MCP server, and require the user to confirm before
   tools run, then republish.
 - For local agents, change the agent's own MCP configuration on the device.
