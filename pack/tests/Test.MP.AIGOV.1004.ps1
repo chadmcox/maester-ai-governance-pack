@@ -9,6 +9,9 @@ function Test-MPAIGOV1004 {
     a single point of failure: if that one sponsor leaves or is disabled, nobody with a formal
     relationship to the object remains. Graph only, no Agent 365 license required. Uses the same
     per-object sponsor-collection shape as MT.1205; run it against your tenant to confirm.
+
+    Reading agent identity sponsors needs AgentIdentity.ReadWrite.All (a write permission the pack doesn't
+    request). If only that read is denied, the rest is still checked and a run with no findings skips.
     .EXAMPLE
     Test-MPAIGOV1004
     .LINK
@@ -25,7 +28,7 @@ function Test-MPAIGOV1004 {
         ResourceType = 'Agent',
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = 'Graph:Application:Application.Read.All|Graph:Delegated:Directory.Read.All',
+        Permission   = ('Graph:Application:Application.Read.All|Graph:Delegated:Directory.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
@@ -87,19 +90,39 @@ function Test-MPAIGOV1004 {
         Write-Verbose "Evaluating sponsor/owner counts for $($Objects.Count) Agent ID object(s)."
 
         $SinglePointOfFailure = [System.Collections.Generic.List[pscustomobject]]::new()
+        $SponsorsDenied = 0
         foreach ($Object in $Objects) {
             if ([string]::IsNullOrWhiteSpace($Object.ObjectId)) { continue }
 
-            $Sponsors = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri $Object.SponsorsUri -Select @('id'))
             $Owners = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri $Object.OwnersUri -Select @('id'))
+            if ($Owners.Count -gt 0) { continue }
 
-            if ($Sponsors.Count -eq 1 -and $Owners.Count -eq 0) {
+            try {
+                $Sponsors = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri $Object.SponsorsUri -Select @('id'))
+            } catch {
+                # Agent identity sponsors need a write permission (AgentIdentity.ReadWrite.All), so a denial
+                # there mustn't stop the blueprint and blueprint principal checks.
+                if ($Object.ObjectType -ne 'Agent Identity' -or $_.Exception.Message -notmatch '(?i)403|forbidden|authorization') { throw }
+                $SponsorsDenied++
+                continue
+            }
+
+            if ($Sponsors.Count -eq 1) {
                 $SinglePointOfFailure.Add([pscustomobject]@{
                     ObjectId    = $Object.ObjectId
                     DisplayName = $Object.DisplayName
                     ObjectType  = $Object.ObjectType
                 })
             }
+        }
+
+        $DeniedText = "Couldn't read the sponsors of $SponsorsDenied agent identit(ies) with no owner (403). That read needs " +
+            'AgentIdentity.ReadWrite.All, and Microsoft Learn lists delegated access as not supported.'
+
+        if ($SinglePointOfFailure.Count -eq 0 -and $SponsorsDenied -gt 0) {
+            # A check never passes on data it couldn't read.
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read. $DeniedText"
+            return $null
         }
 
         if ($SinglePointOfFailure.Count -eq 0) {
@@ -120,6 +143,7 @@ function Test-MPAIGOV1004 {
             $Result += "`n| $($Item.ObjectId) | $DisplayName | $($Item.ObjectType) |"
         }
 
+        if ($SponsorsDenied -gt 0) { $Result += "`n`n$DeniedText" }
         Add-MtTestResultDetail -Result $Result -Severity 'Low'
         return $false
     } catch {

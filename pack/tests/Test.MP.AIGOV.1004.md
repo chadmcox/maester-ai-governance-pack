@@ -5,6 +5,8 @@ An agent identity with one sponsor and no owners depends on a single person. If 
 Add at least a second sponsor, or assign an owner, to every flagged object so no single person's
 departure leaves it unaccounted for.
 
+Reading agent identity sponsors needs `AgentIdentity.ReadWrite.All`, a write permission the pack doesn't request. See [Permissions for Agent ID reads](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#agent-id-permissions).
+
 #### Related links
 
 - [List agentIdentityBlueprint sponsors](https://learn.microsoft.com/graph/api/agentidentityblueprint-list-sponsors?view=graph-rest-1.0)

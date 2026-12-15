@@ -5,6 +5,8 @@ A sponsor is the person accountable for an agent's purpose. When every sponsor h
 Assign an active sponsor to each agent identity, or disable it. To stop this recurring, add the *Transfer agent
 identity sponsorships to manager* task to your mover and leaver Lifecycle Workflows.
 
+Reading agent identity sponsors needs `AgentIdentity.ReadWrite.All`, a write permission the pack doesn't request. See [Permissions for Agent ID reads](https://github.com/chadmcox/maester-ai-governance-pack/blob/main/docs/how-checks-work.md#agent-id-permissions).
+
 #### Related links
 
 - [Owners, sponsors and managers in Microsoft Entra Agent ID](https://learn.microsoft.com/entra/agent-id/agent-owners-sponsors-managers)

@@ -18,6 +18,25 @@ Findings from readable accounts are still reported, with a note. A partial resul
 
 **Fixed Dec 14, 2026 (issue #108):** `Invoke-MtAzureRequest` returns `$null` only for 401 and 403. For other errors it returns the error body, which the helper read as an empty list. A response without `value` now throws, so callers report the data as unread. An initiative definition read that returns an error body is treated as unread too.
 
+<a id="agent-id-permissions"></a>
+
+## Permissions for Agent ID reads
+
+**Fixed Dec 14, 2026 (issue #43):** the checks that list Agent ID objects now declare the permissions Microsoft Learn lists for those calls. `Application.Read.All` is still declared: some calls require it (blueprint and blueprint principal sponsors, owners, federated credentials), Learn lists it as a higher privileged permission for others, and no app-only live run has shown it can be dropped.
+
+| Read | Application permission |
+| --- | --- |
+| [List agent identities](https://learn.microsoft.com/graph/api/agentidentity-list?view=graph-rest-1.0) | `AgentIdentity.Read.All` |
+| [List blueprints](https://learn.microsoft.com/graph/api/agentidentityblueprint-list?view=graph-rest-1.0) | `AgentIdentityBlueprint.Read.All` |
+| [List blueprint principals](https://learn.microsoft.com/graph/api/agentidentityblueprintprincipal-list?view=graph-rest-1.0) | `AgentIdentityBlueprintPrincipal.Read.All` |
+| [List agent identity sponsors](https://learn.microsoft.com/graph/api/agentidentity-list-sponsors?view=graph-rest-1.0) | `AgentIdentity.ReadWrite.All` (a write permission) |
+
+> [!IMPORTANT]
+> Learn lists no read-only permission for agent identity sponsors, and lists delegated access as not supported. The pack doesn't request `AgentIdentity.ReadWrite.All`: it isn't in the manifest or `catalog.csv`. Grant it to the app only if you accept a write permission for `MP.AIGOV.1004` and `1036`. Without it, when the sponsor read is denied, `1004` still checks blueprints and blueprint principals and skips as partial if it finds nothing, and `1036` skips.
+
+> [!NOTE]
+> No app-only live run of these permissions has been recorded yet.
+
 <a id="mp-aigov-1002"></a>
 
 ## MP.AIGOV.1002: Blocked package has an open pending install or consent request
@@ -2268,7 +2287,7 @@ not enforcement: it doesn't show that Conditional Access requires the method. Ce
 authentication isn't read from this report, so an owner who uses only a certificate is reported.
 Owners that aren't users (for example service principals) are listed for review but don't fail the test.
 
-Permissions: `Application.Read.All`, `User.Read.All`, `AuditLog.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentityBlueprint.Read.All`, `AgentIdentityBlueprintPrincipal.Read.All`, `User.Read.All`, `AuditLog.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass with 1 user owner. The fail branch has unit tests only.
@@ -2287,7 +2306,7 @@ subject (one that uses a claims matching expression) is compared as "issuer|".
 With no approved list the test skips and prints the current values so you can review them and paste the ones
 you approve.
 
-Permissions: `Application.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentityBlueprint.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). With no list it skipped and listed 2 credentials; a wildcard list passed; a non-matching list failed (High, 2 rows).
@@ -2304,7 +2323,7 @@ pack's, not a Microsoft limit.
 The test can't tell whether agents that share a blueprint handle data of different sensitivity. Review that
 by hand.
 
-Permissions: `Application.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentity.Read.All`, `AgentIdentityBlueprint.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass with 12 identities and the default limit of 10. The fail branch has unit tests only.
@@ -2320,7 +2339,7 @@ AIGOV.ApprovedInheritableScopes.
 Entries that inherit every scope (kind allAllowed) are MT.1211 and aren't reported here. A scope is only
 inherited when it is also granted to the blueprint principal; this test reports the configuration.
 
-Permissions: `Application.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentityBlueprint.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass across 6 blueprints, but none listed inheritable permissions, so scope matching has unit tests only.
@@ -2339,7 +2358,7 @@ approved list the test skips and prints the current grants.
 
 MP.AIGOV.1022 reports broad Microsoft Graph permissions; this test covers every grant on every API.
 
-Permissions: `Application.Read.All`, `Directory.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentityBlueprintPrincipal.Read.All`, `Directory.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). With no list it skipped and listed 9 grants; a wildcard list passed; a non-matching list failed (High, 9 rows).
@@ -2355,7 +2374,7 @@ entry in AIGOV.ApprovedAgentGroups; use object IDs, because display names can re
 With no approved list, role-assignable groups still fail; if there are only other memberships, the test skips
 and lists them. Directory roles are left to MT.1209, and agent users to MT.1210.
 
-Permissions: `Application.Read.All`, `GroupMember.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentity.Read.All`, `GroupMember.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass across 12 identities, none of them in a group, so group findings have unit tests only.
@@ -2375,7 +2394,7 @@ Needs Reader at the scopes to check. Only direct assignments are matched: a role
 found (see MP.AIGOV.1079 for memberships). Eligible (PIM) assignments that aren't active aren't read, and
 custom roles aren't evaluated. If management groups can't be read, a run with no findings is skipped.
 
-Permissions: `Application.Read.All`, `User.Read.All`. Azure Reader at the scopes to check.
+Permissions: `Application.Read.All`, `AgentIdentity.Read.All`, `User.Read.All`. Azure Reader at the scopes to check.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). The Resource Graph query ran with no findings; listing management groups returned 403, so the check skipped as designed. Findings and management group reads have unit tests only.

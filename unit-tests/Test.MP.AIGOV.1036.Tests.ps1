@@ -65,4 +65,13 @@ Describe 'Test-MPAIGOV1036' {
         Test-MPAIGOV1036 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match "couldn't be read" }
     }
+
+    It 'skips NotAuthorized and names the write permission when every sponsor read is denied (issue #43)' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', $Identities)
+            , @('/sponsors$', 'throw:403 Forbidden')
+        )
+        Test-MPAIGOV1036 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -match 'AgentIdentity\.ReadWrite\.All' }
+    }
 }

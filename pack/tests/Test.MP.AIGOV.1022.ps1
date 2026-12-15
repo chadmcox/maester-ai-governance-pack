@@ -31,7 +31,7 @@ function Test-MPAIGOV1022 {
         Area         = 'ai',
         ResourceType = 'ServicePrincipal',
         Severity     = 'High',
-        Permission   = 'Graph:Application:Application.Read.All|Graph:Application:Directory.Read.All',
+        Permission   = ('Graph:Application:Application.Read.All|Graph:Application:Directory.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'

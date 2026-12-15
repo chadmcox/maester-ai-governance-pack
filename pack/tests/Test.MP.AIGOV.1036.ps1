@@ -13,6 +13,9 @@ function Test-MPAIGOV1036 {
     follows a sponsor leaving without a Lifecycle Workflows sponsor transfer. CISA's draft SCuBA agent
     baseline (MS.SI.3.1) says every agent SHALL have a sponsor and an owner.
 
+    Reading agent identity sponsors needs AgentIdentity.ReadWrite.All (a write permission the pack doesn't
+    request). Reading whether a sponsor's account is enabled needs User.Read.All.
+
     MT.1205 checks sponsors on blueprints and blueprint principals only; MP.AIGOV.1004 flags exactly
     one sponsor with zero owners. This test covers agent identities whose sponsor accountability
     has already lapsed.
@@ -32,7 +35,7 @@ function Test-MPAIGOV1036 {
         ResourceType = 'Agent',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = 'Graph:Application:Application.Read.All',
+        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:User.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview',
@@ -51,7 +54,7 @@ function Test-MPAIGOV1036 {
     } catch {
         if ($_.Exception.Message -match '(?i)403|forbidden|authorization') {
             Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result (
-                "Couldn't read agent identities (403). Confirm the Application.Read.All permission before re-running this check."
+                "Couldn't read agent identities (403). Confirm the AgentIdentity.Read.All permission before re-running this check."
             )
         } else {
             Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
@@ -61,6 +64,7 @@ function Test-MPAIGOV1036 {
 
     $Enabled = @($Identities | Where-Object { $null -ne $_ -and $_.accountEnabled -ne $false })
     $FailedReads = [System.Collections.Generic.List[string]]::new()
+    $SponsorsDenied = $false
 
     $Findings = @(
         foreach ($Identity in $Enabled) {
@@ -72,6 +76,7 @@ function Test-MPAIGOV1036 {
             } catch {
                 Write-Verbose "Couldn't read sponsors for $($Identity.id): $($_.Exception.Message)"
                 $FailedReads.Add([string]$Identity.id)
+                if ($_.Exception.Message -match '(?i)403|forbidden|authorization') { $SponsorsDenied = $true }
                 continue
             }
 
@@ -87,18 +92,23 @@ function Test-MPAIGOV1036 {
         }
     )
 
+    $PermissionNote = if ($SponsorsDenied) {
+        ' Reading agent identity sponsors needs AgentIdentity.ReadWrite.All, and Microsoft Learn lists delegated access as not supported.'
+    } else { '' }
+
     $ReadNote = if ($FailedReads.Count -gt 0) {
-        "`n`n$($FailedReads.Count) agent identit(ies) couldn't be read and aren't reflected in this result."
+        "`n`n$($FailedReads.Count) agent identit(ies) couldn't be read and aren't reflected in this result.$PermissionNote"
     } else { '' }
 
     if ($Enabled.Count -gt 0 -and $FailedReads.Count -eq $Enabled.Count) {
-        Add-MtTestResultDetail -SkippedBecause Error -Result "Couldn't read sponsors for any of the $($Enabled.Count) enabled agent identities."
+        $Because = if ($SponsorsDenied) { 'NotAuthorized' } else { 'Error' }
+        Add-MtTestResultDetail -SkippedBecause $Because -Result "Couldn't read sponsors for any of the $($Enabled.Count) enabled agent identities.$PermissionNote"
         return $null
     }
 
     if ($Findings.Count -eq 0 -and $FailedReads.Count -gt 0) {
         # A check never passes on data it couldn't read.
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but sponsors couldn't be read for $($FailedReads.Count) of $($Enabled.Count) enabled agent identities."
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but sponsors couldn't be read for $($FailedReads.Count) of $($Enabled.Count) enabled agent identities.$PermissionNote"
         return $null
     }
 

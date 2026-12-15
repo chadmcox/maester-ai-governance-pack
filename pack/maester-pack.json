@@ -202,6 +202,8 @@
       "ConsentRequest.Read.All",
       "EntitlementManagement.Read.All",
       "AgentIdentity.Read.All",
+      "AgentIdentityBlueprint.Read.All",
+      "AgentIdentityBlueprintPrincipal.Read.All",
       "HealthMonitoringAlert.Read.All"
     ],
     "Network": [
