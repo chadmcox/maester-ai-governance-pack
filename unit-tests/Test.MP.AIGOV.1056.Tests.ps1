@@ -90,8 +90,28 @@ Describe 'Test-MPAIGOV1056' {
                 ) } }
         Test-MPAIGOV1056 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $Result -match 'Found 2 of 2' -and $Result -match 'every host: anything' -and $Result -match 'every host: star' -and $Result -notmatch 'blockstar'
+            $Result -match 'Found 2 of 2' -and $Result -match 'every host through: anything \(Allow\)' -and $Result -match 'every host through: star \(Allow\)' -and $Result -notmatch 'blockstar'
         }
+    }
+
+    It 'fails a Transform rule, or a Rewrite rule that keeps the host, matching every host (issue #53)' {
+        $Rewrite = New-Rule 'keep' 'Rewrite' '*'
+        $Rewrite.action.rewrite = @{ scheme = 'https' }
+        Set-AzureRoute @{ '/raiPolicies$' = @{ value = @(
+                    (New-Policy 'Tag' @{ mode = 'Enforced'; defaultAction = 'Deny'; rules = @((New-Rule 'tagall' 'Transform' '*')) })
+                    (New-Policy 'Scheme' @{ mode = 'Enforced'; defaultAction = 'Deny'; rules = @($Rewrite) })
+                ) } }
+        Test-MPAIGOV1056 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -match 'Found 2 of 2' -and $Result -match 'tagall \(Transform\)' -and $Result -match 'keep \(Rewrite\)'
+        }
+    }
+
+    It 'passes a Rewrite to one gateway host and a Transform on a named host' {
+        $Gateway = New-Rule 'gateway' 'Rewrite' '*'
+        $Gateway.action.rewrite = @{ host = 'egress.contoso.com' }
+        Set-AzureRoute @{ '/raiPolicies$' = @{ value = @((New-Policy 'Gw' @{ mode = 'Enforced'; defaultAction = 'Deny'; rules = @($Gateway, (New-Rule 'tag' 'Transform' '*.contoso.com')) })) } }
+        Test-MPAIGOV1056 | Should -Be $true
     }
 
     It 'notes accounts it could not read and still checks the rest' {

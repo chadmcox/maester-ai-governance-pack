@@ -4,7 +4,7 @@ A hosted agent can call any host its egress rules let through. In Audit mode, or
 
 In the Foundry portal, edit the guardrail your hosted agent uses and expand the **Network** control. Set
 **Outbound requests** to **Deny**, add **Allow** rules only for the hosts the agent needs, and switch each rule
-from **Audit** to **Enforce** once you've reviewed the egress decisions. Remove any Allow rule with no host or `*`.
+from **Audit** to **Enforce** once you've reviewed the egress decisions. Remove any Allow, Transform or Rewrite rule with no host or `*` (a Rewrite to one named gateway host is fine).
 Running sessions don't reload the policy: deploy a new agent version and start a new session.
 
 #### Related links

@@ -1691,8 +1691,14 @@ don't return them. A policy with egress rules fails (Medium) when:
 
 - `mode` is `Audit`: requests that should be denied are logged but still go out;
 - `defaultAction` is `Allow`: any host no rule names is reachable;
-- an `Allow` rule has no `match.host`, or `*`: rules are evaluated in order and the first match wins, so that rule
-  lets everything through before the default action is reached.
+- an `Allow` or `Transform` rule, or a `Rewrite` rule that keeps the original host, has no `match.host`, or `*`: rules
+  are evaluated in order and the first match wins, so that rule lets everything through before the default action is
+  reached. A `Rewrite` rule that sends every request to one named host (an egress gateway) isn't counted; review that
+  gateway's own rules.
+
+**Fixed Dec 14, 2026 (issue #53):** only `Allow` rules on every host were counted. Learn says a request that should be
+blocked goes through when an `Allow`, `Transform` or `Rewrite` rule matches first
+([Troubleshoot egress](https://learn.microsoft.com/azure/foundry/agents/how-to/troubleshoot-hosted-agent-egress)).
 
 Microsoft documents `Enforced` and `Deny` as the defaults when the values are omitted, and says a GET always returns
 the effective values, so a missing value counts as the default. Policies without `egressPolicy` are counted in a note:

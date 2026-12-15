@@ -10,8 +10,9 @@ function Test-MPAIGOV1056 {
 
     - Its mode is Audit: requests that should be denied are only logged.
     - Its default action is Allow: any host no rule names is reachable.
-    - It has an Allow rule that matches every host (no host, or *): that rule lets everything through
-      before the default action is reached.
+    - It has an Allow or Transform rule, or a Rewrite rule that keeps the original host, that matches every
+      host (no host, or *): that rule lets everything through before the default action is reached. A Rewrite
+      rule that sends every request to one named host, such as an egress gateway, isn't counted.
 
     Azure defaults a missing mode to Enforced and a missing default action to Deny, so a missing value
     counts as that default. Policies without egress rules are counted for information: most only filter
@@ -90,15 +91,18 @@ function Test-MPAIGOV1056 {
             $Mode = if ([string]$Egress.mode) { [string]$Egress.mode } else { 'Enforced' }
             $Default = if ([string]$Egress.defaultAction) { [string]$Egress.defaultAction } else { 'Deny' }
             $Rules = @($Egress.rules | Where-Object { $null -ne $_ })
-            # An Allow rule with no host, or *, matches every request it reaches.
+            # Allow, Transform and Rewrite all let a matched request out. A rule with no host, or *, matches every
+            # request it reaches. A Rewrite with a target host sends them all to that host instead.
             $OpenRules = @($Rules | Where-Object {
-                    [string]$_.action.actionType -eq 'Allow' -and ([string]$_.match.host).Trim() -in @('', '*')
-                } | ForEach-Object { [string]$_.name })
+                    $Type = [string]$_.action.actionType
+                    ([string]$_.match.host).Trim() -in @('', '*') -and
+                    ($Type -in @('Allow', 'Transform') -or ($Type -eq 'Rewrite' -and ([string]$_.action.rewrite.host).Trim() -in @('', '*')))
+                } | ForEach-Object { "$($_.name) ($($_.action.actionType))" })
 
             $Reasons = @(
                 if ($Mode -ne 'Enforced') { "mode is $Mode, so denied requests are only logged" }
                 if ($Default -ne 'Deny') { "default action is $Default" }
-                if ($OpenRules.Count -gt 0) { "Allow rule matches every host: $($OpenRules -join ', ')" }
+                if ($OpenRules.Count -gt 0) { "rule lets every host through: $($OpenRules -join ', ')" }
             )
             $Policy | Select-Object Account, Subscription, @{ n = 'RAI policy'; e = { $_.name } },
                 @{ n = 'Mode'; e = { $Mode } }, @{ n = 'Default action'; e = { $Default } },
