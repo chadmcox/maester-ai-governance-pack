@@ -7,7 +7,7 @@ function Test-MPAIGOV1010 {
     elementDetails array. For packages whose list-level elementTypes includes 'MCPServers' or 'AgentConnectors', the
     elementDetails entry with elementType 'AgentConnectors' carries the MCP tool definitions: each
     element's definition field is a JSON string containing toolSource.remoteMcpServer.mcpServerUrl.
-    This test checks the URL's host against a configurable allowlist (-AllowedHosts), matched as an
+    This test checks the URL's host against a configurable allowlist (AIGOV.AllowedMcpHosts), matched as an
     exact host or any subdomain of an allowlisted suffix. The default allowlist covers common
     Microsoft domains only; live validation against the test tenant (2026-11-06) found 37 packages
     with an MCP server element, spanning 36 distinct third-party hosts (for example mcp.asana.com,
@@ -44,14 +44,16 @@ function Test-MPAIGOV1010 {
     [OutputType([bool])]
     param(
         # Host suffixes treated as trusted. An MCP server host matches if it equals an entry exactly
-        # or is a subdomain of one. Defaults to common Microsoft domains only; override with your
-        # tenant's reviewed/approved vendor hosts as they are onboarded.
+        # or is a subdomain of one. Defaults to common Microsoft domains only; set
+        # AIGOV.AllowedMcpHosts to your reviewed/approved hosts as they are onboarded. Suffixes where
+        # any customer can run a server (azurewebsites.net, windows.net, azure.com) are left out.
         [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.AllowedMcpHosts')]
         [string[]]$AllowedHosts = @(
-            'microsoft.com', 'microsoftonline.com', 'azure.com', 'azurewebsites.net',
-            'dynamics.com', 'powerplatform.com', 'powerapps.com', 'powerbi.com',
-            'office.com', 'office365.com', 'sharepoint.com', 'windows.net',
-            'msidentity.com', 'visualstudio.com', 'cloud.microsoft'
+            'microsoft.com', 'microsoftonline.com', 'dynamics.com', 'powerplatform.com',
+            'powerapps.com', 'powerbi.com', 'office.com', 'office365.com', 'sharepoint.com',
+            'msidentity.com', 'visualstudio.com', 'cloud.microsoft', 'mcp.ai.azure.com',
+            'mcp.dev.azure.com'
         )
     )
 

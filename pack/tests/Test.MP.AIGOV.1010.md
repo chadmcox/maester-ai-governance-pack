@@ -3,7 +3,7 @@ An agent sends user prompts and data to its MCP servers. A server on a domain yo
 #### Remediation action
 
 Review the MCP server's host and publisher. If it's a reviewed, approved vendor, add its host to
-your `-AllowedHosts` list. If it isn't, investigate why the package was installed and consider
+the `AIGOV.AllowedMcpHosts` setting. If it isn't, investigate why the package was installed and consider
 removing it until it has been reviewed.
 
 #### Related links

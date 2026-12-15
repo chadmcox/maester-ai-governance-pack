@@ -213,10 +213,12 @@ excludes any `endDateTime` in the past.
 
 ## MP.AIGOV.1010: MCP server should be hosted on an allowlisted domain
 
+**Fixed Dec 14, 2026 (issue #74):** the default allowlist no longer trusts `azurewebsites.net`, `windows.net` or `azure.com`, where any customer can run a server (for example [`contoso.azurewebsites.net`](https://learn.microsoft.com/azure/architecture/best-practices/host-name-preservation) or a [VM DNS label](https://learn.microsoft.com/azure/virtual-network/ip-services/public-ip-addresses#domain-name-label) under `cloudapp.azure.com`). Only the Microsoft-run `mcp.ai.azure.com` and `mcp.dev.azure.com` are listed. The list is now the `AIGOV.AllowedMcpHosts` setting, shared with MP.AIGOV.1053; your list replaces the default. `sharepoint.com`, `dynamics.com`, `powerapps.com` and `powerplatform.com` stay in the default, but they also cover other organizations' tenant subdomains, so narrow the setting to your own hosts if that matters.
+
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 Checks whether any MCP server endpoint referenced by an installed package is hosted on a domain
-outside a configurable allowlist (`-AllowedHosts`). The URL comes from the per-package detail call
+outside a configurable allowlist (the `AIGOV.AllowedMcpHosts` setting). The URL comes from the per-package detail call
 (`GET /copilot/admin/catalog/packages/{id}`), specifically the `elementDetails` entry with
 `elementType` `AgentConnectors`, whose `elements[].definition` (a JSON string) contains
 `toolSource.remoteMcpServer.mcpServerUrl`. A host matches the allowlist if it equals an entry
@@ -234,7 +236,7 @@ failure skips with `Error` instead of reporting a false pass.
 > (Microsoft-only) allowlist, the run correctly **Failed** (true positive): all 37 packages with an
 > MCP server element resolved to a non-Microsoft host (no Microsoft-hosted MCP server exists in this
 > tenant today). This is expected for an unreviewed allowlist, not evidence of a broken check — add
-> each reviewed vendor host to `-AllowedHosts` as it's approved.
+> each reviewed vendor host to the `AIGOV.AllowedMcpHosts` setting as it's approved.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
@@ -1576,6 +1578,8 @@ three local agents "Running on a Device with Vulnerabilities" (High) and two Cop
 
 ## MP.AIGOV.1053: MCP servers on agents found by Microsoft Defender should use HTTPS, trusted hosts and approval
 
+**Fixed Dec 14, 2026 (issue #74):** the allowlist is the `AIGOV.AllowedMcpHosts` setting and no longer trusts shared Azure hosting suffixes (see MP.AIGOV.1010). A server on a published agent (other than a local agent) with no `approvalModeKind` is counted; with no other finding the check skips as a partial check instead of passing.
+
 Applies the pack's MCP rules to MCP servers that the Copilot agent catalog doesn't show. Runs an advanced hunting
 query on the `AgentsInfo` table (latest record per agent) and expands its `McpServers` column. That covers MCP
 servers added to Copilot Studio agents, and MCP servers configured in local agents such as GitHub Copilot CLI or
@@ -1584,8 +1588,7 @@ Claude Code that Microsoft Defender for Endpoint found on devices. MP.AIGOV.1008
 An MCP server on an agent that isn't deleted, uninstalled or blocked fails (Medium) when:
 
 - its endpoint uses plain HTTP;
-- its endpoint host isn't on the allowlist (the MP.AIGOV.1010 list plus `cloud.microsoft`, which hosts
-  Microsoft's Enterprise MCP server); or
+- its endpoint host isn't on the allowlist (the `AIGOV.AllowedMcpHosts` setting, shared with MP.AIGOV.1010); or
 - it's on a **published** agent and its `approvalModeKind` is `always_allow`, so the agent runs the server's
   tools without asking the user.
 

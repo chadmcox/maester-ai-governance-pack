@@ -15,11 +15,14 @@ function Test-MPAIGOV1053 {
     - its endpoint host isn't on the allowlist (an exact match or a subdomain of an entry); or
     - it's on a published agent and runs its tools without asking (approvalModeKind always_allow).
 
+    A server on a published agent (other than a local agent) with no approvalModeKind can't be judged
+    for approval. With no other finding, the test then skips as a partial check.
+
     MCP servers with no endpoint, such as Copilot Studio servers reached through a Power Platform
     connector, are only checked for approval. The report shows the scheme and host only, never the full URL.
     The table needs Microsoft Defender XDR with Microsoft Agent 365. Without it the test skips.
     .PARAMETER AllowedHosts
-    Host suffixes treated as trusted, as in MP.AIGOV.1010, plus cloud.microsoft.
+    Host suffixes treated as trusted, shared with MP.AIGOV.1010 (setting AIGOV.AllowedMcpHosts).
     .EXAMPLE
     Test-MPAIGOV1053
     .LINK
@@ -45,11 +48,12 @@ function Test-MPAIGOV1053 {
     [CmdletBinding()]
     [OutputType([bool])]
     param(
+        [MaesterParameter(Setting = 'AIGOV.AllowedMcpHosts')]
         [string[]]$AllowedHosts = @(
-            'microsoft.com', 'microsoftonline.com', 'azure.com', 'azurewebsites.net',
-            'dynamics.com', 'powerplatform.com', 'powerapps.com', 'powerbi.com',
-            'office.com', 'office365.com', 'sharepoint.com', 'windows.net',
-            'msidentity.com', 'visualstudio.com', 'cloud.microsoft'
+            'microsoft.com', 'microsoftonline.com', 'dynamics.com', 'powerplatform.com',
+            'powerapps.com', 'powerbi.com', 'office.com', 'office365.com', 'sharepoint.com',
+            'msidentity.com', 'visualstudio.com', 'cloud.microsoft', 'mcp.ai.azure.com',
+            'mcp.dev.azure.com'
         )
     )
 
@@ -112,6 +116,17 @@ AgentsInfo
                 }
     )
     $Findings = @($Checked | Where-Object Reason)
+    # The approval rule applies to published agents. Local agents don't report an approval mode.
+    $NoApproval = @($Servers | Where-Object {
+            [string]$_.PublishedStatus -eq 'Published' -and [string]$_.Platform -ne 'LocalAgents' -and [string]::IsNullOrWhiteSpace([string]$_.Approval)
+        }).Count
+    $Note = if ($NoApproval -gt 0) { "$NoApproval MCP server(s) on published agents have no approvalModeKind value, so approval couldn't be checked for them." }
+
+    if ($Findings.Count -eq 0 -and $NoApproval -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ("Partial check: no rule was broken in what was reported. $Note")
+        return $null
+    }
 
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. All $($Checked.Count) MCP server(s) Defender found on agents in use meet the rules."
@@ -121,6 +136,7 @@ AgentsInfo
     $Result = @(
         "Found $($Findings.Count) of $($Checked.Count) MCP server(s) on agents in use that break an MCP rule."
         $Findings | Sort-Object Agent, 'MCP server' | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Platform', 'MCP server', 'Endpoint', 'Reason'
+        if ($Note) { $Note }
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Medium'
     return $false

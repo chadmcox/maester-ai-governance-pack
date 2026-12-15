@@ -110,6 +110,27 @@ Describe 'Test-MPAIGOV1053' {
         }
     }
 
+    It 'fails on a shared-hosting host and honors AIGOV.AllowedMcpHosts (issue #74)' {
+        Mock Invoke-MtGraphSecurityQuery { @((New-Mcp 'A' 'Draft' 'https://x.azurewebsites.net/mcp')) }
+        Test-MPAIGOV1053 | Should -Be $false
+        Test-MPAIGOV1053 -AllowedHosts 'x.azurewebsites.net' | Should -Be $true
+    }
+
+    It 'skips as partial when a published agent server has no approvalModeKind (issue #74)' {
+        Mock Invoke-MtGraphSecurityQuery { @((New-Mcp 'A' 'Published' 'https://learn.microsoft.com/api/mcp')) }
+        Test-MPAIGOV1053 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '1 MCP server\(s\) on published agents have no approvalModeKind' }
+    }
+
+    It 'still fails, and counts the servers with no approvalModeKind (issue #74)' {
+        Mock Invoke-MtGraphSecurityQuery { @(
+                (New-Mcp 'A' 'Published' 'http://learn.microsoft.com/api/mcp'),
+                (New-Mcp 'B' 'Published' 'https://learn.microsoft.com/api/mcp' 'some_other_mode')
+            ) }
+        Test-MPAIGOV1053 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 of 2' -and $Result -match '1 MCP server\(s\) on published agents have no approvalModeKind' }
+    }
+
     It 'passes when Defender reports no MCP servers' {
         Mock Invoke-MtGraphSecurityQuery { @() }
         Test-MPAIGOV1053 | Should -Be $true
