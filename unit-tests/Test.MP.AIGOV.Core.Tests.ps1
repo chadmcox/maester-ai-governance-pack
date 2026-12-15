@@ -17,10 +17,29 @@ Describe 'Test-MPAIGOV1002' {
             [pscustomobject]@{ id = 'allowed'; isBlocked = $false; requestStatus = 'pending' }
         }
         Test-MPAIGOV1002 | Should -BeFalse
-        Should -Invoke Invoke-MtGraphRequest -Times 1 -ParameterFilter { $Filter -eq "requestStatus eq 'pending'" }
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter { $Filter -eq "requestStatus eq 'pending'" }
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter { $Filter -eq "requestStatus eq 'pending' and elementTypes/any(e:e eq 'AgentConnectors')" }
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Severity -eq 'Low' -and $Result -match 'Found 1 blocked' -and $Result -match 'Agent &#124; &lt;Review&gt;'
         }
+    }
+
+    It 'fails on a blocked MCP-only package that only the tool query returns (issue #118)' {
+        Mock Invoke-MtGraphRequest { if ($Filter -match 'AgentConnectors') { [pscustomobject]@{ id = 'mcp'; displayName = 'MCP server'; isBlocked = $true; requestStatus = 'pending' } } }
+        Test-MPAIGOV1002 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 blocked' -and $Result -match '\| mcp \|' }
+    }
+
+    It 'counts a package returned by both queries once' {
+        Mock Invoke-MtGraphRequest { [pscustomobject]@{ id = 'both'; isBlocked = $true; requestStatus = 'pending' } }
+        Test-MPAIGOV1002 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 blocked' }
+    }
+
+    It 'skips as partial when the tool query fails and nothing was found (issue #118)' {
+        Mock Invoke-MtGraphRequest { if ($Filter -match 'AgentConnectors') { throw '503 Service unavailable' } }
+        Test-MPAIGOV1002 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' }
     }
 
     It 'does not treat approved or rejected requests as open' {
