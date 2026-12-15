@@ -104,6 +104,8 @@ per-package detail call (`GET /copilot/admin/catalog/packages/{id}`) — the lis
 them, so this test reads every package's detail individually. A direct user assignment has no group
 to audit membership through and no single place to see who has access.
 
+**Fixed Dec 14, 2026 (issue #69):** the check now also reads packages that hold only tools (MCP servers and skills), which the unfiltered catalog list leaves out.
+
 <a id="mp-aigov-1004"></a>
 
 ## MP.AIGOV.1004: Agent identity, blueprint, or blueprint principal has exactly one sponsor and zero owners (Preview)
@@ -143,6 +145,8 @@ Graph only — this test does not need a Microsoft Agent 365 license.
 
 **Added Dec 8, 2026 (not yet validated live):** `AIGOV.KnownAgentAppIds` reports listed apps that run as ordinary service principals (Medium).
 
+**Fixed Dec 14, 2026 (issue #69):** the pass message now says what was checked: service principals with a Copilot Studio agent tag, plus the app IDs in `AIGOV.KnownAgentAppIds`. An agent with none of those tags isn't found.
+
 <a id="mp-aigov-1006"></a>
 
 ## MP.AIGOV.1006: Agent display name or description is empty or a placeholder value
@@ -163,9 +167,11 @@ Graph only — this test does not need a Microsoft Agent 365 license.
 > microsoft, thirdParty or external). A live run flagged vendor catalog entries such as "Box" and
 > "Coachello", whose names and descriptions only the vendor can change. Re-validation pending.
 
-Checks whether an agent built in this tenant has an empty display name or description, or whether the display name matches
-a placeholder pattern (test, demo, copy, draft, untitled, and similar). Without a clear name and
+Checks whether an agent built in this tenant has an unclear or placeholder display name (test, demo, copy, draft,
+untitled, and similar), or a description that is under 20 characters or repeats the name. Without a clear name and
 description, reviewers and users have nothing to judge the agent's purpose by.
+
+**Fixed Dec 14, 2026 (issue #69):** the check now also reads tool-only packages, applies the shared unclear-name rule together with `AIGOV.PlaceholderNamePatterns`, and flags a description under 20 characters or one that repeats the name (it used to flag only empty ones). Expect more findings.
 
 <a id="mp-aigov-1007"></a>
 
@@ -400,6 +406,8 @@ Checks whether an enabled Copilot spending policy has no overall credit ceiling.
 currently in effect and is excluded. An unbounded policy has no ceiling to catch runaway
 Copilot/agent consumption, regardless of how tightly its audience is scoped — the per-user limit
 alone does not bound total tenant spend under that policy.
+
+**Fixed Dec 14, 2026 (issue #69):** an enabled policy with a missing or unreadable `periodLimit` used to count as having a ceiling. It now makes the check skip as a partial check when nothing else is found.
 
 <a id="mp-aigov-1014"></a>
 
@@ -708,6 +716,8 @@ result, and the test skips as partial when nothing else is found. Rerun Dec 4, 2
 used or changed within 180 days, so the unjudged path is covered by unit tests only.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
+**Fixed Dec 14, 2026 (issue #69):** a package with no recent use and no `lastModifiedDateTime` used to count as recently changed. It now makes the check skip as a partial check when nothing else is found.
 
 <a id="mp-aigov-1021"></a>
 
@@ -1232,6 +1242,8 @@ independent read of the raw package definitions agreed. The skip reason now name
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
+**Fixed Dec 14, 2026 (issue #69):** when two servers in one package offer a tool with the same name, each can have its own baseline entry. A tool matches if any approved fingerprint for that package and tool name matches.
+
 <a id="mp-aigov-1039"></a>
 
 ## MP.AIGOV.1039: MCP tool descriptions should describe the tool, not instruct the model
@@ -1349,7 +1361,8 @@ Reads the *Allow web search in Copilot* policy through `GET /copilot/admin/polic
 | --- | --- | --- |
 | `1` | Web search off for Microsoft 365 Copilot and Copilot Chat | Pass |
 | `2` | Off in Work mode, on in Web mode and Copilot Chat | Pass, with a note |
-| `0` or not set | On for everyone (the commercial default) | Fail (Low) |
+| `0` | On | Fail (Low) |
+| Not set | On for everyone in commercial tenants; off by default in GCC and DoD | Fail (Low); Pass in GCC and DoD |
 
 Web search data is handled under Bing consumer terms. The API supports **delegated permissions only**, so the test
 skips in an app-only run. It returns 502 when a tenant has too many group-level Copilot policies; the test skips then.
@@ -1362,6 +1375,8 @@ Framework: CISA draft SCuBA agent baseline MS.SI.10.3; NIST 800-53 AC-4.
 > that Apps admin center shows Not configured. The singleton request now disables paging as well
 > as caching; otherwise Maester unwraps scalar `value` and loses the complete policy object.
 > Configured values remain covered by unit tests, not live observations.
+
+**Fixed Dec 14, 2026 (issue #69):** a setting scoped only to group-level policies returns 422 ([copilotPolicySetting](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/resources/copilotpolicysetting)); the check now skips with that reason. In GCC and DoD web search is [off by default](https://learn.microsoft.com/copilot/plan/manage-public-web-access), so an unset policy passes there when `Environment.Cloud` in the Maester config says so.
 
 <a id="mp-aigov-1043"></a>
 
@@ -1435,7 +1450,7 @@ The test skips when the winner can't be told or its duration isn't recognized.
 
 Fails (Medium) when no policy covers `CopilotInteraction`, or the winning one is shorter than `MinimumRetention`
 (default `TwelveMonths`, setting `AIGOV.MinimumAiAuditRetention`). Without a policy, Audit (Standard) keeps these
-records for 180 days. Coverage of `ConnectedAIAppInteraction` is reported for information.
+records for 180 days (which passes a `SixMonths` minimum). Coverage of `ConnectedAIAppInteraction` is reported for information.
 
 Needs Microsoft Purview Audit (Premium); ten-year retention needs the add-on license. `MT.1172` checks that the
 unified audit log is on.
@@ -1447,6 +1462,8 @@ Framework: CISA draft SCuBA agent baseline MS.SI.5.1, 11.4; NIST 800-53 AU-11.
 > **Failed** (true positive): an independent `Get-UnifiedAuditLogRetentionPolicy` returned zero
 > policies. With no objects, `RecordTypes`, presence of `Enabled`, and `RetentionDuration` value
 > shapes could not be established; explicit-policy classification remains unvalidated.
+
+**Fixed Dec 14, 2026 (issue #69):** with `AIGOV.MinimumAiAuditRetention` set to `SixMonths` and no covering policy, the 180-day default now passes. It skips as a partial check if a policy limited to some users or operations could keep records for less.
 
 <a id="mp-aigov-1045"></a>
 
@@ -1596,9 +1613,9 @@ CM-7.
 
 <a id="mp-aigov-1049"></a>
 
-## MP.AIGOV.1049: Agents should not be able to share SharePoint content with external users
+## MP.AIGOV.1049: Agentic users should not be able to share SharePoint content with external users
 
-Checks that agents can't share SharePoint and OneDrive content with people outside your organization. Reads the
+Checks that agentic users (agents with their own user identity) can't share SharePoint and OneDrive content with people outside your organization. Reads the
 SharePoint tenant settings through Maester's SharePoint connection (`Get-MtSpo`, which uses `Get-PnPTenant`).
 
 - **Pass:** `RestrictExternalSharingForAgents` is `True`, or external sharing is off for the whole tenant
@@ -1618,6 +1635,8 @@ for agent functions); NIST 800-53 AC-21.
 > `SharingCapability = ExternalUserAndGuestSharing` on a test tenant.
 > **Live run** Nov 19, 2026 (Maester 3.0.0-rc83, PnP.PowerShell 3.5.0): **Failed** (Medium) as expected on the same
 > tenant. Validated live. The setting is in preview.
+
+**Fixed Dec 14, 2026 (issue #69):** the setting covers agentic users, not sharing an agent does as a signed-in person, so the title and messages say that ([restrict external sharing for agentic users](https://learn.microsoft.com/sharepoint/agentic-users-governance-restrict-share-external-agentic-users), which lists a Microsoft Agent 365 or Microsoft 365 E7 license). Blueprints blocked one by one (`RestrictExternalSharing`) are now listed; they don't change the result.
 
 <a id="mp-aigov-1050"></a>
 
@@ -1747,6 +1766,8 @@ and human-in-the-loop); NIST 800-53 SC-8.
 **Live run** Nov 19, 2026: **Passed**, 1 MCP server on an agent in use (a Copilot Studio draft with `always_allow`,
 correctly not flagged because the agent isn't published). The fail branches are unit-tested only.
 
+**Fixed Dec 14, 2026 (issue #69):** an endpoint without a URL scheme (other than stdio) used to show as `(none)` and pass. It now shows as `(no scheme)` and makes the check skip as a partial check when nothing else is found.
+
 <a id="mp-aigov-1054"></a>
 
 ## MP.AIGOV.1054: Microsoft Entra diagnostic settings should export the agent risk logs
@@ -1777,6 +1798,8 @@ Frameworks: MCSB v2 AI-6 (monitoring and detection); Five Eyes Careful Adoption 
 
 **Live run** Nov 19, 2026: **Failed** (Medium) on the test tenant: neither `RiskyAgents` nor `AgentRiskEvents` is
 exported. The fail branch is validated live.
+
+**Fixed Dec 14, 2026 (issue #69):** the diagnostic settings are now read with API version `2017-04-01`. The categories call still uses `2017-04-01-preview`. Neither call has been re-run against a live tenant.
 
 <a id="mp-aigov-1055"></a>
 
@@ -1813,6 +1836,8 @@ Careful Adoption of Agentic AI (human oversight); NIST 800-53 CM-7.
 
 **Live run** Nov 19, 2026: **Passed**, 3 local AI agents, none auto-approving or in an untrusted process. The fail
 branch is unit-tested only.
+
+**Fixed Dec 14, 2026 (issue #69):** the query now tolerates a tenant where the `LifecycleStatus`, `RawAgentInfo` or `Version` column is missing.
 
 <a id="mp-aigov-1056"></a>
 
@@ -1969,11 +1994,12 @@ How `capabilitiesCounts` compares with the list on an agent with connectors hasn
 ## MP.AIGOV.1060: Published Copilot Studio agents should run in managed environments, not the default environment
 
 Joins each published agent's `environmentId` to its environment record and flags `environmentType` `Default` or
-`isManaged` false. An environment with no `isManaged` value isn't flagged on that ground, and an agent whose
-environment isn't in the inventory is flagged as unknown.
+`isManaged` false. An environment with no `isManaged` value, or one that isn't in the inventory, can't be judged.
 
 > [!NOTE]
 > Validated live together with MP.AIGOV.1057 (see its note). Same open question about service principals.
+
+**Fixed Dec 14, 2026 (issue #69):** an environment with a null or unread `isManaged`, or one that isn't in the inventory, is no longer passed or failed. It makes the check skip as a partial check when nothing else is found.
 
 <a id="mp-aigov-1061"></a>
 
@@ -1987,6 +2013,8 @@ Looks up each distinct `ownerId` of published agents in Microsoft Graph (`users/
 > Validated live Dec 1, 2026: passed (2 agents, both owners active). The Fail branches are covered by unit tests only.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
+**Fixed Dec 14, 2026 (issue #69):** on a 404 the owner ID is now also looked up in `directoryObjects`. An owner that is another kind of directory object is reported as unchecked instead of deleted. Not validated live.
 
 <a id="mp-aigov-1062"></a>
 
@@ -2070,6 +2098,8 @@ Reads `GET appCatalogs/teamsApps?$filter=distributionMethod eq 'organization'` w
 > [!NOTE]
 > Validated live Dec 1, 2026 as a user: passed (3 organization apps, no bots). In that tenant `createdBy` and `lastModifiedDateTime` came back empty, so the owner columns may be blank. The Fail branch is covered by unit tests only.
 
+**Fixed Dec 14, 2026 (issue #69):** the result now says that the check only covers the apps the signed-in identity can see.
+
 <a id="mp-aigov-1069"></a>
 
 ## MP.AIGOV.1069: Teams apps in the organization catalog should not request application resource-specific permissions
@@ -2078,6 +2108,8 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 > [!NOTE]
 > Validated live Dec 1, 2026 as a user: passed (3 apps, no application permissions). The Fail branch is covered by unit tests only.
+
+**Fixed Dec 14, 2026 (issue #69):** the result now says that the check only covers the apps the signed-in identity can see.
 
 <a id="mp-aigov-1070"></a>
 
@@ -2462,7 +2494,7 @@ Live comparison, 2026-12-04, one test tenant (before → after the second call):
 
 `1071` found the 2 blocked packages only with the second call. The full pack (69 checks) took 17 minutes 40 seconds.
 
-`MP.AIGOV.1003` and `1006` are about agents and still use the unfiltered list.
+Fixed Dec 14, 2026 (issue #69): `MP.AIGOV.1003` and `1006` now make both calls too.
 
 <a id="mp-aigov-1074"></a>
 

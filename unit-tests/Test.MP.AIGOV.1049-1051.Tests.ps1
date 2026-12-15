@@ -1,10 +1,17 @@
 BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1049.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1050.ps1"
 }
 
 Describe 'Test-MPAIGOV1049' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'lists blueprints blocked one by one without passing on them (issue #69)' {
+        Mock Get-MtSpo { [pscustomobject]@{ SharingCapability = 'ExternalUserSharingOnly'; RestrictExternalSharingForAgents = $false; RestrictExternalSharing = @('blueprint-1') } }
+        Test-MPAIGOV1049 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'blueprint-1' }
+    }
+
 
     It 'passes when agents are restricted from external sharing' {
         Mock Get-MtSpo { [pscustomobject]@{ SharingCapability = 'ExternalUserAndGuestSharing'; RestrictExternalSharingForAgents = $true } }

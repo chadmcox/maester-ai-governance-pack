@@ -32,6 +32,9 @@ function Test-MPAIGOV1068 {
     [OutputType([bool])]
     param()
 
+    # Learn: the API works in user context, not the admin view, and follows app permission policies.
+    $ViewNote = "This covers the apps the signed-in identity can see; app permission policies can hide apps from it."
+
     try {
         $Apps = @(Get-AIGovTeamsOrgApp)
     } catch {
@@ -42,14 +45,14 @@ function Test-MPAIGOV1068 {
 
     $Bots = @($Apps | Where-Object { $_.HasBot })
     if ($Bots.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. None of the $($Apps.Count) published app(s) in the organization catalog contain a bot."
+        Add-MtTestResultDetail -Result "Well done. None of the $($Apps.Count) published app(s) in the organization catalog contain a bot. $ViewNote"
         return $true
     }
 
     $Result = @(
         "Found $($Bots.Count) of $($Apps.Count) published app(s) in the organization catalog that contain a bot."
         $Bots | Sort-Object DisplayName | ConvertTo-AIGovMarkdownTable -Property 'DisplayName', 'Version', 'BotId', 'CreatedBy', 'LastModified'
-        'This is a review list: confirm each bot has a known owner and purpose.'
+        "This is a review list: confirm each bot has a known owner and purpose. $ViewNote"
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Low'
     return $false

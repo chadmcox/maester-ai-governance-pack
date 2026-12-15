@@ -1,4 +1,5 @@
 BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingLimit.ps1"
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
@@ -143,6 +144,16 @@ Describe 'Test-MPAIGOV1009' {
 
 Describe 'Test-MPAIGOV1013' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'skips as partial when a period limit cannot be read (issue #69)' {
+        Mock Invoke-MtGraphRequest {
+            $Policy = New-AIGovPolicy 'p1' 'Unknown'
+            $Policy.periodLimit = $null
+            $Policy
+        }
+        Test-MPAIGOV1013 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'periodLimit' }
+    }
+
 
     It 'reports enabled unlimited policies but not disabled policies or finite ceilings' {
         Mock Invoke-MtGraphRequest {

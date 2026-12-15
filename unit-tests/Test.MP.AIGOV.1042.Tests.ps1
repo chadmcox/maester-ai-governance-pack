@@ -1,12 +1,27 @@
 BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1042.ps1"
+    if (-not (Get-Command Get-MtTenantContext -ErrorAction SilentlyContinue)) { function Get-MtTenantContext { param($Service, $Environment) } }
 }
 
 Describe 'Test-MPAIGOV1042' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
+        Mock Get-MtTenantContext { [pscustomobject]@{ Cloud = 'Commercial' } }
     }
+    It 'passes an unset policy in <Name>, where web search is off by default (issue #69)' -ForEach @{ Name = 'GCC' }, @{ Name = 'DoD' } {
+        $script:Cloud = $Name
+        Mock Get-MtTenantContext { [pscustomobject]@{ Cloud = $script:Cloud } }
+        Set-AIGovGraphRoute @(, @('allowwebsearch', @{ value = $null; policyId = $null }))
+        Test-MPAIGOV1042 | Should -Be $true
+    }
+
+    It 'skips with a custom reason for a group-scoped setting (issue #69)' {
+        Set-AIGovGraphRoute @(, @('allowwebsearch', 'throw:422 groupScopedSettingNotSupported'))
+        Test-MPAIGOV1042 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'group-level' }
+    }
+
 
     It 'passes when web search is off (1)' {
         Set-AIGovGraphRoute @(, @('allowwebsearch', @{ id = 'microsoft.copilot.allowwebsearch'; value = '1' }))

@@ -37,7 +37,7 @@ function Test-MPAIGOV1003 {
         Write-Verbose 'Reading the Copilot package catalog, then each package detail, for direct user assignments.'
         # Blocked packages and packages allowed for no one can't be used, so they're out of scope.
         $Packages = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' -Select @('id', 'displayName', 'availableTo', 'isBlocked') |
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'availableTo', 'isBlocked') |
                 Where-Object { $_ -and (Test-AIGovPackageUserAccessible -Package $_) }
         )
     } catch {

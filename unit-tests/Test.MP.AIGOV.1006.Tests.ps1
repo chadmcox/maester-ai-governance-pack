@@ -16,6 +16,9 @@
 # The full PR A (.1016-.1019) unit-test suite lands here when that branch rebases onto this one.
 
 BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovUnclearName.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovPoorDescription.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovCustomPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovTenantPackage.ps1"
@@ -27,6 +30,17 @@ Describe 'Test-MPAIGOV1006' {
     BeforeEach {
         Mock Add-MtTestResultDetail { } -Verifiable
     }
+    It 'flags a description that is too short or only repeats the name (issue #69)' {
+        Mock Invoke-MtGraphRequest {
+            @(
+                [pscustomobject]@{ id = 'short'; displayName = 'Expense helper'; shortDescription = 'Expenses'; longDescription = '' },
+                [pscustomobject]@{ id = 'echo'; displayName = 'Human resources helper'; shortDescription = 'Human resources helper'; longDescription = '' }
+            )
+        }
+        Test-MPAIGOV1006 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'short' -and $Result -match 'echo' -and $Result -match 'under 20 characters' }
+    }
+
 
     It 'passes when every package has a clear name and description' {
         Mock Invoke-MtGraphRequest {

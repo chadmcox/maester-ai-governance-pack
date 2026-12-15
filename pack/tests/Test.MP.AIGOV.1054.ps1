@@ -47,7 +47,7 @@ function Test-MPAIGOV1054 {
 
     try {
         $Offered = Invoke-AIGovAzureList -RelativeUri '/providers/microsoft.aadiam/diagnosticSettingsCategories' -ApiVersion '2017-04-01-preview'
-        $Settings = Invoke-AIGovAzureList -RelativeUri '/providers/microsoft.aadiam/diagnosticSettings' -ApiVersion '2017-04-01-preview'
+        $Settings = Invoke-AIGovAzureList -RelativeUri '/providers/microsoft.aadiam/diagnosticSettings' -ApiVersion '2017-04-01'
     } catch {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't read the Microsoft Entra diagnostic settings." -SkippedError $_
         return $null

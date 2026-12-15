@@ -96,7 +96,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1046 | Azure AI model deployments should use a content filter that blocks prompt attacks | Preview | Validated (seeded), Azure |
 | MP.AIGOV.1047 | Azure OpenAI and AI Services accounts should export their audit and request logs | Preview | Pass branch validated, Azure |
 | MP.AIGOV.1048 | Azure AI model deployments should only use approved models | Preview | Not yet validated, Azure |
-| MP.AIGOV.1049 | Agents should not be able to share SharePoint content with external users | Preview | Validated, SharePoint Online |
+| MP.AIGOV.1049 | Agentic users should not be able to share SharePoint content with external users | Preview | Validated, SharePoint Online |
 | MP.AIGOV.1050 | Only SharePoint admins should manage Restricted Content Discovery and Restricted Access Control | Preview | Pass branch validated, SharePoint Online |
 | MP.AIGOV.1051 | Users should see a disclaimer before they share SharePoint content with an agent | Preview | Fail branch validated, SharePoint Online |
 | MP.AIGOV.1052 | Agents should not have active risk indicators in Microsoft Defender | Preview | Fail branch validated, Graph only |

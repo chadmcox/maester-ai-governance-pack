@@ -56,6 +56,15 @@ Describe 'Get-AIGovCopilotSetting' {
 
 Describe 'Test-MPAIGOV1061' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'skips, and does not call the owner deleted, when the ID is another kind of object (issue #69)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
+        Mock Invoke-MtGraphRequest {
+            if ([string]$RelativeUri -like 'users/*') { throw 'Request_ResourceNotFound: 404' }
+            @{ id = 'o1'; '@odata.type' = '#microsoft.graph.group' }
+        }
+        Test-MPAIGOV1061 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match "isn't a user" }
+    }
     It 'passes when every owner is active' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { @{ id = 'o1'; accountEnabled = $true } }

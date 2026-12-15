@@ -56,11 +56,17 @@ function Test-MPAIGOV1013 {
     }
 
     $Unlimited = [System.Collections.Generic.List[pscustomobject]]::new()
+    $Unread = [System.Collections.Generic.List[string]]::new()
     foreach ($Policy in $Policies) {
         if ([string]$Policy.status -ne 'enabled') { continue }
 
-        $PeriodType = [string]$Policy.periodLimit.'@odata.type'
-        if ($PeriodType -notmatch '(?i)unlimitedCostManagementQuantity$') { continue }
+        # A missing or unreadable limit is neither a ceiling nor "no ceiling".
+        $Period = Get-AIGovSpendingLimit -Limit $Policy.periodLimit
+        if (-not $Period.Known) {
+            $Unread.Add((ConvertTo-AIGovMarkdownCell -Text $Policy.displayName))
+            continue
+        }
+        if (-not $Period.Unlimited) { continue }
 
         $PerUserType = [string]$Policy.perUserLimit.'@odata.type'
         $PerUserText = if ($PerUserType -match '(?i)unlimitedCostManagementQuantity$') {
@@ -76,6 +82,13 @@ function Test-MPAIGOV1013 {
         })
     }
 
+    $UnreadText = if ($Unread.Count -gt 0) { " $($Unread.Count) enabled policy(ies) returned no readable periodLimit: $($Unread -join ', ')." } else { '' }
+
+    if ($Unlimited.Count -eq 0 -and $Unread.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no policy without a ceiling was found, but not every policy could be judged.$UnreadText"
+        return $null
+    }
+
     if ($Unlimited.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             'Well done. Every enabled Copilot spending policy has a credit ceiling.'
@@ -83,7 +96,7 @@ function Test-MPAIGOV1013 {
         return $true
     }
 
-    $Result = "Found $($Unlimited.Count) enabled Copilot spending policy/policies with no overall credit ceiling."
+    $Result = "Found $($Unlimited.Count) enabled Copilot spending policy/policies with no overall credit ceiling.$UnreadText"
     $Result += "`n`n| Policy ID | Display name | Per-user limit |"
     $Result += "`n| --- | --- | --- |"
     foreach ($Item in $Unlimited) {

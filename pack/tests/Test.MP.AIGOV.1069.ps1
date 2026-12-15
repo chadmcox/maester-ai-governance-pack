@@ -31,6 +31,9 @@ function Test-MPAIGOV1069 {
     [OutputType([bool])]
     param()
 
+    # Learn: the API works in user context, not the admin view, and follows app permission policies.
+    $ViewNote = "This covers the apps the signed-in identity can see; app permission policies can hide apps from it."
+
     try {
         $Apps = @(Get-AIGovTeamsOrgApp)
     } catch {
@@ -45,13 +48,14 @@ function Test-MPAIGOV1069 {
             @{ n = 'Application permissions'; e = { @($_.ApplicationPermission) -join ', ' } })
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. None of the $($Apps.Count) published app(s) in the organization catalog request application resource-specific permissions."
+        Add-MtTestResultDetail -Result "Well done. None of the $($Apps.Count) published app(s) in the organization catalog request application resource-specific permissions. $ViewNote"
         return $true
     }
 
     $Result = @(
         "Found $($Findings.Count) of $($Apps.Count) published app(s) in the organization catalog that request application resource-specific permissions."
         $Findings | Sort-Object App | ConvertTo-AIGovMarkdownTable -Property 'App', 'Version', 'Application permissions'
+        $ViewNote
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Medium'
     return $false

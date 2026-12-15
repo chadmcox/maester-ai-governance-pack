@@ -3,8 +3,10 @@ function Test-MPAIGOV1006 {
     .SYNOPSIS
     Finds agents built in this tenant with an empty or placeholder display name or description.
     .DESCRIPTION
-    An agent with no description, or an obvious placeholder name (test, demo, copy, draft, untitled,
-    and similar), gives reviewers nothing to judge its purpose by. Only packages built in this tenant are
+    An agent or tool with no real description, or an obvious placeholder name (test, demo, copy, draft,
+    untitled, and similar), gives reviewers nothing to judge its purpose by. A name is flagged by the pack's
+    unclear-name rule (Test-AIGovUnclearName) or AIGOV.PlaceholderNamePatterns; a description when both the
+    short and long text are under 20 characters or repeat the name (Test-AIGovPoorDescription). Only packages built in this tenant are
     checked (Test-AIGovTenantPackage): Microsoft's and third-party vendors' names and descriptions are
     theirs to fix, and flagging them filled a live tenant's results with catalog entries it couldn't change. Reading this endpoint may require
     a Microsoft Agent 365 license depending on tenant -- validated 2026-11-05 against an F7-licensed
@@ -37,7 +39,7 @@ function Test-MPAIGOV1006 {
 
     try {
         Write-Verbose 'Reading the Copilot package catalog for empty or placeholder names and descriptions.'
-        $Packages = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' -Select @('id', 'displayName', 'type', 'publisher', 'shortDescription', 'longDescription'))
+        $Packages = @(Get-AIGovCatalogPackage -Select @('id', 'displayName', 'type', 'publisher', 'shortDescription', 'longDescription'))
     } catch {
         $ErrorRecord = $_
     }
@@ -61,11 +63,14 @@ function Test-MPAIGOV1006 {
 
         if ([string]::IsNullOrWhiteSpace($DisplayName)) {
             $Reasons.Add('Empty display name.')
-        } elseif ($NamePattern -and ($DisplayName -match "(?i)($NamePattern)")) {
+        } elseif (($NamePattern -and $DisplayName -match "(?i)($NamePattern)") -or (Test-AIGovUnclearName -Name $DisplayName)) {
             $Reasons.Add('Display name looks like a placeholder.')
         }
         if ([string]::IsNullOrWhiteSpace($ShortDescription) -and [string]::IsNullOrWhiteSpace($LongDescription)) {
             $Reasons.Add('Empty description.')
+        } elseif ((Test-AIGovPoorDescription -Description $ShortDescription -Name $DisplayName) -and
+            (Test-AIGovPoorDescription -Description $LongDescription -Name $DisplayName)) {
+            $Reasons.Add('Description is under 20 characters or repeats the name.')
         }
 
         if ($Reasons.Count -gt 0) {

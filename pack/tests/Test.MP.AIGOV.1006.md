@@ -2,7 +2,7 @@ People decide whether to trust and use an agent from its name and description, a
 
 #### Remediation action
 
-Give the agent a clear, specific display name and a description of what it does and who it is for.
+Give the agent a clear, specific display name and a description (at least 20 characters, not just the name) of what it does and who it is for.
 
 #### Related links
 
