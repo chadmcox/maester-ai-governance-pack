@@ -8,7 +8,8 @@ function Test-MPAIGOV1063 {
     Resource Graph. An agent fails when its environment type is Production and isManaged is false. Microsoft's
     ALM guidance is to build in development, validate in test and deploy to production as managed solutions
     only. Agents with no isManaged value (Agent Builder agents) and agents outside Production environments are
-    not flagged. No published agents in Production is a pass.
+    not flagged. A published agent that isn't known to be managed and whose environment isn't listed in the
+    inventory can't be judged, so the run doesn't pass. No published agents in Production is a pass.
     .EXAMPLE
     Test-MPAIGOV1063
     .LINK
@@ -58,7 +59,17 @@ function Test-MPAIGOV1063 {
             @{ n = 'Last published'; e = { $_.lastPublishedAt } }
     )
 
-    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    # An agent whose environment isn't listed (or has no type) may be in Production, so it wasn't judged.
+    # Managed agents pass wherever they are, and Agent Builder agents have no value to judge.
+    $Unlisted = @($Published | Where-Object {
+            -not [string]$EnvironmentById[[string]$_.environmentId].environmentType -and $_.managedSolution -ne $true -and
+            -not ($null -eq $_.managedSolution -and [string]$_.createdIn -match 'Agent Builder')
+        })
+    $Gaps = @(
+        $Inventory.CoverageGap
+        if ($Unlisted.Count -gt 0) { "The inventory didn't list the environment (or its type) of $($Unlisted.Count) published agent(s), so they weren't judged: $(@($Unlisted | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
+    ) | Where-Object { $_ }
+    $Gaps = @($Gaps)
     if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
         return $null

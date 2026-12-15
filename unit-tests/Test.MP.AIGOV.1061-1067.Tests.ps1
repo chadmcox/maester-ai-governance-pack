@@ -126,6 +126,15 @@ Describe 'Test-MPAIGOV1062' {
 
 Describe 'Test-MPAIGOV1063' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'skips as partial when an unmanaged agent''s environment is not listed (issue #130)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a'), (New-Agent 'lost' -EnvId 'gone' -ManagedSolution $false))
+        Test-MPAIGOV1063 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'lost' }
+    }
+    It 'passes when the agent in the unlisted environment is managed' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a'), (New-Agent 'lost' -EnvId 'gone' -ManagedSolution $true))
+        Test-MPAIGOV1063 | Should -Be $true
+    }
     It 'fails Low for an unmanaged agent in Production' {
         Set-Inventory -Environments @(New-Env 'e1' -Type 'Production') -Agents @(New-Agent 'a' -ManagedSolution $false)
         Test-MPAIGOV1063 | Should -Be $false
@@ -143,6 +152,20 @@ Describe 'Test-MPAIGOV1063' {
 
 Describe 'Test-MPAIGOV1064' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'skips as partial when a published agent''s environment is not listed (issue #130)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a'), (New-Agent 'lost' -EnvId 'gone'))
+        Test-MPAIGOV1064 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'lost' }
+    }
+    It 'still fails and names the unlisted agent' {
+        Set-Inventory -Environments @(New-Env 'e1' -Group '') -Agents @((New-Agent 'a'), (New-Agent 'lost' -EnvId 'gone'))
+        Test-MPAIGOV1064 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Env e1' -and $Result -match 'lost' }
+    }
+    It 'ignores a draft in an unlisted environment' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -EnvId 'gone' -Published '')
+        Test-MPAIGOV1064 | Should -Be $true
+    }
     It 'fails for an environment with published agents and no group' {
         Set-Inventory -Environments @(New-Env 'e1' -Group '') -Agents @(New-Agent 'a')
         Test-MPAIGOV1064 | Should -Be $false

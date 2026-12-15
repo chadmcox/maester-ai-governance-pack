@@ -1827,6 +1827,10 @@ Compares each published agent's `channels` (preview field, display names) with `
 
 Flags published agents in `Production` environments whose `isManaged` (preview) is false, following Microsoft's [ALM guidance](https://learn.microsoft.com/microsoft-copilot-studio/guidance/manage-checklist) of managed solutions in production. Agents with no value, and agents outside Production, aren't flagged.
 
+**Fixed Dec 14, 2026 (issue #130):** an agent whose environment (or environment type) isn't listed in the inventory used
+to count as not in Production. Unless the agent is known to be managed (or is an Agent Builder agent with no value), a
+run with no findings is now skipped as a partial check that names it.
+
 > [!NOTE]
 > Validated live Dec 1, 2026: passed, but the test tenant has no Production environment, so nothing was evaluated (0 agents). The Fail branch is covered by unit tests only.
 
@@ -1835,6 +1839,9 @@ Flags published agents in `Production` environments whose `isManaged` (preview) 
 ## MP.AIGOV.1064: Environments that host published Copilot Studio agents should belong to an environment group
 
 Flags environments with at least one published agent and an empty `environmentGroupId`. Environment groups apply rules (sharing limits, connector policies) to many environments at once. See [environment groups](https://learn.microsoft.com/power-platform/admin/environment-groups).
+
+**Fixed Dec 14, 2026 (issue #130):** published agents in environments the inventory didn't list used to be dropped. A run
+with no findings is now skipped as a partial check that names them; a failing run lists them in a note.
 
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for the Default and one Developer environment (no groups in the tenant).

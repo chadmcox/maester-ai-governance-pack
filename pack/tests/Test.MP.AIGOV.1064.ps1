@@ -6,7 +6,8 @@ function Test-MPAIGOV1064 {
     Reads each environment's environmentGroupId from the Power Platform inventory through Azure Resource
     Graph. An environment fails when at least one published agent runs in it and it has no environment group.
     Environment groups are how sharing limits, connector policies and other rules are applied to many
-    environments at once, and a rule set on a group overrides the same setting on its environments. No
+    environments at once, and a rule set on a group overrides the same setting on its environments. A published
+    agent whose environment isn't listed in the inventory can't be judged, so the run doesn't pass. No
     published agents is a pass.
     .EXAMPLE
     Test-MPAIGOV1064
@@ -59,7 +60,13 @@ function Test-MPAIGOV1064 {
         }
     )
 
-    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    $Listed = @($Inventory.Environments | ForEach-Object { [string]$_.environmentId })
+    $Unlisted = @($Published | Where-Object { [string]$_.environmentId -notin $Listed })
+    $Gaps = @(
+        $Inventory.CoverageGap
+        if ($Unlisted.Count -gt 0) { "The inventory didn't list the environment of $($Unlisted.Count) published agent(s), so their environment group is unknown: $(@($Unlisted | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
+    ) | Where-Object { $_ }
+    $Gaps = @($Gaps)
     if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
         return $null
