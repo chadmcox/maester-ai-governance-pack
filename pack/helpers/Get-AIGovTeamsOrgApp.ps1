@@ -15,8 +15,13 @@ function Get-AIGovTeamsOrgApp {
     [OutputType([pscustomobject[]])]
     param()
 
-    $Uri = 'appCatalogs/teamsApps?$filter=distributionMethod eq ''organization''&$expand=appDefinitions($expand=bot;$select=id,teamsAppId,version,publishingState,lastModifiedDateTime,createdBy,authorization,bot)'
-    foreach ($App in @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri $Uri)) {
+    # Pass these as -QueryParameters. Maester 3.0.0 splits a query string in -RelativeUri on every '=', which cuts
+    # the nested $expand off and makes Graph return 400 BadRequest.
+    $Query = @{
+        '$filter' = "distributionMethod eq 'organization'"
+        '$expand' = 'appDefinitions($expand=bot;$select=id,teamsAppId,version,publishingState,lastModifiedDateTime,createdBy,authorization,bot)'
+    }
+    foreach ($App in @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'appCatalogs/teamsApps' -QueryParameters $Query)) {
         foreach ($Definition in @($App.appDefinitions | Where-Object { $_.publishingState -eq 'published' })) {
             $Rsc = @($Definition.authorization.requiredPermissionSet.resourceSpecificPermissions | Where-Object { $null -ne $_ })
             [pscustomobject]@{

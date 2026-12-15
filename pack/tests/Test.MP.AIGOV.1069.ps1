@@ -34,7 +34,8 @@ function Test-MPAIGOV1069 {
     try {
         $Apps = @(Get-AIGovTeamsOrgApp)
     } catch {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't read the Teams app catalog. Maester needs AppCatalog.Read.All." -SkippedError $_
+        $Reason = if ("$($_.ErrorDetails.Message) $($_.Exception.Message)" -match '"message":"([^"]+)"') { $Matches[1] } else { $_.Exception.Message }
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't read the Teams app catalog, which needs AppCatalog.Read.All. Error: $Reason" -SkippedError $_
         return $null
     }
 
