@@ -93,9 +93,17 @@ Describe 'Test-MPAIGOV1057' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Auth 'None' -Published '')
         Test-MPAIGOV1057 | Should -Be $true
     }
-    It 'does not flag an agent with no authentication value' {
-        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'builder' -Auth '')
+    It 'skips as partial when a Copilot Studio agent has no authentication value (issue #115)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'blank' -Auth ''), (New-Agent 'ok'))
+        Test-MPAIGOV1057 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'blank' }
+    }
+    It 'names and does not judge an Agent Builder agent with no authentication value' {
+        $Builder = New-Agent 'builder' -Auth ''
+        $Builder.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Builder, (New-Agent 'ok'))
         Test-MPAIGOV1057 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'None of the 1 ' -and $Result -match 'Not judged.*builder' }
     }
 }
 
@@ -105,6 +113,13 @@ Describe 'Test-MPAIGOV1058' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'wide' -Tenant $true), (New-Agent 'narrow'))
         Test-MPAIGOV1058 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'wide' }
+    }
+    It 'skips as partial when an agent has no sharing value (issue #115)' {
+        $Blank = New-Agent 'blank'
+        $Blank.entireTenant = $null
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Blank, (New-Agent 'ok'))
+        Test-MPAIGOV1058 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'blank' }
     }
     It 'ignores an unpublished agent shared with the whole tenant' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'wide' -Tenant $true -Published '')

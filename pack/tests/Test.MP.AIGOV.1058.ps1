@@ -5,7 +5,8 @@ function Test-MPAIGOV1058 {
     .DESCRIPTION
     Reads the Power Platform inventory through Azure Resource Graph. An agent fails when it has been
     published and sharedWithViewers.entireTenant is true. Microsoft notes that this flag is set when a
-    maker shared the agent with the whole tenant, even if an administrator never approved the sharing.
+    maker shared the agent with the whole tenant, even if an administrator never approved the sharing. An agent
+    with no value wasn't read, so a run with no findings is then skipped as a partial check.
     No Copilot Studio agents is a pass; an inventory that can't be read is a skip.
     .EXAMPLE
     Test-MPAIGOV1058
@@ -54,7 +55,11 @@ function Test-MPAIGOV1058 {
             @{ n = 'Channels'; e = { (@($_.channels) | Where-Object { $_ }) -join ', ' } }
     )
 
-    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    $Unread = @($Published | Where-Object { $null -eq $_.entireTenant })
+    $Gaps = @(@(
+            $Inventory.CoverageGap
+            if ($Unread.Count -gt 0) { "The inventory gave no tenant-wide sharing value for $($Unread.Count) published agent(s): $(@($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
+        ) | Where-Object { $_ })
     if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
         return $null

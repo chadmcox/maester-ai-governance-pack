@@ -4,6 +4,8 @@ In GCC and GCC High the inventory leaves out some agent types, and in DoD it has
 
 With no findings, the check is skipped as a partial check when the environment of a published agent isn't listed in the inventory.
 
+Agent Builder agents in Production with no managed solution value are listed and not judged. With no findings, any other Production agent with no value makes the check skip as a partial check.
+
 #### Remediation action
 
 Build and change agents in a development environment, add them to a solution, export it as managed, and import it into test and then Production, ideally through a pipeline with an approval step. Then remove the unmanaged copy from Production.

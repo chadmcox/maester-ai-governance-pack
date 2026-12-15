@@ -1711,8 +1711,15 @@ ASI02 (tool misuse and exploitation); NIST 800-53 SC-7 (boundary protection).
 
 Checks Copilot Studio agents that have been published (`lastPublishedAt` is set) and whose `authentication` is `None`.
 Reads the `PowerPlatformResources` table in Azure Resource Graph (type `microsoft.copilotstudio/agents`) because the
-Power Platform inventory API returns 403 for service principals and managed identities. Agents with no authentication
-value, such as Microsoft 365 Copilot Agent Builder agents, are not flagged. No agents is a pass.
+Power Platform inventory API returns 403 for service principals and managed identities. Microsoft 365 Copilot Agent
+Builder agents with no authentication value are listed and not judged. No agents is a pass.
+
+**Fixed Dec 14, 2026 (issue #115):** 1057, 1058, 1063 and 1065 used to count a published agent with no value in the
+preview field they read as compliant. With no findings, such a run is now skipped as a partial check that names the
+agents, and the pass text counts only what was judged. Agent Builder agents with no value are still not flagged in 1057
+and 1063 (Microsoft's [schema](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory) says some
+fields are null for them); they're named. For 1058 and 1065 nothing documented says the field is empty for any agent
+type, so no type is exempt. Which agents return null hasn't been seen in a live tenant.
 
 Every test in 1057–1060 first reads the environments (`microsoft.powerplatform/environments`). A tenant always has
 the default environment, so zero environments means the identity can't see the table and the test skips instead of
@@ -1768,6 +1775,8 @@ relates to 1057, MT.1113 to 1058, MT.1118 to 1059 and MT.1122 to 1061; each sect
 
 Flags published agents whose `sharedWithViewers.entireTenant` is true. Microsoft notes the flag is set when a maker
 shared the agent with the whole tenant, even if an admin didn't approve it. The field is preview in the schema.
+
+**Fixed Dec 14, 2026 (issue #115):** an agent with no value is not judged; with no findings the run is a partial skip.
 
 **Compared with MT.1113:** core flags an access control policy of `Any` or `Any multitenant`. This test reads a different field, `sharedWithViewers.entireTenant`. Whether the two agree for the same agent hasn't been checked.
 
@@ -1825,7 +1834,10 @@ Compares each published agent's `channels` (preview field, display names) with `
 
 ## MP.AIGOV.1063: Published Copilot Studio agents in Production should be deployed as managed solutions
 
-Flags published agents in `Production` environments whose `isManaged` (preview) is false, following Microsoft's [ALM guidance](https://learn.microsoft.com/microsoft-copilot-studio/guidance/manage-checklist) of managed solutions in production. Agents with no value, and agents outside Production, aren't flagged.
+Flags published agents in `Production` environments whose `isManaged` (preview) is false, following Microsoft's [ALM guidance](https://learn.microsoft.com/microsoft-copilot-studio/guidance/manage-checklist) of managed solutions in production. Agents outside Production aren't flagged.
+
+**Fixed Dec 14, 2026 (issue #115):** Agent Builder agents with no value are named and not judged; any other Production
+agent with no value makes a run with no findings a partial skip.
 
 **Fixed Dec 14, 2026 (issue #130):** an agent whose environment (or environment type) isn't listed in the inventory used
 to count as not in Production. Unless the agent is known to be managed (or is an Agent Builder agent with no value), a
@@ -1851,6 +1863,9 @@ with no findings is now skipped as a partial check that names them; a failing ru
 ## MP.AIGOV.1065: Published Copilot Studio agents should not use public web search unless approved
 
 Lists published agents with `isWebSearchEnabledForKnowledge` (preview) true whose agent ID isn't in `AIGOV.ApprovedWebSearchAgents`. The setting is empty by default, so every such agent is listed until you approve it. Entries are agent IDs (the inventory item ID, shown in the result), matched without regard to case; the environment isn't part of the match. Web search is sometimes intended, so this is Low severity.
+
+**Fixed Dec 14, 2026 (issue #115):** an unapproved agent with no value is not judged; with no findings the run is a partial
+skip.
 
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for one agent (`TestEntraID`). The approval list was added Dec 4, 2026 and is covered by unit tests only.

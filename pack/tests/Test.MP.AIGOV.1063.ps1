@@ -7,8 +7,9 @@ function Test-MPAIGOV1063 {
     solution, a preview field) and its environment type from the Power Platform inventory through Azure
     Resource Graph. An agent fails when its environment type is Production and isManaged is false. Microsoft's
     ALM guidance is to build in development, validate in test and deploy to production as managed solutions
-    only. Agents with no isManaged value (Agent Builder agents) and agents outside Production environments are
-    not flagged. A published agent that isn't known to be managed and whose environment isn't listed in the
+    only. Agents outside Production environments are not flagged. Agent Builder agents with no isManaged value
+    are listed and not judged; any other Production agent with no value wasn't read, so a run with no findings
+    is then skipped as a partial check. A published agent that isn't known to be managed and whose environment isn't listed in the
     inventory can't be judged, so the run doesn't pass. No published agents in Production is a pass.
     .EXAMPLE
     Test-MPAIGOV1063
@@ -65,18 +66,23 @@ function Test-MPAIGOV1063 {
             -not [string]$EnvironmentById[[string]$_.environmentId].environmentType -and $_.managedSolution -ne $true -and
             -not ($null -eq $_.managedSolution -and [string]$_.createdIn -match 'Agent Builder')
         })
-    $Gaps = @(
-        $Inventory.CoverageGap
-        if ($Unlisted.Count -gt 0) { "The inventory didn't list the environment (or its type) of $($Unlisted.Count) published agent(s), so they weren't judged: $(@($Unlisted | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
-    ) | Where-Object { $_ }
-    $Gaps = @($Gaps)
+    # No value in Production: Agent Builder agents have none by design; for any other agent it wasn't read.
+    $NoValue = @($InProduction | Where-Object { $null -eq $_.managedSolution })
+    $Builder = @($NoValue | Where-Object { [string]$_.createdIn -match 'Agent Builder' })
+    $Unread = @($NoValue | Where-Object { [string]$_.createdIn -notmatch 'Agent Builder' })
+    $Note = if ($Builder.Count -gt 0) { "Not judged: $($Builder.Count) Agent Builder agent(s) in Production with no managed solution value: $(@($Builder | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
+    $Gaps = @(@(
+            $Inventory.CoverageGap
+            if ($Unlisted.Count -gt 0) { "The inventory didn't list the environment (or its type) of $($Unlisted.Count) published agent(s), so they weren't judged: $(@($Unlisted | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
+            if ($Unread.Count -gt 0) { "The inventory gave no managed solution value for $($Unread.Count) published agent(s) in Production: $(@($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
+        ) | Where-Object { $_ })
     if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps + @($Note | Where-Object { $_ })) -join ' ')
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. None of the $($InProduction.Count) published Copilot Studio agent(s) in Production environments are unmanaged."
+        Add-MtTestResultDetail -Result ((@("Well done. None of the $($InProduction.Count - $NoValue.Count) published Copilot Studio agent(s) checked in Production environments are unmanaged.", $Note) | Where-Object { $_ }) -join "`n`n")
         return $true
     }
 
@@ -84,6 +90,7 @@ function Test-MPAIGOV1063 {
         "Found $($Findings.Count) of $($InProduction.Count) published Copilot Studio agent(s) in Production environments that aren't part of a managed solution."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Last published'
         $Gaps
+        $Note
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Low'
     return $false

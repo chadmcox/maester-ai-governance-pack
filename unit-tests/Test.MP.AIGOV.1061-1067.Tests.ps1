@@ -144,9 +144,21 @@ Describe 'Test-MPAIGOV1063' {
         Set-Inventory -Environments @(New-Env 'e1' -Type 'Production') -Agents @(New-Agent 'a' -ManagedSolution $true)
         Test-MPAIGOV1063 | Should -Be $true
     }
-    It 'ignores unmanaged agents outside Production and agents with no value' {
-        Set-Inventory -Environments @((New-Env 'e1' -Type 'Developer'), (New-Env 'e2' -Type 'Production')) -Agents @((New-Agent 'dev' -EnvId 'e1' -ManagedSolution $false), (New-Agent 'builder' -EnvId 'e2' -ManagedSolution $null))
+    It 'ignores unmanaged agents outside Production' {
+        Set-Inventory -Environments @(New-Env 'e1' -Type 'Developer') -Agents @(New-Agent 'dev' -ManagedSolution $false)
         Test-MPAIGOV1063 | Should -Be $true
+    }
+    It 'skips as partial when a Copilot Studio agent in Production has no value (issue #115)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'blank' -ManagedSolution $null)
+        Test-MPAIGOV1063 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'blank' }
+    }
+    It 'names and does not judge an Agent Builder agent with no value' {
+        $Builder = New-Agent 'builder' -ManagedSolution $null
+        $Builder.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Builder, (New-Agent 'ok'))
+        Test-MPAIGOV1063 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'None of the 1 ' -and $Result -match 'Not judged.*builder' }
     }
 }
 
@@ -187,6 +199,15 @@ Describe 'Test-MPAIGOV1065' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'web' -WebSearch $true), (New-Agent 'plain'))
         Test-MPAIGOV1065 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'web' }
+    }
+    It 'skips as partial when an agent has no web search value (issue #115)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'blank' -WebSearch $null), (New-Agent 'ok'))
+        Test-MPAIGOV1065 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'blank' }
+    }
+    It 'passes when the agent with no web search value is approved' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'blank' -WebSearch $null)
+        Test-MPAIGOV1065 -ApprovedAgentIds @('blank') | Should -Be $true
     }
     It 'ignores a draft with web search' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -WebSearch $true)

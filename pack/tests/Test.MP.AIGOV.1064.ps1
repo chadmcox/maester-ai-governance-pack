@@ -62,11 +62,10 @@ function Test-MPAIGOV1064 {
 
     $Listed = @($Inventory.Environments | ForEach-Object { [string]$_.environmentId })
     $Unlisted = @($Published | Where-Object { [string]$_.environmentId -notin $Listed })
-    $Gaps = @(
-        $Inventory.CoverageGap
-        if ($Unlisted.Count -gt 0) { "The inventory didn't list the environment of $($Unlisted.Count) published agent(s), so their environment group is unknown: $(@($Unlisted | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
-    ) | Where-Object { $_ }
-    $Gaps = @($Gaps)
+    $Gaps = @(@(
+            $Inventory.CoverageGap
+            if ($Unlisted.Count -gt 0) { "The inventory didn't list the environment of $($Unlisted.Count) published agent(s), so their environment group is unknown: $(@($Unlisted | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.displayName }) -join ', ')." }
+        ) | Where-Object { $_ })
     if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
         return $null
