@@ -111,6 +111,35 @@ Describe 'Get-AIGovPolicyCoverage' {
         $Row.ReadError | Should -Match "couldn't read initiative.*set1"
     }
 
+    It 'does not count an assignment whose override disables the effect (issue #132)' {
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Off' $Wanted @{ overrides = @(@{ kind = 'policyEffect'; value = 'disabled' }) })) } }
+        $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+        $Row.Covered | Should -Be $false
+        $Row.ReadError | Should -BeNullOrEmpty
+    }
+
+    It 'honours an override by reference id inside an initiative' {
+        $Set = @{ properties = @{ policyDefinitions = @(@{ policyDefinitionId = "/providers/Microsoft.Authorization/policyDefinitions/$Wanted"; policyDefinitionReferenceId = 'kinds' }) } }
+        $Assignment = @{ name = 'Initiative'; properties = @{ policyDefinitionId = '/providers/Microsoft.Authorization/policySetDefinitions/set1'; scope = '/subscriptions/s1'; enforcementMode = 'Default'
+                overrides = @(@{ kind = 'policyEffect'; value = 'disabled'; selectors = @(@{ kind = 'policyDefinitionReferenceId'; in = @('kinds') }) }) } }
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @($Assignment) }; '/policySetDefinitions/' = $Set }
+        (Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))).Covered | Should -Be $false
+        $Assignment.properties.overrides[0].selectors[0].in = @('something-else')
+        (Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))).Covered | Should -Be $true
+    }
+
+    It 'reports unknown for resource selectors or a location override' {
+        foreach ($Limit in @(
+                @{ resourceSelectors = @(@{ name = 'east'; selectors = @(@{ kind = 'resourceLocation'; in = @('eastus') }) }) }
+                @{ overrides = @(@{ kind = 'policyEffect'; value = 'disabled'; selectors = @(@{ kind = 'resourceLocation'; in = @('eastus') }) }) }
+            )) {
+            Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Partly' $Wanted $Limit)) } }
+            $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+            $Row.Covered | Should -Be $false
+            $Row.ReadError | Should -Match 'limited by resource selectors.*Partly'
+        }
+    }
+
     It 'reports no access when Azure answers 401 or 403' {
         Set-AzureRoute @{ '/policyAssignments$' = $null }
         (Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))).ReadError | Should -Be 'no access'

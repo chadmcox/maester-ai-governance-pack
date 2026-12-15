@@ -92,11 +92,11 @@ function Test-MPAIGOV1083 {
     $Checked = @($Coverage | Where-Object { -not $_.ReadError })
     $CouldntRead = @($Coverage | Where-Object ReadError)
     if ($Checked.Count -eq 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't read the Azure Policy assignments of any of the $($CouldntRead.Count) subscription(s) with ACS guardrails. Maester needs Reader on them."
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't evaluate the Azure Policy assignments of any of the $($CouldntRead.Count) subscription(s) ($(@($CouldntRead.ReadError | Select-Object -Unique) -join '; ')) with ACS guardrails. Maester needs Reader on them."
         return $null
     }
     if ($CouldntRead.Count -gt 0) {
-        $Notes = @($Notes) + "Couldn't read the Azure Policy assignments of $($CouldntRead.Count) subscription(s): $(@($CouldntRead.Subscription) -join ', ')."
+        $Notes = @($Notes) + "Couldn't evaluate the Azure Policy assignments of $($CouldntRead.Count) subscription(s): $(@($CouldntRead | ForEach-Object { "$($_.Subscription) ($($_.ReadError))" }) -join ', ')."
     }
 
     $Findings = @($Checked | Where-Object { -not $_.Covered })

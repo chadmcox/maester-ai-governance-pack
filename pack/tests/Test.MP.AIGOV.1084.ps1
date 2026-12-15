@@ -66,12 +66,12 @@ function Test-MPAIGOV1084 {
     $Checked = @($Coverage | Where-Object { -not $_.ReadError })
     $CouldntRead = @($Coverage | Where-Object ReadError)
     if ($Checked.Count -eq 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't read the Azure Policy assignments of any of the $($CouldntRead.Count) subscription(s) with Foundry accounts. Maester needs Reader on them."
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't evaluate the Azure Policy assignments of any of the $($CouldntRead.Count) subscription(s) ($(@($CouldntRead.ReadError | Select-Object -Unique) -join '; ')) with Foundry accounts. Maester needs Reader on them."
         return $null
     }
 
     $Notes = @(
-        if ($CouldntRead.Count -gt 0) { "Couldn't read the Azure Policy assignments of $($CouldntRead.Count) subscription(s): $(@($CouldntRead.Subscription) -join ', ')." }
+        if ($CouldntRead.Count -gt 0) { "Couldn't evaluate the Azure Policy assignments of $($CouldntRead.Count) subscription(s): $(@($CouldntRead | ForEach-Object { "$($_.Subscription) ($($_.ReadError))" }) -join ', ')." }
         'These policy definitions are in preview and may not be offered in every region or cloud. The test doesn''t read the allowed or denied values, or Azure Policy exemptions.'
     )
 

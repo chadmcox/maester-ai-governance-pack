@@ -11,7 +11,12 @@ function Get-AIGovPolicyCoverage {
     - applies to the whole subscription: its scope is the subscription or a management group, not a
       resource group or resource inside the subscription;
     - doesn't list the subscription in notScopes;
-    - isn't in DoNotEnforce mode and doesn't set its effect parameter to Disabled.
+    - isn't in DoNotEnforce mode and doesn't set its effect to Disabled, by parameter or by a policyEffect
+      override (including an override that names the definition's reference id in an initiative).
+
+    An assignment with resourceSelectors, or a Disabled override limited by location, applies to only some
+    resources. It doesn't cover, and when nothing else does, the subscription is reported as unknown
+    (ReadError) rather than covered or uncovered.
 
     For an initiative, the initiative is read once and its policyDefinitions are searched. A parameter
     that disables the policy inside an initiative isn't evaluated. Policy exemptions aren't read.
@@ -38,7 +43,7 @@ function Get-AIGovPolicyCoverage {
 
     $ApiVersion = '2023-04-01'
     $Wanted = @($DefinitionId | ForEach-Object { $_.Trim().ToLowerInvariant() })
-    # Initiative id -> the lowercase definition ids inside it, or $null when it couldn't be read.
+    # Initiative id -> its definitions (lowercase Id and Ref), or $null when it couldn't be read.
     $SetCache = @{}
 
     foreach ($Group in @($Account | Group-Object -Property { [string]$_.subscriptionId })) {
@@ -46,6 +51,7 @@ function Get-AIGovPolicyCoverage {
         $Names = @($Group.Group | ForEach-Object { [string]$_.name })
         $ReadError = $null
         $Unreadable = [System.Collections.Generic.List[string]]::new()
+        $Limited = [System.Collections.Generic.List[string]]::new()
 
         $Assignments = @()
         try {
@@ -61,6 +67,11 @@ function Get-AIGovPolicyCoverage {
                 $Properties = $Assignment.properties
                 if ([string]$Properties.enforcementMode -eq 'DoNotEnforce') { continue }
                 $Effect = [string]$Properties.parameters.effect.value
+                # An override without selectors replaces the effect for the whole assignment.
+                $EffectOverrides = @($Properties.overrides | Where-Object { [string]$_.kind -eq 'policyEffect' })
+                foreach ($Override in $EffectOverrides) {
+                    if (@($Override.selectors | Where-Object { $_ }).Count -eq 0) { $Effect = [string]$Override.value }
+                }
                 if ($Effect -eq 'Disabled') { continue }
                 # Only a subscription or management group scope covers the whole subscription.
                 if (([string]$Properties.scope).TrimEnd('/') -match "(?i)^/subscriptions/$([regex]::Escape($Sub))/.") { continue }
@@ -76,7 +87,9 @@ function Get-AIGovPolicyCoverage {
                             $Set = Invoke-MtAzureRequest -RelativeUri $DefinitionRef -ApiVersion $ApiVersion
                             # An error body has no 'properties': treat the initiative as unread.
                             if ($null -eq $Set.properties) { $null } else {
-                                , @($Set.properties.policyDefinitions | ForEach-Object { ([string]$_.policyDefinitionId).ToLowerInvariant() })
+                                , @($Set.properties.policyDefinitions | ForEach-Object {
+                                        @{ Id = ([string]$_.policyDefinitionId).ToLowerInvariant(); Ref = [string]$_.policyDefinitionReferenceId }
+                                    })
                             }
                         } catch {
                             Write-Verbose "Couldn't read the initiative ${DefinitionRef}: $($_.Exception.Message)"
@@ -86,12 +99,34 @@ function Get-AIGovPolicyCoverage {
                     if ($null -eq $SetCache[$Ref]) {
                         $Unreadable.Add(($DefinitionRef -split '/')[-1])
                     } else {
-                        $InSet = @($Wanted | Where-Object { $SetCache[$Ref] -contains "/providers/microsoft.authorization/policydefinitions/$_" })
+                        $InSet = @($SetCache[$Ref] | Where-Object { @($Wanted | ForEach-Object { "/providers/microsoft.authorization/policydefinitions/$_" }) -contains $_.Id })
                     }
                 }
 
                 if ($Direct.Count -gt 0 -or $InSet.Count -gt 0) {
                     $Label = if ([string]$Properties.displayName) { [string]$Properties.displayName } else { [string]$Assignment.name }
+
+                    # Disabled overrides with selectors: by reference id inside an initiative, or by location.
+                    $Narrowed = @($Properties.resourceSelectors | Where-Object { @($_.selectors | Where-Object { $_ }).Count -gt 0 }).Count -gt 0
+                    foreach ($Override in $EffectOverrides) {
+                        $Selectors = @($Override.selectors | Where-Object { $_ })
+                        if ($Selectors.Count -eq 0 -or [string]$Override.value -ne 'Disabled') { continue }
+                        if (@($Selectors | Where-Object { [string]$_.kind -ne 'policyDefinitionReferenceId' }).Count -gt 0) {
+                            $Narrowed = $true
+                            continue
+                        }
+                        # A definition stays on unless every selector of the override names it.
+                        $InSet = @($InSet | Where-Object {
+                                $RefId = $_.Ref
+                                @($Selectors | Where-Object { ($_.in -and $RefId -notin @($_.in)) -or ($_.notIn -and $RefId -in @($_.notIn)) }).Count -gt 0
+                            })
+                    }
+                    if ($Direct.Count -eq 0 -and $InSet.Count -eq 0) { continue }
+                    if ($Narrowed) {
+                        $Limited.Add($Label)
+                        continue
+                    }
+
                     $EffectLabel = if ($Effect) { $Effect } else { 'default effect' }
                     $Via = if ($InSet.Count -gt 0) { ', in an initiative' } else { '' }
                     "$Label ($EffectLabel$Via)"
@@ -99,8 +134,12 @@ function Get-AIGovPolicyCoverage {
             }
         )
 
-        if ($Covering.Count -eq 0 -and -not $ReadError -and $Unreadable.Count -gt 0) {
-            $ReadError = "couldn't read initiative(s): $(@($Unreadable | Select-Object -Unique) -join ', ')"
+        if ($Covering.Count -eq 0 -and -not $ReadError) {
+            $Reasons = @(
+                if ($Unreadable.Count -gt 0) { "couldn't read initiative(s): $(@($Unreadable | Select-Object -Unique) -join ', ')" }
+                if ($Limited.Count -gt 0) { "limited by resource selectors or a location override: $($Limited -join ', ')" }
+            )
+            if ($Reasons.Count -gt 0) { $ReadError = $Reasons -join '; ' }
         }
 
         $Group | Select-Object @{ n = 'Subscription'; e = { $Sub } }, @{ n = 'Accounts'; e = { $Names } },

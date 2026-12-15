@@ -204,6 +204,14 @@ Describe 'Test-MPAIGOV1084' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Found 1 of 1' -and $Result -match 'a1' -and $Result -notmatch 'oai1' }
     }
 
+    It 'skips when the only assignment is limited by resource selectors (issue #132)' {
+        $Limited = New-Assignment 'Kinds east' $AllowedKinds
+        $Limited.properties.resourceSelectors = @(@{ name = 'e'; selectors = @(@{ kind = 'resourceLocation'; in = @('eastus') }) })
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @($Limited) } }
+        Test-MPAIGOV1084 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'resource selectors' }
+    }
+
     It 'skips when the policy assignments can''t be read' {
         Set-AzureRoute @{ '/policyAssignments$' = 'throw' }
         Test-MPAIGOV1084 | Should -BeNullOrEmpty

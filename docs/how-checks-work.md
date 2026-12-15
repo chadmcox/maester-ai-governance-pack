@@ -2106,7 +2106,8 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 **Rules**
 
 - A subscription is covered when an assignment of one of these preview built-ins applies to all of it: [Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline (`9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf`), or should satisfy an ACS policy baseline without automatic changes (`11f7e854-02de-41b2-a10e-0bad91fcea42`). Direct assignments and assignments through an initiative count.
-- An assignment doesn't count when it is `DoNotEnforce`, has its `effect` parameter set to `Disabled`, lists the subscription in `notScopes`, or applies only to a resource group or resource. `Audit` counts.
+- An assignment doesn't count when it is `DoNotEnforce`, has its effect set to `Disabled` (parameter or `overrides`), lists the subscription in `notScopes`, or applies only to a resource group or resource. `Audit` counts.
+- **Fixed Dec 14, 2026 (issue #132):** `overrides` and `resourceSelectors` were ignored. An assignment narrowed by [resource selectors](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure#resource-selectors) or a location [override](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure#overrides) is now reported as not evaluated, so the check skips when nothing else covers.
 - **Low:** a subscription with an ACS guardrail and no covering assignment.
 - No accounts, or no ACS guardrail, is a pass. Skips when no RAI policy, or no subscription's assignments, can be read.
 
@@ -2138,7 +2139,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 **Rules**
 
 - A subscription is covered when an enforced assignment of at least one of these preview built-ins applies to all of it: allowed agent kinds (`85455646-5d02-433e-a42d-265151140427`), denied agent kinds (`b6ca2367-8597-4a3f-ab19-48f58d6d9278`), or approved tools (`e7352ad2-6c86-4a07-9573-47f67b557ba8`). Direct assignments and assignments through an initiative count.
-- The same exclusions as `MP.AIGOV.1083`: `DoNotEnforce`, a `Disabled` effect, `notScopes`, resource group scope. `Audit` counts.
+- The same exclusions as `MP.AIGOV.1083`: `DoNotEnforce`, a `Disabled` effect (parameter or override), `notScopes`, resource group scope. `Audit` counts. Assignments limited by resource selectors or a location override are reported as not evaluated (issue #132, Dec 14, 2026).
 - **Low:** a subscription with a Foundry account and no covering assignment. Plain Azure OpenAI accounts don't have Foundry agents and aren't counted.
 - No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
 
