@@ -63,6 +63,21 @@ Describe 'Test-MPAIGOV1002' {
     }
 }
 
+Describe 'Test-MPAIGOV1014 owner permission' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'names GroupMember.Read.All when listing owners is denied (issue #84)' {
+        Mock Invoke-MtGraphRequest {
+            $Uri = [string]$RelativeUri[0]
+            if ($Uri -match '/owners$') { throw '403 Forbidden' }
+            if ($Uri -match 'assignedGroups$') { return [pscustomobject]@{ id = 'g1'; displayName = 'Group'; description = 'Pilot' } }
+            [pscustomobject]@{ '@odata.type' = '#microsoft.graph.selectedGroupsSpendingPolicy'; id = 'p1'; displayName = 'Pilot'; status = 'enabled' }
+        }
+        Test-MPAIGOV1014 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -match 'GroupMember\.Read\.All' }
+    }
+}
+
 Describe 'Test-MPAIGOV1004' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
 

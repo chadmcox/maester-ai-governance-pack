@@ -336,8 +336,9 @@ with `Error` instead of reporting a false pass.
 > `Invoke-Maester` run (not just a manual query). The run correctly **Failed** (true positive): all 8
 > currently-enabled Copilot spending policies had an unlimited `periodLimit`
 > (`#microsoft.graph.unlimitedCostManagementQuantity`). This surface is reachable with
-> `CopilotCostManagement-Policy.Read.All` alone and is delegated-permission only — Microsoft Learn
-> lists Application permission type as not supported for this endpoint.
+> `CopilotCostManagement-Policy.Read.All` alone. (Fixed Dec 14, 2026, issue #84: this note used to say
+> Application permission wasn't supported. Learn now lists it for
+> [List spendingPolicies](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/spendingpolicy-list).)
 
 Checks whether an enabled Copilot spending policy has no overall credit ceiling. A policy's
 `periodLimit` is an `@odata.type`-discriminated `costManagementQuantity`: either
@@ -355,9 +356,15 @@ alone does not bound total tenant spend under that policy.
 > **Validated** 2026-11-06 against a real Microsoft 365 test tenant (F7-licensed), via an actual
 > `Invoke-Maester` run. The run correctly **Failed** (true positive): all 8 distinct groups backing
 > an enabled, group-scoped spending policy had zero owners, and several also had no `description`.
-> Reading `assignedGroups` needs `CopilotCostManagement-Assignment.Read.All`; reading group owners and descriptions needs the
-> standard `Group.Read.All` (or `Directory.Read.All`). Both are delegated-permission surfaces for
-> this endpoint — Microsoft Learn lists Application permission type as not supported.
+> Reading `assignedGroups` needs `CopilotCostManagement-Assignment.Read.All`.
+
+**Fixed Dec 14, 2026 (issue #84):** `MP.AIGOV.1014` and `1015` now declare all the permissions they use:
+`CopilotCostManagement-Policy.Read.All` (list policies), `CopilotCostManagement-Assignment.Read.All` (assigned
+groups) and [`GroupMember.Read.All`](https://learn.microsoft.com/graph/api/group-list-owners) (group owners and
+members). Learn lists Application permission for both cost-management reads. A 403 on group owners now says
+so. Learn says [List assignedGroups](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups)
+supports no OData parameters; the `$select` these checks send worked live with two or more fields, which is
+undocumented behaviour.
 
 Checks whether a group backing a `selectedGroupsSpendingPolicy` has fewer than a configurable
 minimum number of owners (default 2) or a blank `description`. Only groups assigned to a currently
