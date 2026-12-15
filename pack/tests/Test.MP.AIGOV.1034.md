@@ -3,7 +3,8 @@ The AI administration roles can change every Copilot setting, approve agents and
 #### Remediation action
 
 Make each AI administration role eligible in Privileged Identity Management with approval and MFA on activation,
-remove permanent active assignments, remove guests and apps, and keep the number of holders small.
+remove permanent active assignments, remove guests and apps, and keep the number of holders small. Eligible users
+and members of role-holding groups count as holders.
 
 #### Related links
 

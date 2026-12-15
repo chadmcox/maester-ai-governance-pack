@@ -25,7 +25,7 @@ function Test-MPAIGOV1077 {
         ResourceType = 'Application',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6',
-        Permission   = 'Graph:Application:Application.Read.All',
+        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',
@@ -42,7 +42,7 @@ function Test-MPAIGOV1077 {
         $Blueprints = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'applications/microsoft.graph.agentIdentityBlueprint' -Select @('id', 'displayName') | Where-Object { $_ -and $_.id })
     } catch {
         if ($_.Exception.Message -match '(?i)403|forbidden|authorization') {
-            Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result "Couldn't read agent identity blueprints (403). Confirm the Application.Read.All permission before re-running this check."
+            Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result "Couldn't read agent identity blueprints (403). Confirm the AgentIdentityBlueprint.Read.All permission before re-running this check."
         } else {
             Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
         }

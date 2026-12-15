@@ -18,7 +18,8 @@ function Test-MPAIGOV1012 {
     (the same signal MP.AIGOV.1007 and MP.AIGOV.1011 use) -- a skill explicitly exposed to Copilot,
     reachable by everyone by default, should get the same deliberate, scoped rollout review as any
     other tenant-wide tool. The description rule applies only to packages Microsoft didn't publish, because
-    only the publisher can rewrite a description; the exposure rule applies to every package. Reading this endpoint may require a Microsoft Agent 365 license depending
+    only the publisher can rewrite a description; the exposure rule applies to every package. Blocked
+    packages and packages allowed for no one are skipped. Reading this endpoint may require a Microsoft Agent 365 license depending
     on tenant.
     .EXAMPLE
     Test-MPAIGOV1012
@@ -54,7 +55,7 @@ function Test-MPAIGOV1012 {
     try {
         Write-Verbose 'Reading the Copilot package catalog for packages with agent skill elements.'
         $Packages = @(
-            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'type', 'publisher', 'elementTypes', 'availableTo', 'deployedTo')
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'type', 'publisher', 'elementTypes', 'availableTo', 'deployedTo', 'isBlocked')
         )
     } catch {
         $ErrorRecord = $_
@@ -68,8 +69,11 @@ function Test-MPAIGOV1012 {
         return $null
     }
 
-    $SkillPackages = @($Packages | Where-Object { $_.elementTypes -contains 'AgentSkills' })
-    Write-Verbose "Found $($SkillPackages.Count) package(s) with an agent skill element."
+    $AllSkillPackages = @($Packages | Where-Object { $_.elementTypes -contains 'AgentSkills' })
+    $SkillPackages = @($AllSkillPackages | Where-Object { Test-AIGovPackageUserAccessible -Package $_ })
+    $SkippedCount = $AllSkillPackages.Count - $SkillPackages.Count
+    $ScopeNote = if ($SkippedCount -gt 0) { " $SkippedCount blocked or allowed-for-no-one package(s) skipped." } else { '' }
+    Write-Verbose "Found $($AllSkillPackages.Count) package(s) with an agent skill element; $($SkillPackages.Count) reachable by users."
 
     $FlaggedSkills = [System.Collections.Generic.List[pscustomobject]]::new()
     $FailedPackageCount = 0
@@ -149,7 +153,7 @@ function Test-MPAIGOV1012 {
 
     if ($FlaggedSkills.Count -eq 0) {
         $Result = "Well done. No agent skill has a weak description or an unreviewed tenant-wide Copilot " +
-            "exposure ($($SkillPackages.Count - $FailedPackageCount) package(s) with an agent skill element checked)."
+            "exposure ($($SkillPackages.Count - $FailedPackageCount) package(s) with an agent skill element checked).$ScopeNote"
         if ($FailedPackageCount -gt 0) {
             # A check never passes on data it couldn't read.
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
@@ -165,7 +169,7 @@ function Test-MPAIGOV1012 {
     # One row per package: a package with many skills is one decision about who gets it.
     $ByPackage = @($FlaggedSkills | Group-Object -Property PackageId)
     $Result = "Found $($ByPackage.Count) package(s) with agent skills that have a weak description or an unreviewed " +
-        "tenant-wide Copilot exposure ($($FlaggedSkills.Count) skill(s))."
+        "tenant-wide Copilot exposure ($($FlaggedSkills.Count) skill(s)).$ScopeNote"
     if ($FailedPackageCount -gt 0) {
         $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a skill definition was missing or unreadable) " +
             'and are not reflected below.'

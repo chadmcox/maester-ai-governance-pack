@@ -120,9 +120,10 @@ Describe 'Test-MPAIGOV1046' {
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1')) }
     }
 
-    It 'passes when there are no AI accounts' {
+    It 'skips when no AI account is visible (issue #114)' {
         Mock Invoke-MtAzureResourceGraphRequest { @() }
-        Test-MPAIGOV1046 | Should -Be $true
+        Test-MPAIGOV1046 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'No Azure OpenAI or Azure AI Services accounts are visible' }
     }
 
     It 'passes when the content filter blocks Prompt Shields for user prompts' {
@@ -211,6 +212,12 @@ Describe 'Test-MPAIGOV1047' {
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1')) }
     }
 
+    It 'skips when no AI account is visible (issue #114)' {
+        Mock Invoke-MtAzureResourceGraphRequest { @() }
+        Test-MPAIGOV1047 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'No Azure OpenAI or Azure AI Services accounts are visible' }
+    }
+
     It 'passes when allLogs goes to a workspace' {
         Set-AzureRoute @{ 'diagnosticSettings$' = @{ value = @(@{ properties = @{ workspaceId = 'w'; logs = @(@{ categoryGroup = 'allLogs'; enabled = $true }) } }) } }
         Test-MPAIGOV1047 | Should -Be $true
@@ -264,6 +271,12 @@ Describe 'Test-MPAIGOV1048' {
         Test-MPAIGOV1048 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'AIGOV.ApprovedModels' }
         Should -Invoke Invoke-MtAzureResourceGraphRequest -Times 0
+    }
+
+    It 'skips when no AI account is visible (issue #114)' {
+        Mock Invoke-MtAzureResourceGraphRequest { @() }
+        Test-MPAIGOV1048 -ApprovedModels 'gpt-4.1' | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'No Azure OpenAI or Azure AI Services accounts are visible' }
     }
 
     It 'passes when every model matches by name, version or wildcard' {

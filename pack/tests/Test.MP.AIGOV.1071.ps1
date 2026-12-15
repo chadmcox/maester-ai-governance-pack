@@ -34,7 +34,7 @@ function Test-MPAIGOV1071 {
         ResourceType = 'ServicePrincipal',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = ('Graph:Application:CopilotPackages.Read.All', 'Graph:Application:Application.Read.All', 'Graph:Application:Directory.Read.All', 'Graph:Application:User.Read.All', 'Graph:Application:GroupMember.Read.All'),
+        Permission   = ('Graph:Application:CopilotPackages.Read.All', 'Graph:Application:Application.Read.All', 'Graph:Application:Directory.Read.All', 'Graph:Application:User.Read.All', 'Graph:Application:GroupMember.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview',

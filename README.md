@@ -138,9 +138,9 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
-**Scope of the connector checks.** MP.AIGOV.1007, 1008, 1010, 1011, 1016, 1038, 1039 and 1087 only report on catalog
+**Scope of the connector checks.** MP.AIGOV.1003, 1007, 1008, 1010, 1011, 1012, 1016, 1021, 1038, 1039 and 1087 only report on catalog
 packages users can reach: a package that is blocked (`isBlocked`) or allowed for no one
-(`availableTo = allowedForNone`) is skipped, and the result says how many were skipped. MP.AIGOV.1033
+(`availableTo = allowedForNone`) is skipped. The connector results say how many were skipped. MP.AIGOV.1033
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 

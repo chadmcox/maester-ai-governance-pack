@@ -1,5 +1,7 @@
 You blocked this package for a reason, but a pending request means a user is still waiting for it and an admin could still approve it by mistake. Clearing the request closes the loop so a blocked agent can't be let back in through the request queue.
 
+The check reads the pending request queue twice: once for agents, and once filtered to `AgentConnectors` for tool-only MCP server packages.
+
 #### Remediation action
 
 Cancel or deny the pending request for every blocked package found, and confirm with the requester

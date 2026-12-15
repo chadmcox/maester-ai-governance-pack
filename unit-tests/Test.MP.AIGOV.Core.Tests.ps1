@@ -12,15 +12,36 @@ Describe 'Test-MPAIGOV1002' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
 
     It 'reads the pending request queue and reports only blocked pending packages, escaping their names (issue #77)' {
+        # Real Pester sends a call that no filtered mock matches elsewhere, so give the tool query a default.
+        Mock Invoke-MtGraphRequest {}
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages' -and $Filter -eq "requestStatus eq 'pending'" } {
             [pscustomobject]@{ id = 'pending'; displayName = 'Agent | <Review>'; isBlocked = $true; requestStatus = 'pending'; requestType = 'access' }
             [pscustomobject]@{ id = 'allowed'; isBlocked = $false; requestStatus = 'pending' }
         }
         Test-MPAIGOV1002 | Should -BeFalse
-        Should -Invoke Invoke-MtGraphRequest -Times 1 -ParameterFilter { $Filter -eq "requestStatus eq 'pending'" }
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter { $Filter -eq "requestStatus eq 'pending'" }
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter { $Filter -eq "requestStatus eq 'pending' and elementTypes/any(e:e eq 'AgentConnectors')" }
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $Severity -eq 'Low' -and $Result -match 'Found 1 blocked' -and $Result -match 'Agent &#124; &lt;Review&gt;'
         }
+    }
+
+    It 'fails on a blocked MCP-only package that only the tool query returns (issue #118)' {
+        Mock Invoke-MtGraphRequest { if ($Filter -match 'AgentConnectors') { [pscustomobject]@{ id = 'mcp'; displayName = 'MCP server'; isBlocked = $true; requestStatus = 'pending' } } }
+        Test-MPAIGOV1002 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 blocked' -and $Result -match '\| mcp \|' }
+    }
+
+    It 'counts a package returned by both queries once' {
+        Mock Invoke-MtGraphRequest { [pscustomobject]@{ id = 'both'; isBlocked = $true; requestStatus = 'pending' } }
+        Test-MPAIGOV1002 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 blocked' }
+    }
+
+    It 'skips as partial when the tool query fails and nothing was found (issue #118)' {
+        Mock Invoke-MtGraphRequest { if ($Filter -match 'AgentConnectors') { throw '503 Service unavailable' } }
+        Test-MPAIGOV1002 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' }
     }
 
     It 'does not treat approved or rejected requests as open' {
@@ -41,6 +62,21 @@ Describe 'Test-MPAIGOV1002' {
         Mock Invoke-MtGraphRequest { throw '403 Forbidden' }
         Test-MPAIGOV1002 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+    }
+}
+
+Describe 'Test-MPAIGOV1014 owner permission' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'names GroupMember.Read.All when listing owners is denied (issue #84)' {
+        Mock Invoke-MtGraphRequest {
+            $Uri = [string]$RelativeUri[0]
+            if ($Uri -match '/owners$') { throw '403 Forbidden' }
+            if ($Uri -match 'assignedGroups$') { return [pscustomobject]@{ id = 'g1'; displayName = 'Group'; description = 'Pilot' } }
+            [pscustomobject]@{ '@odata.type' = '#microsoft.graph.selectedGroupsSpendingPolicy'; id = 'p1'; displayName = 'Pilot'; status = 'enabled' }
+        }
+        Test-MPAIGOV1014 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -match 'GroupMember\.Read\.All' }
     }
 }
 
