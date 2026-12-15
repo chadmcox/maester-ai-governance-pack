@@ -4,6 +4,7 @@ Copilot and agent interaction records are your evidence for investigations, eDis
 
 Create an audit log retention policy for the `CopilotInteraction` record type with at least your required duration,
 for example: `New-UnifiedAuditLogRetentionPolicy -Name 'Copilot interactions' -RecordTypes CopilotInteraction -RetentionDuration TwelveMonths -Priority 100`.
+The policy with the lowest priority number wins, so also check policies ahead of yours that cover all record types.
 
 #### Related links
 

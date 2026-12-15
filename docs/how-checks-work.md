@@ -1315,10 +1315,15 @@ Framework: CISA draft SCuBA agent baseline MS.SI.10.2, 10.3, 10.5, 10.6; NIST 80
 
 Checks how long Copilot and agent interaction audit records are kept. Reads `Get-UnifiedAuditLogRetentionPolicy`
 (Security & Compliance PowerShell). A policy covers Copilot when its `RecordTypes` include `CopilotInteraction`
-(Microsoft 365 Copilot, Copilot Chat, Cowork, Security Copilot and Copilot Studio agents) and it isn't narrowed by
-`Operations` or `UserIds`.
+(Microsoft 365 Copilot, Copilot Chat, Cowork, Security Copilot and Copilot Studio agents) or are empty (all record
+types), and it isn't narrowed by `Operations` or `UserIds`. When several apply, the lowest `Priority` number wins.
+The test skips when the winner can't be told or its duration isn't recognized.
 
-Fails (Medium) when no policy covers `CopilotInteraction`, or the longest one is shorter than `MinimumRetention`
+**Fixed Dec 14, 2026 (issue #58):** the check used the longest matching policy and ignored catch-all policies
+([Manage audit log retention policies](https://learn.microsoft.com/purview/audit-log-retention-policies)). Learn lists
+7 day, 30 day and 3 year options but not the values the cmdlet returns for them, so those names are unconfirmed.
+
+Fails (Medium) when no policy covers `CopilotInteraction`, or the winning one is shorter than `MinimumRetention`
 (default `TwelveMonths`, setting `AIGOV.MinimumAiAuditRetention`). Without a policy, Audit (Standard) keeps these
 records for 180 days. Coverage of `ConnectedAIAppInteraction` is reported for information.
 
