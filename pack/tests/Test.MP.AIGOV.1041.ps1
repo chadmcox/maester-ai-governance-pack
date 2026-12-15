@@ -8,7 +8,9 @@ function Test-MPAIGOV1041 {
     verifiedPublisher. A blueprint principal is foreign when appOwnerOrganizationId is set and isn't
     this tenant or a Microsoft tenant. A foreign blueprint principal fails when
     verifiedPublisher.verifiedPublisherId is empty: agents built from it act in your tenant on behalf
-    of a publisher Microsoft hasn't verified.
+    of a publisher Microsoft hasn't verified. With no blueprint principal from another organization the test
+    passes. When a foreign principal is returned without the verifiedPublisher property and nothing else is
+    found, the test skips.
 
     CISA/NSA "Careful Adoption of Agentic AI Services" says to keep a trusted registry of third-party
     components and verify their origin before integrating them.
@@ -18,7 +20,8 @@ function Test-MPAIGOV1041 {
 
     AIGOV.ApprovedForeignBlueprints (optional) lists the app IDs of blueprints from other organizations that you
     approved. When set, a blueprint principal from another organization (Microsoft's own excluded) that isn't
-    listed fails (High), even when publisher information isn't returned.
+    listed fails (High), even when publisher information isn't returned. A listed blueprint still needs a verified
+    publisher.
     .EXAMPLE
     Test-MPAIGOV1041
     .LINK
@@ -85,20 +88,15 @@ function Test-MPAIGOV1041 {
             ForEach-Object { $NotApproved[[string]$_.appId] = $true }
     }
 
-    $PublisherUnavailable = $Principals.Count -gt 0 -and @($Principals | Where-Object { $_.verifiedPublisher.verifiedPublisherId }).Count -eq 0
-    if ($PublisherUnavailable -and $NotApproved.Count -eq 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "None of the $($Principals.Count) blueprint principal(s) returns a populated verifiedPublisher ID. " +
-            'This response cannot distinguish unverified publishers from unavailable publisher metadata; review publisher verification manually.'
-        )
-        return $null
-    }
+    # A verifiedPublisher object with no ID means unverified. A principal with no verifiedPublisher property at all
+    # wasn't judged. Only principals from other organizations matter.
+    $Unknown = @($Foreign | Where-Object { $null -eq $_.verifiedPublisher })
 
     $Findings = @(
         foreach ($Principal in $Foreign) {
             $Issues = @(
                 if ($NotApproved.ContainsKey([string]$Principal.appId)) { 'not on the approved list' }
-                if (-not $PublisherUnavailable -and [string]::IsNullOrWhiteSpace([string]$Principal.verifiedPublisher.verifiedPublisherId)) { 'no verified publisher' }
+                if ($null -ne $Principal.verifiedPublisher -and [string]::IsNullOrWhiteSpace([string]$Principal.verifiedPublisher.verifiedPublisherId)) { 'no verified publisher' }
             )
             if ($Issues.Count -gt 0) {
                 $Principal | Select-Object @{ n = 'Blueprint principal'; e = { [string]$_.displayName } },
@@ -109,6 +107,16 @@ function Test-MPAIGOV1041 {
         }
     )
 
+    $Note = if ($Unknown.Count -gt 0) {
+        "Publisher information wasn't returned for $($Unknown.Count) blueprint principal(s) from other organizations."
+    }
+
+    if ($Findings.Count -eq 0 -and $Unknown.Count -gt 0) {
+        # A check never passes on data it couldn't read.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read. $Note Review publisher verification manually."
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "Well done. All $($Foreign.Count) agent identity blueprint principal(s) from other organizations pass " +
@@ -117,7 +125,6 @@ function Test-MPAIGOV1041 {
         return $true
     }
 
-    $Note = if ($PublisherUnavailable) { 'Publisher information was not returned, so only the approved list was checked.' }
     $Result = (@(
         "Found $($Findings.Count) of $($Foreign.Count) agent identity blueprint principal(s) from other organizations that are not approved or have no verified publisher. " +
         'Confirm each vendor, then remove the ones you did not approve.'

@@ -1230,11 +1230,14 @@ Checks who published the agent identity blueprints that other organizations own.
 
 `MT.1207` checks whether foreign blueprint principals hold privileged roles; this test checks the publisher.
 
-> [!IMPORTANT]
-> The test skips if the derived-type endpoint rejects `verifiedPublisher`, or if no returned principal
-> has a populated `verifiedPublisherId`. An empty publisher object alone cannot establish that the API
-> supplies this signal. Once at least one populated ID demonstrates availability, foreign principals
-> with empty IDs are reported as unverified.
+**Fixed Dec 14, 2026 (issue #87):** publisher data used to be judged over every blueprint principal, including your own and Microsoft's, so a tenant with no other-organization blueprints skipped forever. Now:
+
+- No blueprint principal from another organization passes.
+- A foreign principal whose `verifiedPublisher` has an empty ID is unverified and fails.
+- A foreign principal returned without the `verifiedPublisher` property wasn't judged. With no other finding, the check skips as partial.
+- The check still skips if the endpoint rejects `verifiedPublisher`.
+
+The empty-ID reading follows the [verifiedPublisher](https://learn.microsoft.com/graph/api/resources/verifiedpublisher?view=graph-rest-1.0) property of the [blueprint principal](https://learn.microsoft.com/graph/api/resources/agentidentityblueprintprincipal?view=graph-rest-1.0). No live tenant has shown a populated ID on this derived type yet, so confirm a verified vendor doesn't appear as unverified.
 
 Framework: CISA/NSA *Careful Adoption of Agentic AI Services* (trusted registry of third-party components, verify
 origin); NIST 800-53 SR-3, SA-9; AI RMF GOVERN 6.1.
@@ -1245,7 +1248,7 @@ origin); NIST 800-53 SR-3, SA-9; AI RMF GOVERN 6.1.
 >
 > Live attempt Nov 18, 2026: selecting `verifiedPublisher` succeeded for all 8 principals, but all
 > returned empty publisher IDs. All owner-organization fields were populated; no foreign principal
-> was present. The test now skips with an explicit availability reason. Foreign-publisher
+> was present. The test then skipped (since Dec 14, 2026 such a tenant passes, see above). Foreign-publisher
 > classification is not established by this tenant.
 
 **Added Dec 8, 2026 (run live by calling the test directly: a non-matching list failed High, a wildcard list fell back to the publisher result):** `AIGOV.ApprovedForeignBlueprints` fails (High) any other-organization blueprint that is not listed, even when publisher data is missing.
