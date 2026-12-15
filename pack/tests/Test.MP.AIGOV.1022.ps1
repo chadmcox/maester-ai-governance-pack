@@ -32,7 +32,7 @@ function Test-MPAIGOV1022 {
         Area         = 'ai',
         ResourceType = 'ServicePrincipal',
         Severity     = 'High',
-        Permission   = 'Graph:Application:Application.Read.All|Graph:Application:Directory.Read.All',
+        Permission   = ('Graph:Application:Application.Read.All|Graph:Application:Directory.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'
@@ -124,7 +124,8 @@ function Test-MPAIGOV1022 {
             }
         }
 
-        $High = @($Permissions | Where-Object { $_.Name -notin $HighRiskScopes -and $_.Name -match $HighPrivilegePattern } |
+        # Delegated User.ReadWrite only covers the signed-in user's own profile.
+        $High = @($Permissions | Where-Object { $_.Name -notin $HighRiskScopes -and $_.Name -ne 'User.ReadWrite' -and $_.Name -match $HighPrivilegePattern } |
                 ForEach-Object { "$($_.Name) ($($_.Type))" } | Sort-Object -Unique)
         $Broad = @($Permissions | Where-Object { $_.Name -notin $HighRiskScopes -and $_.Name -notmatch $HighPrivilegePattern -and $_.Name -match '\.ReadWrite\.All$' } |
                 ForEach-Object { "$($_.Name) ($($_.Type))" } | Sort-Object -Unique)

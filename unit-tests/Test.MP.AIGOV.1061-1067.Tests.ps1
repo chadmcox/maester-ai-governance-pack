@@ -268,3 +268,30 @@ Describe 'Test-MPAIGOV1067' {
         Test-MPAIGOV1067 | Should -Be $true
     }
 }
+
+Describe 'Test-MPAIGOV1067 legacy and Agent Builder agents (issue #89)' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'reports an app-registration-only agent as a legacy identity to migrate' {
+        $Legacy = New-Agent 'old' -Identity ''
+        $Legacy.entraAppId = 'app1'
+        $Legacy.createdIn = 'Copilot Studio'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Legacy)
+        Test-MPAIGOV1067 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Legacy app registration - migrate' -and $Result -notmatch 'No identity' }
+    }
+    It 'does not judge Agent Builder agents, and names them' {
+        $Built = New-Agent 'builder' -Identity ''
+        $Built.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built, (New-Agent 'b'))
+        Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $true } }
+        Test-MPAIGOV1067 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "Agent Builder agent\(s\) have no identity properties and weren't judged: builder" }
+    }
+    It 'passes and says so when only Agent Builder agents are published' {
+        $Built = New-Agent 'builder' -Identity ''
+        $Built.createdIn = 'Microsoft Copilot Agent Builder'
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built)
+        Test-MPAIGOV1067 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "weren't judged" }
+    }
+}

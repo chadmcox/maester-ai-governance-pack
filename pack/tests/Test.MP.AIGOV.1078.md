@@ -2,7 +2,7 @@ A permission granted to a blueprint principal can flow to every agent identity o
 
 #### Remediation action
 
-Remove grants that not every child agent needs, and grant those per agent identity. Add the rest to `AIGOV.ApprovedBlueprintPrincipalGrants`.
+Remove grants that not every child agent needs, and grant those per agent identity. Add the rest to `AIGOV.ApprovedBlueprintPrincipalGrants` as `blueprint app ID|resource app ID|permission`.
 
 #### Related links
 

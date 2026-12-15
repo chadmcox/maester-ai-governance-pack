@@ -5,13 +5,17 @@ function Test-MPAIGOV1036 {
     .DESCRIPTION
     Reads GET /servicePrincipals/microsoft.graph.agentIdentity, then each enabled agent identity's
     sponsors (GET /servicePrincipals/{id}/microsoft.graph.agentIdentity/sponsors). A sponsor counts
-    as active when it is a group, or a user whose accountEnabled isn't false. An enabled agent
+    as active when it is a group, or has accountEnabled true. A sponsor returned without accountEnabled
+    (Graph returns limited properties for objects the app can't read) is unknown, not active. An enabled agent
     identity fails when it has no active sponsor: no sponsors left, or every sponsor's account is
     disabled.
 
     Microsoft Entra requires a sponsor when an agent identity is created, so this state usually
     follows a sponsor leaving without a Lifecycle Workflows sponsor transfer. CISA's draft SCuBA agent
     baseline (MS.SI.3.1) says every agent SHALL have a sponsor and an owner.
+
+    Reading agent identity sponsors needs AgentIdentity.ReadWrite.All (a write permission the pack doesn't
+    request). Reading whether a sponsor's account is enabled needs User.Read.All.
 
     MT.1205 checks sponsors on blueprints and blueprint principals only; MP.AIGOV.1004 flags exactly
     one sponsor with zero owners. This test covers agent identities whose sponsor accountability
@@ -32,7 +36,7 @@ function Test-MPAIGOV1036 {
         ResourceType = 'Agent',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = 'Graph:Application:Application.Read.All',
+        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:User.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview',
@@ -51,7 +55,7 @@ function Test-MPAIGOV1036 {
     } catch {
         if ($_.Exception.Message -match '(?i)403|forbidden|authorization') {
             Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result (
-                "Couldn't read agent identities (403). Confirm the Application.Read.All permission before re-running this check."
+                "Couldn't read agent identities (403). Confirm the AgentIdentity.Read.All permission before re-running this check."
             )
         } else {
             Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
@@ -61,6 +65,8 @@ function Test-MPAIGOV1036 {
 
     $Enabled = @($Identities | Where-Object { $null -ne $_ -and $_.accountEnabled -ne $false })
     $FailedReads = [System.Collections.Generic.List[string]]::new()
+    $SponsorsDenied = $false
+    $UnknownState = [System.Collections.Generic.List[string]]::new()
 
     $Findings = @(
         foreach ($Identity in $Enabled) {
@@ -72,13 +78,16 @@ function Test-MPAIGOV1036 {
             } catch {
                 Write-Verbose "Couldn't read sponsors for $($Identity.id): $($_.Exception.Message)"
                 $FailedReads.Add([string]$Identity.id)
+                if ($_.Exception.Message -match '(?i)403|forbidden|authorization') { $SponsorsDenied = $true }
                 continue
             }
 
             $Active = @($Sponsors | Where-Object {
-                    $null -ne $_ -and ([string]$_.'@odata.type' -match 'group' -or $_.accountEnabled -ne $false)
+                    [string]$_.'@odata.type' -match 'group' -or $_.accountEnabled -eq $true
                 })
-            if ($Active.Count -eq 0) {
+            if ($Active.Count -eq 0 -and @($Sponsors | Where-Object { $null -eq $_.accountEnabled -and [string]$_.'@odata.type' -notmatch 'group' }).Count -gt 0) {
+                $UnknownState.Add([string]$Identity.id)
+            } elseif ($Active.Count -eq 0) {
                 $Identity | Select-Object @{ n = 'Agent identity'; e = { [string]$_.displayName } },
                     @{ n = 'Object ID'; e = { [string]$_.id } },
                     @{ n = 'Sponsors'; e = { $Sponsors.Count } },
@@ -87,18 +96,31 @@ function Test-MPAIGOV1036 {
         }
     )
 
-    $ReadNote = if ($FailedReads.Count -gt 0) {
-        "`n`n$($FailedReads.Count) agent identit(ies) couldn't be read and aren't reflected in this result."
+    $PermissionNote = if ($SponsorsDenied) {
+        ' Reading agent identity sponsors needs AgentIdentity.ReadWrite.All, and Microsoft Learn lists delegated access as not supported.'
     } else { '' }
 
+    $UnknownText = "$($UnknownState.Count) agent identit(ies) have no sponsor known to be active and at least one whose accountEnabled wasn't returned (needs User.Read.All)."
+
+    $ReadNote = if ($FailedReads.Count -gt 0) {
+        "`n`n$($FailedReads.Count) agent identit(ies) couldn't be read and aren't reflected in this result.$PermissionNote"
+    } else { '' }
+    if ($UnknownState.Count -gt 0) { $ReadNote += "`n`n$UnknownText" }
+
     if ($Enabled.Count -gt 0 -and $FailedReads.Count -eq $Enabled.Count) {
-        Add-MtTestResultDetail -SkippedBecause Error -Result "Couldn't read sponsors for any of the $($Enabled.Count) enabled agent identities."
+        $Because = if ($SponsorsDenied) { 'NotAuthorized' } else { 'Error' }
+        Add-MtTestResultDetail -SkippedBecause $Because -Result "Couldn't read sponsors for any of the $($Enabled.Count) enabled agent identities.$PermissionNote"
         return $null
     }
 
     if ($Findings.Count -eq 0 -and $FailedReads.Count -gt 0) {
         # A check never passes on data it couldn't read.
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but sponsors couldn't be read for $($FailedReads.Count) of $($Enabled.Count) enabled agent identities."
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but sponsors couldn't be read for $($FailedReads.Count) of $($Enabled.Count) enabled agent identities.$PermissionNote"
+        return $null
+    }
+
+    if ($Findings.Count -eq 0 -and $UnknownState.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read. $UnknownText"
         return $null
     }
 

@@ -32,6 +32,43 @@ Describe 'Test-MPAIGOV1044' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'ConnectedAIAppInteraction records are kept' }
     }
 
+    It 'uses the highest-priority policy, not the longest (issue #58)' {
+        Mock Get-UnifiedAuditLogRetentionPolicy { @(
+                @{ Name = 'Long'; RecordTypes = @('CopilotInteraction'); RetentionDuration = 'TenYears'; Priority = 100 }
+                @{ Name = 'Short'; RecordTypes = @('CopilotInteraction'); RetentionDuration = 'ThreeMonths'; Priority = 5 }
+            ) }
+        Test-MPAIGOV1044 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "highest-priority.*'Short'.*ThreeMonths" }
+    }
+
+    It 'treats empty RecordTypes as all record types' {
+        Mock Get-UnifiedAuditLogRetentionPolicy { @(@{ Name = 'Everything'; RecordTypes = @(); RetentionDuration = 'TwelveMonths'; Priority = 1 }) }
+        Test-MPAIGOV1044 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "ConnectedAIAppInteraction records are kept for TwelveMonths by 'Everything'" }
+    }
+
+    It 'fails when a catch-all 30 day policy outranks a longer Copilot policy' {
+        Mock Get-UnifiedAuditLogRetentionPolicy { @(
+                @{ Name = 'Copilot'; RecordTypes = @('CopilotInteraction'); RetentionDuration = 'TenYears'; Priority = 50 }
+                @{ Name = 'Catch all'; RecordTypes = $null; RetentionDuration = 'ThirtyDays'; Priority = 1 }
+            ) }
+        Test-MPAIGOV1044 | Should -Be $false
+    }
+
+    It 'skips on a duration it does not recognize' {
+        Mock Get-UnifiedAuditLogRetentionPolicy { @(@{ Name = 'New'; RecordTypes = @('CopilotInteraction'); RetentionDuration = 'Forever'; Priority = 1 }) }
+        Test-MPAIGOV1044 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Forever' }
+    }
+
+    It 'skips when two policies apply and priority cannot be read' {
+        Mock Get-UnifiedAuditLogRetentionPolicy { @(
+                @{ Name = 'A'; RecordTypes = @('CopilotInteraction'); RetentionDuration = 'TenYears' }
+                @{ Name = 'B'; RecordTypes = @('CopilotInteraction'); RetentionDuration = 'ThreeMonths' }
+            ) }
+        Test-MPAIGOV1044 | Should -BeNullOrEmpty
+    }
+
     It 'skips when the cmdlet is not available' {
         Mock Get-UnifiedAuditLogRetentionPolicy { throw [System.Management.Automation.CommandNotFoundException]::new('Get-UnifiedAuditLogRetentionPolicy is not recognized') }
         Test-MPAIGOV1044 | Should -BeNullOrEmpty

@@ -2,7 +2,7 @@ Group membership can give an agent access to applications, SharePoint sites, Azu
 
 #### Remediation action
 
-Remove memberships the agent doesn't need. Never place an agent identity in a role-assignable group. Add approved group IDs to `AIGOV.ApprovedAgentGroups`.
+Remove memberships the agent doesn't need. Never place an agent identity in a role-assignable group. Add approved group object IDs (not names) to `AIGOV.ApprovedAgentGroups`.
 
 #### Related links
 

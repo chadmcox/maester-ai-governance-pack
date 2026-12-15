@@ -5,9 +5,11 @@ function Test-MPAIGOV1005 {
     .DESCRIPTION
     Identifies service principals tagged as Copilot Studio agents (AgentCreatedBy:CopilotStudio,
     AgenticApp, AIAgentBuilder, AgenticInstance, or a power-virtual-agents-* tag) that are not
-    themselves Agent Identities or Agent Identity Blueprint Principals. This describes a state, not a
-    migration path: Microsoft has not published an in-place way to convert a classic service principal
-    into an Agent ID. Tag-based, not a cross-reference against a separate bot list. Graph only, no
+    themselves Agent Identities or Agent Identity Blueprint Principals. Microsoft documents an in-place
+    migration (preview) for Copilot Studio agents that use an app-registration identity and says it migrates
+    them automatically; to migrate one sooner, use the recommendation in the Power Platform admin center or
+    the Power Platform agent identity migration API. That migration covers Copilot Studio agents, not every
+    service principal this test can list. Tag-based, not a cross-reference against a separate bot list. Graph only, no
     Agent 365 license required.
 
     AIGOV.KnownAgentAppIds (optional) lists app IDs you know belong to agents. A listed app whose service
@@ -16,6 +18,8 @@ function Test-MPAIGOV1005 {
     Test-MPAIGOV1005
     .LINK
     https://learn.microsoft.com/graph/api/serviceprincipal-list?view=graph-rest-1.0
+    .LINK
+    https://learn.microsoft.com/microsoft-copilot-studio/govern-migrate-api-entra-agent-identity
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1005',
@@ -25,7 +29,7 @@ function Test-MPAIGOV1005 {
         Area         = 'ai',
         ResourceType = 'Agent',
         Severity     = 'Info',
-        Permission   = 'Graph:Application:Application.Read.All',
+        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
@@ -95,7 +99,7 @@ function Test-MPAIGOV1005 {
         }
 
         $Result = "Found $($ClassicAgents.Count) service principal(s) (classic Copilot Studio or known agents) with no Agent ID registration."
-        $Result += "`n`nThis describes a current state, not a required migration: Microsoft has not published an in-place way to convert these."
+        $Result += "`n`nMicrosoft says it is moving Copilot Studio agents that use an app registration to Agent ID. To migrate one sooner, use the recommendation in the Power Platform admin center (Actions > Recommendations) or the Power Platform agent identity migration API (preview)."
         if ($KnownCount -gt 0) {
             $Result += "`n`n$KnownCount of these are on AIGOV.KnownAgentAppIds: move them to a blueprint and agent identity."
         }

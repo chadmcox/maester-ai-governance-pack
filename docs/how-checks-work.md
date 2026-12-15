@@ -18,6 +18,25 @@ Findings from readable accounts are still reported, with a note. A partial resul
 
 **Fixed Dec 14, 2026 (issue #108):** `Invoke-MtAzureRequest` returns `$null` only for 401 and 403. For other errors it returns the error body, which the helper read as an empty list. A response without `value` now throws, so callers report the data as unread. An initiative definition read that returns an error body is treated as unread too.
 
+<a id="agent-id-permissions"></a>
+
+## Permissions for Agent ID reads
+
+**Fixed Dec 14, 2026 (issue #43):** the checks that list Agent ID objects now declare the permissions Microsoft Learn lists for those calls. `Application.Read.All` is still declared: some calls require it (blueprint and blueprint principal sponsors, owners, federated credentials), Learn lists it as a higher privileged permission for others, and no app-only live run has shown it can be dropped.
+
+| Read | Application permission |
+| --- | --- |
+| [List agent identities](https://learn.microsoft.com/graph/api/agentidentity-list?view=graph-rest-1.0) | `AgentIdentity.Read.All` |
+| [List blueprints](https://learn.microsoft.com/graph/api/agentidentityblueprint-list?view=graph-rest-1.0) | `AgentIdentityBlueprint.Read.All` |
+| [List blueprint principals](https://learn.microsoft.com/graph/api/agentidentityblueprintprincipal-list?view=graph-rest-1.0) | `AgentIdentityBlueprintPrincipal.Read.All` |
+| [List agent identity sponsors](https://learn.microsoft.com/graph/api/agentidentity-list-sponsors?view=graph-rest-1.0) | `AgentIdentity.ReadWrite.All` (a write permission) |
+
+> [!IMPORTANT]
+> Learn lists no read-only permission for agent identity sponsors, and lists delegated access as not supported. The pack doesn't request `AgentIdentity.ReadWrite.All`: it isn't in the manifest or `catalog.csv`. Grant it to the app only if you accept a write permission for `MP.AIGOV.1004` and `1036`. Without it, when the sponsor read is denied, `1004` still checks blueprints and blueprint principals and skips as partial if it finds nothing, and `1036` skips.
+
+> [!NOTE]
+> No app-only live run of these permissions has been recorded yet.
+
 <a id="mp-aigov-1002"></a>
 
 ## MP.AIGOV.1002: Blocked package has an open pending install or consent request
@@ -73,8 +92,10 @@ to audit membership through and no single place to see who has access.
 > exactly one sponsor and zero owners, with accurate object IDs, display names, and object types in
 > the result table.
 
+**Fixed Dec 14, 2026 (issue #44):** a single group sponsor is no longer flagged, because [all members of a sponsor group have sponsor rights](https://learn.microsoft.com/entra/agent-id/agent-owners-sponsors-managers#sponsors). The check overlaps `MP.AIGOV.1036` only in subject: this one warns before accountability is lost (one non-group sponsor, no owner), `1036` reports that it already is (no active sponsor).
+
 Checks every Agent Identity, Agent Identity Blueprint, and Blueprint Principal for exactly one
-assigned sponsor and zero owners. A sponsor provides organizational accountability for why the agent
+assigned sponsor, not a group, and zero owners. A sponsor provides organizational accountability for why the agent
 exists; an owner can administer the object itself. An object with one sponsor and no owners is a
 single point of failure: if that one person leaves or is disabled, nobody with a formal relationship
 to the object remains.
@@ -92,9 +113,9 @@ Graph only — this test does not need a Microsoft Agent 365 license.
 
 Checks for classic Copilot Studio service principals — tagged `AgentCreatedBy:CopilotStudio`,
 `AgenticApp`, `AIAgentBuilder`, `AgenticInstance`, or a `power-virtual-agents-*` tag — that have no
-corresponding Agent Identity or Agent Identity Blueprint Principal registration. This describes a
-current state, not a required migration: Microsoft has not published an in-place way to convert a
-classic service principal into an Agent ID.
+corresponding Agent Identity or Agent Identity Blueprint Principal registration.
+
+**Fixed Dec 14, 2026 (issue #88):** the check used to say there is no in-place way to convert these. Microsoft now documents an [in-place migration](https://learn.microsoft.com/microsoft-copilot-studio/govern-migrate-api-entra-agent-identity) (preview) for Copilot Studio agents that use an app-registration identity, and says it is migrating them automatically. To migrate sooner, use the recommendation in the Power Platform admin center or the Power Platform API. The migration covers Copilot Studio agents, not every service principal this check can list (for example apps on `AIGOV.KnownAgentAppIds`). Whether a migrated agent's old service principal still carries these tags hasn't been checked live.
 
 Graph only — this test does not need a Microsoft Agent 365 license.
 
@@ -715,6 +736,8 @@ Application permissions (including ones agent identities inherit from their blue
 delegated grants are both read. User-consented grants are `MP.AIGOV.1019`. The high-privilege list is
 chadmcox/Copilot's, not Microsoft's: Microsoft's guidance is least privilege, with no fixed list.
 
+**Fixed Dec 14, 2026 (issue #119):** delegated `User.ReadWrite` is no longer treated as high impact. It lets an app read and update only the [signed-in user's own profile](https://learn.microsoft.com/graph/permissions-reference#userreadwrite). `User.ReadWrite.All` still is.
+
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 <a id="mp-aigov-1023"></a>
@@ -971,16 +994,20 @@ Administrator** and **Agent Registry Administrator**. All three are labeled priv
 AI Administrator can change every Copilot setting, approve and publish agents, manage admin consent request
 policies, and manage the full lifecycle of agent identities and blueprints.
 
-Reads `GET /roleManagement/directory/roleAssignmentScheduleInstances` for each role with the principal expanded.
+Reads `GET /roleManagement/directory/roleAssignmentScheduleInstances` (active) and
+`roleEligibilityScheduleInstances` (PIM eligible) for each role with the principal expanded. A group that holds a
+role is replaced by its [transitive members](https://learn.microsoft.com/graph/api/group-list-transitivemembers?view=graph-rest-1.0).
 Expanded users can omit `userType`; a nested-selection attempt failed during live validation.
 The test reads `users/{id}?$select=id,userType` once per affected user, using `User.Read.All`,
 and skips if user type still cannot be established. It reports:
 
 - **Permanent active assignment** (`assignmentType` `Assigned`, no `endDateTime`). Microsoft's agent prerequisites
   guidance recommends PIM just-in-time activation for AI Administrator. (High)
-- **Guest holder.** (High)
+- **Guest holder**, active or eligible, direct or through a group. (High)
 - **Service principal holder.** `MT.1209` covers agent identities with privileged roles; this catches other apps. (High)
 - **More distinct holders than `MaxHoldersPerRole`** (default 3, setting `AIGOV.MaxAiAdminRoleHolders`). (Medium)
+
+**Fixed Dec 14, 2026 (issue #117):** eligible holders and members of role-holding groups used to be left out. Both are now checked and counted. If [eligible assignments](https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0) (needs Entra ID P2) or a group's members can't be read and nothing else is found, the check skips as partial. Permissions: `RoleManagement.Read.Directory` (accepted by Learn for both schedule reads), `User.Read.All`, `GroupMember.Read.All`. Users who are only eligible for a group through PIM for Groups still aren't read. Unit-tested only; not run live since this change.
 
 If the PIM schedule API isn't available (no Entra ID P2), the test falls back to `roleAssignments` and says it
 can't tell permanent from activated assignments. AI Reader isn't checked: it can't change settings.
@@ -997,7 +1024,7 @@ Framework: CISA draft SCuBA agent baseline MS.SI.6.4 (AI admin roles by least pr
 > **Seeded rerun** Nov 18, 2026: an agent identity given AI Administrator as a permanent active assignment (a test object created for this run and removed afterwards)
 > was reported as a non-human holder, as expected. The guest branch is still unproven: the test tenant blocks guest invites.
 
-**Fixed Dec 10, 2026 (issue #73):** without PIM schedule data the check can't tell permanent assignments from activated ones. It used to pass and say *none is permanent*. It now skips as a partial check when there are active assignments and no other finding. Guest, non-human and crowded-role findings still fail in fallback mode. Group-held role assignments still aren't expanded.
+**Fixed Dec 10, 2026 (issue #73):** without PIM schedule data the check can't tell permanent assignments from activated ones. It used to pass and say *none is permanent*. It now skips as a partial check when there are active assignments and no other finding. Guest, non-human and crowded-role findings still fail in fallback mode.
 
 <a id="mp-aigov-1035"></a>
 
@@ -1029,8 +1056,9 @@ secrets); CISA/NSA *Careful Adoption of Agentic AI Services* (replace static, lo
 
 Checks that every enabled agent identity still has an active sponsor. Reads
 `GET /servicePrincipals/microsoft.graph.agentIdentity`, then each enabled agent identity's
-`/microsoft.graph.agentIdentity/sponsors`. A sponsor is active when it is a group, or a user whose `accountEnabled`
-isn't false.
+`/microsoft.graph.agentIdentity/sponsors`. A sponsor is active when it is a group, or its `accountEnabled` is true.
+
+**Fixed Dec 14, 2026 (issue #44):** a sponsor returned without `accountEnabled` used to count as active. Graph returns [limited properties](https://learn.microsoft.com/graph/permissions-overview#limited-information-returned-for-inaccessible-member-objects) for objects the app can't read, so it is now unknown: if an agent has no sponsor known to be active and one that is unknown, and nothing else is found, the check skips as partial. Needs `User.Read.All`.
 
 An enabled agent identity fails when it has no sponsors left or every sponsor is disabled. Entra requires a
 sponsor when an agent identity is created, so this usually means a sponsor left without a Lifecycle Workflows
@@ -1251,11 +1279,14 @@ Checks who published the agent identity blueprints that other organizations own.
 
 `MT.1207` checks whether foreign blueprint principals hold privileged roles; this test checks the publisher.
 
-> [!IMPORTANT]
-> The test skips if the derived-type endpoint rejects `verifiedPublisher`, or if no returned principal
-> has a populated `verifiedPublisherId`. An empty publisher object alone cannot establish that the API
-> supplies this signal. Once at least one populated ID demonstrates availability, foreign principals
-> with empty IDs are reported as unverified.
+**Fixed Dec 14, 2026 (issue #87):** publisher data used to be judged over every blueprint principal, including your own and Microsoft's, so a tenant with no other-organization blueprints skipped forever. Now:
+
+- No blueprint principal from another organization passes.
+- A foreign principal whose `verifiedPublisher` has an empty ID is unverified and fails.
+- A foreign principal returned without the `verifiedPublisher` property wasn't judged. With no other finding, the check skips as partial.
+- The check still skips if the endpoint rejects `verifiedPublisher`.
+
+The empty-ID reading follows the [verifiedPublisher](https://learn.microsoft.com/graph/api/resources/verifiedpublisher?view=graph-rest-1.0) property of the [blueprint principal](https://learn.microsoft.com/graph/api/resources/agentidentityblueprintprincipal?view=graph-rest-1.0). No live tenant has shown a populated ID on this derived type yet, so confirm a verified vendor doesn't appear as unverified.
 
 Framework: CISA/NSA *Careful Adoption of Agentic AI Services* (trusted registry of third-party components, verify
 origin); NIST 800-53 SR-3, SA-9; AI RMF GOVERN 6.1.
@@ -1266,7 +1297,7 @@ origin); NIST 800-53 SR-3, SA-9; AI RMF GOVERN 6.1.
 >
 > Live attempt Nov 18, 2026: selecting `verifiedPublisher` succeeded for all 8 principals, but all
 > returned empty publisher IDs. All owner-organization fields were populated; no foreign principal
-> was present. The test now skips with an explicit availability reason. Foreign-publisher
+> was present. The test then skipped (since Dec 14, 2026 such a tenant passes, see above). Foreign-publisher
 > classification is not established by this tenant.
 
 **Added Dec 8, 2026 (run live by calling the test directly: a non-matching list failed High, a wildcard list fell back to the publisher result):** `AIGOV.ApprovedForeignBlueprints` fails (High) any other-organization blueprint that is not listed, even when publisher data is missing.
@@ -1312,6 +1343,17 @@ disabled.
 | Block web search for sensitive prompts | `RestrictWebGrounding` = `true` | Low |
 | Exclude external email from grounding (preview) | `FromScope` `NotInOrganization` + the processing block | Low |
 
+A protection counts as on only when a policy that applies to the whole tenant turns it on. The scope is read from the
+Copilot location's `Inclusions` and `Exclusions` in the policy's `Locations`, `MicrosoftCopilotLocation`,
+`LocationInclusions` when Copilot is the only location, and `PolicyRBACScopes`, the same properties Maester core's
+CIS M365 3.2.3 reads. A protection turned on only for some users, groups or administrative units fails at **Low**, with
+the scope shown. Exclusions from a tenant-wide policy are listed and don't fail. When the only policies turning a
+protection on have no readable scope, the test skips as a partial check.
+
+**Fixed Dec 14, 2026 (issue #57):** a pilot-only policy used to pass. The scope shape of `Get-DlpCompliancePolicy`
+output isn't yet confirmed live; Learn documents the input shape
+([New-DlpCompliancePolicy](https://learn.microsoft.com/powershell/module/exchangepowershell/new-dlpcompliancepolicy)).
+
 When no enforced Copilot DLP policy exists the test skips: `MT.1175` and CIS M365 3.2.3 report that. Rule conditions
 are matched from the rule's text, so confirm a *Missing* row in the Purview portal. Blocking labeled content needs
 Microsoft 365 E5-level Purview; blocking prompts is available to all Copilot users.
@@ -1347,10 +1389,15 @@ Framework: CISA draft SCuBA agent baseline MS.SI.10.2, 10.3, 10.5, 10.6; NIST 80
 
 Checks how long Copilot and agent interaction audit records are kept. Reads `Get-UnifiedAuditLogRetentionPolicy`
 (Security & Compliance PowerShell). A policy covers Copilot when its `RecordTypes` include `CopilotInteraction`
-(Microsoft 365 Copilot, Copilot Chat, Cowork, Security Copilot and Copilot Studio agents) and it isn't narrowed by
-`Operations` or `UserIds`.
+(Microsoft 365 Copilot, Copilot Chat, Cowork, Security Copilot and Copilot Studio agents) or are empty (all record
+types), and it isn't narrowed by `Operations` or `UserIds`. When several apply, the lowest `Priority` number wins.
+The test skips when the winner can't be told or its duration isn't recognized.
 
-Fails (Medium) when no policy covers `CopilotInteraction`, or the longest one is shorter than `MinimumRetention`
+**Fixed Dec 14, 2026 (issue #58):** the check used the longest matching policy and ignored catch-all policies
+([Manage audit log retention policies](https://learn.microsoft.com/purview/audit-log-retention-policies)). Learn lists
+7 day, 30 day and 3 year options but not the values the cmdlet returns for them, so those names are unconfirmed.
+
+Fails (Medium) when no policy covers `CopilotInteraction`, or the winning one is shorter than `MinimumRetention`
 (default `TwelveMonths`, setting `AIGOV.MinimumAiAuditRetention`). Without a policy, Audit (Standard) keeps these
 records for 180 days. Coverage of `ConnectedAIAppInteraction` is reported for information.
 
@@ -1377,8 +1424,15 @@ Cloud AI plan (`Microsoft.Security/pricings/AI`). An account fails (Medium) when
 - `publicNetworkAccess` is `Enabled` and `networkAcls.defaultAction` isn't `Deny`;
 - the subscription's Defender for AI Services plan isn't `Standard`.
 
-No accounts is a pass. Azure Policy may already enforce these settings; the pack's other Azure checks cover
+**Fixed Dec 14, 2026 (issue #54):** a plan that can't be read (401, 403 or an error) used to be reported as Defender off.
+It's now noted as unread, and when nothing else is found the check skips as a partial check. Only the subscription plan is
+read: Microsoft's [Pricings - Get](https://learn.microsoft.com/rest/api/defenderforcloud/pricings/get) reference supports resource-level
+reads only for virtual machines, scale sets and Arc machines.
+
+Skips when no account is visible. Azure Policy may already enforce these settings; the pack's other Azure checks cover
 deployments, logs, hosted-agent egress and agent role assignments.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 Framework: NIST 800-53 IA-2, SC-7, SI-4.
 
@@ -1418,7 +1472,9 @@ Resource Manager. A text model deployment fails (Medium) when:
 Embedding, speech and image models are left out. A deployment on `Microsoft.DefaultV2` that the account
 doesn't list is counted as passing, because Microsoft documents Prompt Shields for user prompts as on by
 default. The filter's `Mode` is shown for information: `Asynchronous_filter` lets streamed completions
-return before filtering finishes. No deployments is a pass.
+return before filtering finishes. No deployments is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP LLM01 (prompt injection) and ASI01 (agent
 goal hijack); NIST 800-53 SI-10.
@@ -1451,7 +1507,9 @@ Analytics, a storage account, an event hub or a partner solution.
 An account fails (Medium) when no diagnostic setting with a destination turns on every category in
 `AIGOV.RequiredAiLogCategories` (default `Audit` and `RequestResponse`). The `allLogs` category group counts
 for every category, and the `audit` group counts for `Audit`. Settings without a destination are ignored.
-No accounts is a pass.
+Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 The account supports the `Audit`, `RequestResponse`, `Trace`, `AzureOpenAIRequestUsage` and
 `ManagedNetworkEvent` categories. Add `Trace` or `AzureOpenAIRequestUsage` to the setting if you need them.
@@ -1478,6 +1536,10 @@ model (`properties.model.name` and `version`) to `AIGOV.ApprovedModels`.
 Each entry is a model name (`gpt-4.1`) or a name and version (`gpt-4o:2024-11-20`). Wildcards work
 (`gpt-5*`, `text-embedding-3-*`), and matching ignores case. A deployment fails (Medium) when no entry
 matches it.
+
+No deployments is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 The test **skips until you set** `AIGOV.ApprovedModels`, because only you know which models you approved:
 
@@ -1661,7 +1723,9 @@ Maester core's CISA MS.AAD.4.1 check covers the categories CISA names, and these
   that the tenant offers isn't turned on in a diagnostic setting with a destination.
 - **Not offered:** a category the tenant doesn't list is shown and doesn't fail.
 - **Skip:** the settings can't be read (needs an Entra role such as Security Reader or Global Reader, through
-  Maester's Azure connection).
+  Maester's Azure connection), or the tenant offers none of the required categories.
+
+**Fixed Dec 14, 2026 (issue #114):** when every required category is *Not offered*, the check now skips instead of passing.
 
 Frameworks: MCSB v2 AI-6 (monitoring and detection); Five Eyes Careful Adoption of Agentic AI (logging); NIST
 800-53 AU-6.
@@ -1717,14 +1781,22 @@ don't return them. A policy with egress rules fails (Medium) when:
 
 - `mode` is `Audit`: requests that should be denied are logged but still go out;
 - `defaultAction` is `Allow`: any host no rule names is reachable;
-- an `Allow` rule has no `match.host`, or `*`: rules are evaluated in order and the first match wins, so that rule
-  lets everything through before the default action is reached.
+- an `Allow` or `Transform` rule, or a `Rewrite` rule that keeps the original host, has no `match.host`, or `*`: rules
+  are evaluated in order and the first match wins, so that rule lets everything through before the default action is
+  reached. A `Rewrite` rule that sends every request to one named host (an egress gateway) isn't counted; review that
+  gateway's own rules.
+
+**Fixed Dec 14, 2026 (issue #53):** only `Allow` rules on every host were counted. Learn says a request that should be
+blocked goes through when an `Allow`, `Transform` or `Rewrite` rule matches first
+([Troubleshoot egress](https://learn.microsoft.com/azure/foundry/agents/how-to/troubleshoot-hosted-agent-egress)).
 
 Microsoft documents `Enforced` and `Deny` as the defaults when the values are omitted, and says a GET always returns
 the effective values, so a missing value counts as the default. Policies without `egressPolicy` are counted in a note:
 most RAI policies only filter model content. Accounts whose policies can't be read are named in a note; if none can
-be read (no Reader role, or a region or cloud without api-version `2026-09-01`), the test skips. No accounts, or no
-policy with egress rules, is a pass.
+be read (no Reader role, or a region or cloud without api-version `2026-09-01`), the test skips. No policy with
+egress rules is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 What it can't see: hosted agents are a Foundry data-plane object (`Microsoft.CognitiveServices.Data/accounts/projects/agents`),
 not an Azure Resource Manager resource, so a hosted agent that uses no RAI policy with egress rules isn't found. The
@@ -1891,7 +1963,9 @@ Reads each environment's settings from the [Copilot Settings API](https://learn.
 
 ## MP.AIGOV.1067: Published Copilot Studio agents should have an active Microsoft Entra agent identity
 
-Looks up each published agent's `entraAgentId` (preview) as a service principal in Microsoft Graph (`servicePrincipals/{id}`, `accountEnabled`). Fails when it is empty, deleted or disabled. In the test tenant `entraAgentId` resolved to an `agentIdentity` object. Needs `Application.Read.All` or `Directory.Read.All`. Broad Graph write permissions and blueprint secrets on agent identities are already covered by the existing agent identity checks (broad Graph write permissions, blueprint client secrets, credential expiry), so they are not repeated here.
+Looks up each published agent's `entraAgentId` as a service principal in Microsoft Graph (`servicePrincipals/{id}`, `accountEnabled`). Fails when it is empty, deleted or disabled. In the test tenant `entraAgentId` resolved to an `agentIdentity` object. Needs `Application.Read.All` or `Directory.Read.All`. Broad Graph write permissions and blueprint secrets on agent identities are already covered by the existing agent identity checks (broad Graph write permissions, blueprint client secrets, credential expiry), so they are not repeated here.
+
+**Fixed Dec 14, 2026 (issue #89):** every agent without `entraAgentId` used to be reported as *No identity*. The [inventory](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory) says older agents might only have `entraAppId` and Agent Builder agents have no identity properties. The check now reads `entraAppId` and `createdIn`: an agent with only an app registration still fails, as *Legacy app registration - migrate* ([migration](https://learn.microsoft.com/microsoft-copilot-studio/govern-migrate-api-entra-agent-identity)), and Agent Builder agents aren't judged and are named in the result. When only Agent Builder agents are published, the check passes and says so. The `createdIn` value for Agent Builder is matched on the text *Agent Builder*; confirm it on a tenant that has one.
 
 > [!NOTE]
 > Validated live Dec 1, 2026: passed (2 agents, both identities active).
@@ -2107,9 +2181,10 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 
 **Rules**
 
-- A subscription is covered when an assignment of one of these preview built-ins applies to all of it: [Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline (`9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf`), or should satisfy an ACS policy baseline without automatic changes (`11f7e854-02de-41b2-a10e-0bad91fcea42`). Direct assignments and assignments through an initiative count.
-- An assignment doesn't count when it is `DoNotEnforce`, has its `effect` parameter set to `Disabled`, lists the subscription in `notScopes`, or applies only to a resource group or resource. `Audit` counts.
-- **Low:** a subscription with an ACS guardrail and no covering assignment.
+- An account is covered when an assignment of one of these preview built-ins applies to all of it, at management group, subscription, resource group or account scope: [Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline (`9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf`), or should satisfy an ACS policy baseline without automatic changes (`11f7e854-02de-41b2-a10e-0bad91fcea42`). Direct assignments and assignments through an initiative count.
+- An assignment doesn't count when it is `DoNotEnforce`, has its effect set to `Disabled` (parameter or `overrides`), lists the account or a parent of it in `notScopes`, or applies only to something inside the account. An exclusion inside the account makes it not evaluated. `Audit` counts.
+- **Fixed Dec 14, 2026 (issue #132):** `overrides` and `resourceSelectors` were ignored. An assignment narrowed by [resource selectors](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure#resource-selectors) or a location [override](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure#overrides) is now reported as not evaluated, so the check skips when nothing else covers.
+- **Low:** an account with an ACS guardrail and no covering assignment.
 - No accounts, or no ACS guardrail, is a pass. Skips when no RAI policy, or no subscription's assignments, can be read.
 
 **Permissions:** Reader on the subscriptions (Azure). Reader includes reading policy assignments.
@@ -2139,17 +2214,18 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 
 **Rules**
 
-- A subscription is covered when an enforced assignment of at least one of these preview built-ins applies to all of it: allowed agent kinds (`85455646-5d02-433e-a42d-265151140427`), denied agent kinds (`b6ca2367-8597-4a3f-ab19-48f58d6d9278`), or approved tools (`e7352ad2-6c86-4a07-9573-47f67b557ba8`). Direct assignments and assignments through an initiative count.
-- The same exclusions as `MP.AIGOV.1083`: `DoNotEnforce`, a `Disabled` effect, `notScopes`, resource group scope. `Audit` counts.
-- **Low:** a subscription with a Foundry account and no covering assignment. Plain Azure OpenAI accounts don't have Foundry agents and aren't counted.
+- An account is covered when an enforced assignment of at least one of these preview built-ins applies to all of it, at management group, subscription, resource group or account scope: allowed agent kinds (`85455646-5d02-433e-a42d-265151140427`), denied agent kinds (`b6ca2367-8597-4a3f-ab19-48f58d6d9278`), or approved tools (`e7352ad2-6c86-4a07-9573-47f67b557ba8`). Direct assignments and assignments through an initiative count.
+- The same exclusions as `MP.AIGOV.1083`: `DoNotEnforce`, a `Disabled` effect (parameter or override), `notScopes`, scope inside the account. `Audit` counts. A denied agent kinds assignment with an empty `deniedAgentKinds` doesn't count. Assignments limited by resource selectors or a location override are reported as not evaluated (issue #132, Dec 14, 2026).
+- **Low:** a Foundry account with no covering assignment. Plain Azure OpenAI accounts don't have Foundry agents and aren't counted.
 - No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
+
+**Fixed Dec 14, 2026 (issue #51):** coverage was judged per subscription, so an assignment at the account scope, which [Microsoft recommends for the tools policy](https://learn.microsoft.com/azure/foundry/control-plane/govern-tools#assign-an-azure-policy-for-tools), was reported as a finding. It's now judged per account (also in `MP.AIGOV.1083`), `notScopes` is honored at resource group and account level, and an empty denied agent kinds list no longer counts.
 
 **Permissions:** Reader on the subscriptions (Azure).
 
 **Limits**
 
-- The allowed or denied values aren't read, so an assignment with an empty list passes. Microsoft says an empty denied list restricts nothing.
-- Microsoft's agent policy page recommends assigning at the Foundry account scope where possible, because an assignment can evaluate only a limited number of agents. An assignment at account or resource group scope doesn't count here, so a subscription that is covered that way is reported as a finding. Read the result as "no subscription-wide limit".
+- Which values are allowed or denied isn't judged. An empty allow list counts (nothing is allowed); an empty denied list on a direct assignment doesn't (Microsoft says it restricts nothing). Inside an initiative, parameter values aren't read.
 - Two Microsoft policies on this page (hosted agent container images, and hosted agent egress) aren't checked here; egress is `MP.AIGOV.1056`.
 - Policies are preview and may not be offered in every region or cloud. Policy exemptions aren't read.
 - **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026, same terms as `MP.AIGOV.1083`. No core test reads Foundry agent kind or tool policies. Open core PRs weren't checked.
@@ -2190,7 +2266,9 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 ## MP.AIGOV.1086: There should be no active Microsoft Entra health alerts for Agent ID sign-in failures
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). An Agent ID alert only exists when failures actually spike, so a live fail branch needs a real spike. The pass branch can be validated on any tenant that is licensed for health monitoring.
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). An Agent ID alert only exists when failures actually spike, so a live fail branch needs a real spike. The pass branch needs a tenant that returned at least one health alert in the past 30 days.
+
+**Fixed Dec 14, 2026 (issue #52):** the check used to pass when no alert at all came back, including in tenants that never get alerts. Microsoft [requires](https://learn.microsoft.com/entra/identity/monitoring-health/scenario-health-agent-id-autonomous-sign-ins#prerequisites) a non-trial Entra ID P1 or P2 license and at least 100 monthly active users to view alerts. The check can't read either, so it now skips unless at least one alert of any type was returned. A qualifying tenant with a quiet month skips too. The broken list-alerts link was also replaced.
 
 **Reads** (`beta`)
 
@@ -2203,6 +2281,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - **Medium:** an alert with `alertType` `agentIdAutonomousSignInFailure` or `agentIdInteractiveSignInFailure` and `state` `active`. The result lists the alert ID, type, created time and impacted counts.
 - Resolved alerts are counted in a note. Other alert types are ignored.
 - Skips as not authorized on a 403 or a license error, and with an error on any other failure.
+- Skips when no health monitoring alert of any type was returned.
 
 **Permissions:** `HealthMonitoringAlert.Read.All`, plus a supported Entra role such as Global Reader or Security Reader, and a Microsoft Entra ID P1 or P2 license.
 
@@ -2311,7 +2390,7 @@ not enforcement: it doesn't show that Conditional Access requires the method. Ce
 authentication isn't read from this report, so an owner who uses only a certificate is reported.
 Owners that aren't users (for example service principals) are listed for review but don't fail the test.
 
-Permissions: `Application.Read.All`, `User.Read.All`, `AuditLog.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentityBlueprint.Read.All`, `AgentIdentityBlueprintPrincipal.Read.All`, `User.Read.All`, `AuditLog.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass with 1 user owner. The fail branch has unit tests only.
@@ -2330,7 +2409,7 @@ subject (one that uses a claims matching expression) is compared as "issuer|".
 With no approved list the test skips and prints the current values so you can review them and paste the ones
 you approve.
 
-Permissions: `Application.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentityBlueprint.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). With no list it skipped and listed 2 credentials; a wildcard list passed; a non-matching list failed (High, 2 rows).
@@ -2347,7 +2426,7 @@ pack's, not a Microsoft limit.
 The test can't tell whether agents that share a blueprint handle data of different sensitivity. Review that
 by hand.
 
-Permissions: `Application.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentity.Read.All`, `AgentIdentityBlueprint.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass with 12 identities and the default limit of 10. The fail branch has unit tests only.
@@ -2360,10 +2439,12 @@ Reads each blueprint's inheritablePermissions (v1.0). For entries that list scop
 fails when Test-AIGovHighImpactScope treats it as high impact and it doesn't match an entry in
 AIGOV.ApprovedInheritableScopes.
 
+**Fixed Dec 14, 2026 (issue #119):** delegated `User.ReadWrite` is no longer treated as high impact. It lets an app read and update only the [signed-in user's own profile](https://learn.microsoft.com/graph/permissions-reference#userreadwrite). `User.ReadWrite.All` still is.
+
 Entries that inherit every scope (kind allAllowed) are MT.1211 and aren't reported here. A scope is only
 inherited when it is also granted to the blueprint principal; this test reports the configuration.
 
-Permissions: `Application.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentityBlueprint.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass across 6 blueprints, but none listed inheritable permissions, so scope matching has unit tests only.
@@ -2376,13 +2457,16 @@ A grant on a blueprint principal can be inherited by its agent identities, so re
 them. Reads appRoleAssignments and oauth2PermissionGrants of every agent identity blueprint principal (v1.0),
 for every resource API, and names app roles from the resource service principal.
 
-A grant fails when "blueprint app ID|resource name|permission" doesn't match an entry in
-AIGOV.ApprovedBlueprintPrincipalGrants (wildcards allowed, for example *|Microsoft Graph|User.Read). With no
-approved list the test skips and prints the current grants.
+A grant fails when `blueprint app ID|resource app ID|permission` doesn't match an entry in
+AIGOV.ApprovedBlueprintPrincipalGrants (wildcards allowed, for example
+`*|00000003-0000-0000-c000-000000000000|User.Read` for Microsoft Graph). With no approved list the test skips and
+prints the current grants.
+
+**Fixed Dec 14, 2026 (issue #96):** approvals were matched on the resource display name, which isn't unique. They now bind to the resource `appId`. Old `resource name` entries still work, but the result warns and lists each grant approved that way, so replace them.
 
 MP.AIGOV.1022 reports broad Microsoft Graph permissions; this test covers every grant on every API.
 
-Permissions: `Application.Read.All`, `Directory.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentityBlueprintPrincipal.Read.All`, `Directory.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). With no list it skipped and listed 9 grants; a wildcard list passed; a non-matching list failed (High, 9 rows).
@@ -2393,12 +2477,14 @@ Permissions: `Application.Read.All`, `Directory.Read.All`.
 
 Reads each agent identity's transitiveMemberOf (v1.0), so nested groups count. Membership of a role-assignable
 group always fails (High). Any other group fails (Medium) unless its object ID or display name matches an
-entry in AIGOV.ApprovedAgentGroups; use object IDs, because display names can repeat.
+entry in AIGOV.ApprovedAgentGroups; use object IDs.
+
+**Fixed Dec 14, 2026 (issue #96):** a group approved only by display name still passes, but the result now warns and lists it, and an approved object ID no longer matches a group that carries that ID as its name.
 
 With no approved list, role-assignable groups still fail; if there are only other memberships, the test skips
 and lists them. Directory roles are left to MT.1209, and agent users to MT.1210.
 
-Permissions: `Application.Read.All`, `GroupMember.Read.All`.
+Permissions: `Application.Read.All`, `AgentIdentity.Read.All`, `GroupMember.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). Pass across 12 identities, none of them in a group, so group findings have unit tests only.
@@ -2418,7 +2504,7 @@ Needs Reader at the scopes to check. Only direct assignments are matched: a role
 found (see MP.AIGOV.1079 for memberships). Eligible (PIM) assignments that aren't active aren't read, and
 custom roles aren't evaluated. If management groups can't be read, a run with no findings is skipped.
 
-Permissions: `Application.Read.All`, `User.Read.All`. Azure Reader at the scopes to check.
+Permissions: `Application.Read.All`, `AgentIdentity.Read.All`, `User.Read.All`. Azure Reader at the scopes to check.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). The Resource Graph query ran with no findings; listing management groups returned 403, so the check skipped as designed. Findings and management group reads have unit tests only.
