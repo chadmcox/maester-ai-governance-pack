@@ -10,9 +10,10 @@ Describe 'Test-MPAIGOV1045' {
         Mock Invoke-MtAzureRequest { @{ properties = @{ pricingTier = 'Standard' } } }
     }
 
-    It 'passes when there are no AI accounts' {
+    It 'skips when no AI account is visible (issue #114)' {
         Mock Invoke-MtAzureResourceGraphRequest { @() }
-        Test-MPAIGOV1045 | Should -Be $true
+        Test-MPAIGOV1045 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'No Azure OpenAI or Azure AI Services accounts are visible' }
     }
 
     It 'passes for a hardened account in a covered subscription' {

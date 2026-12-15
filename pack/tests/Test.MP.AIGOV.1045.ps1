@@ -15,7 +15,7 @@ function Test-MPAIGOV1045 {
     - Its subscription's Defender for AI Services plan isn't on (pricingTier not Standard): no
       prompt-injection, jailbreak or data-leak alerts for the account.
 
-    Only subscriptions that hold such an account are checked for the plan. No accounts is a pass.
+    Only subscriptions that hold such an account are checked for the plan. Skips when no account is visible.
     This is the one Azure check in the pack; Azure Policy may already enforce these settings.
     .EXAMPLE
     Test-MPAIGOV1045
@@ -60,8 +60,9 @@ Resources
     }
 
     if ($Accounts.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'No Azure OpenAI or Azure AI Services accounts were found in the subscriptions Maester can read.'
-        return $true
+        # An empty list is also what Azure returns to a caller with no role on any subscription.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'No Azure OpenAI or Azure AI Services accounts are visible, so nothing was checked. Either there are none, or Maester has no Reader role on the subscriptions that hold them.'
+        return $null
     }
 
     $PlanBySubscription = @{}

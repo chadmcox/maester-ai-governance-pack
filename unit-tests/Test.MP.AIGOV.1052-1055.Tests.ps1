@@ -139,10 +139,19 @@ Describe 'Test-MPAIGOV1054' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'AgentRiskEvents \| Not exported' -and $Result -match 'RiskyAgents \| Exported' }
     }
 
-    It 'does not fail for a category the tenant does not offer' {
+    It 'skips when the tenant offers none of the required categories (issue #114)' {
         Mock Invoke-MtAzureRequest {
             if ($RelativeUri -match 'Categories') { return @{ value = @(@{ name = 'AuditLogs'; properties = @{ categoryType = 'Logs' } }) } }
             @{ value = @() }
+        }
+        Test-MPAIGOV1054 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'offers none' }
+    }
+
+    It 'passes when the offered category is exported and notes the one not offered' {
+        Mock Invoke-MtAzureRequest {
+            if ($RelativeUri -match 'Categories') { return @{ value = @(@{ name = 'RiskyAgents'; properties = @{ categoryType = 'Logs' } }) } }
+            @{ value = @(@{ properties = @{ workspaceId = 'w'; logs = @(@{ category = 'RiskyAgents'; enabled = $true }) } }) }
         }
         Test-MPAIGOV1054 | Should -Be $true
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Not offered in this tenant' }

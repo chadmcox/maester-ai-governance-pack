@@ -41,9 +41,10 @@ Describe 'Test-MPAIGOV1056' {
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1')) }
     }
 
-    It 'passes when there are no AI accounts' {
+    It 'skips when no AI account is visible (issue #114)' {
         Mock Invoke-MtAzureResourceGraphRequest { @() }
-        Test-MPAIGOV1056 | Should -Be $true
+        Test-MPAIGOV1056 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'No Azure OpenAI or Azure AI Services accounts are visible' }
     }
 
     It 'reads RAI policies with api-version 2026-09-01' {

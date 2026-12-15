@@ -1334,8 +1334,10 @@ Cloud AI plan (`Microsoft.Security/pricings/AI`). An account fails (Medium) when
 - `publicNetworkAccess` is `Enabled` and `networkAcls.defaultAction` isn't `Deny`;
 - the subscription's Defender for AI Services plan isn't `Standard`.
 
-No accounts is a pass. Azure Policy may already enforce these settings; the pack's other Azure checks cover
+Skips when no account is visible. Azure Policy may already enforce these settings; the pack's other Azure checks cover
 deployments, logs, hosted-agent egress and agent role assignments.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 Framework: NIST 800-53 IA-2, SC-7, SI-4.
 
@@ -1375,7 +1377,9 @@ Resource Manager. A text model deployment fails (Medium) when:
 Embedding, speech and image models are left out. A deployment on `Microsoft.DefaultV2` that the account
 doesn't list is counted as passing, because Microsoft documents Prompt Shields for user prompts as on by
 default. The filter's `Mode` is shown for information: `Asynchronous_filter` lets streamed completions
-return before filtering finishes. No deployments is a pass.
+return before filtering finishes. No deployments is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP LLM01 (prompt injection) and ASI01 (agent
 goal hijack); NIST 800-53 SI-10.
@@ -1408,7 +1412,9 @@ Analytics, a storage account, an event hub or a partner solution.
 An account fails (Medium) when no diagnostic setting with a destination turns on every category in
 `AIGOV.RequiredAiLogCategories` (default `Audit` and `RequestResponse`). The `allLogs` category group counts
 for every category, and the `audit` group counts for `Audit`. Settings without a destination are ignored.
-No accounts is a pass.
+Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 The account supports the `Audit`, `RequestResponse`, `Trace`, `AzureOpenAIRequestUsage` and
 `ManagedNetworkEvent` categories. Add `Trace` or `AzureOpenAIRequestUsage` to the setting if you need them.
@@ -1435,6 +1441,10 @@ model (`properties.model.name` and `version`) to `AIGOV.ApprovedModels`.
 Each entry is a model name (`gpt-4.1`) or a name and version (`gpt-4o:2024-11-20`). Wildcards work
 (`gpt-5*`, `text-embedding-3-*`), and matching ignores case. A deployment fails (Medium) when no entry
 matches it.
+
+No deployments is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 The test **skips until you set** `AIGOV.ApprovedModels`, because only you know which models you approved:
 
@@ -1618,7 +1628,9 @@ Maester core's CISA MS.AAD.4.1 check covers the categories CISA names, and these
   that the tenant offers isn't turned on in a diagnostic setting with a destination.
 - **Not offered:** a category the tenant doesn't list is shown and doesn't fail.
 - **Skip:** the settings can't be read (needs an Entra role such as Security Reader or Global Reader, through
-  Maester's Azure connection).
+  Maester's Azure connection), or the tenant offers none of the required categories.
+
+**Fixed Dec 14, 2026 (issue #114):** when every required category is *Not offered*, the check now skips instead of passing.
 
 Frameworks: MCSB v2 AI-6 (monitoring and detection); Five Eyes Careful Adoption of Agentic AI (logging); NIST
 800-53 AU-6.
@@ -1680,8 +1692,10 @@ don't return them. A policy with egress rules fails (Medium) when:
 Microsoft documents `Enforced` and `Deny` as the defaults when the values are omitted, and says a GET always returns
 the effective values, so a missing value counts as the default. Policies without `egressPolicy` are counted in a note:
 most RAI policies only filter model content. Accounts whose policies can't be read are named in a note; if none can
-be read (no Reader role, or a region or cloud without api-version `2026-09-01`), the test skips. No accounts, or no
-policy with egress rules, is a pass.
+be read (no Reader role, or a region or cloud without api-version `2026-09-01`), the test skips. No policy with
+egress rules is a pass. Skips when no account is visible.
+
+**Fixed Dec 14, 2026 (issue #114):** when no account is visible, the check now skips instead of passing. Azure returns the same empty list when there are no accounts and when Maester has no role on the subscriptions.
 
 What it can't see: hosted agents are a Foundry data-plane object (`Microsoft.CognitiveServices.Data/accounts/projects/agents`),
 not an Azure Resource Manager resource, so a hosted agent that uses no RAI policy with egress rules isn't found. The

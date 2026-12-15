@@ -16,7 +16,7 @@ function Test-MPAIGOV1056 {
     Azure defaults a missing mode to Enforced and a missing default action to Deny, so a missing value
     counts as that default. Policies without egress rules are counted for information: most only filter
     model content. Hosted agents themselves can't be read from Azure Resource Manager, so this test can't
-    tell which agents use no egress rules at all. No accounts, or no egress rules, is a pass.
+    tell which agents use no egress rules at all. No egress rules is a pass. Skips when no account is visible.
     .EXAMPLE
     Test-MPAIGOV1056
     .LINK
@@ -53,8 +53,9 @@ function Test-MPAIGOV1056 {
         return $null
     }
     if ($Accounts.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'No Azure OpenAI or Azure AI Services accounts were found in the subscriptions Maester can read.'
-        return $true
+        # An empty list is also what Azure returns to a caller with no role on any subscription.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'No Azure OpenAI or Azure AI Services accounts are visible, so nothing was checked. Either there are none, or Maester has no Reader role on the subscriptions that hold them.'
+        return $null
     }
 
     # One row per account: its RAI policies, or the reason they couldn't be read.
