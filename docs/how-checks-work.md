@@ -242,6 +242,8 @@ failure skips with `Error` instead of reporting a false pass.
 
 ## MP.AIGOV.1011: MCP tool with a destructive or open-world effect should not be in a tenant-wide package
 
+**Fixed Dec 14, 2026 (issue #49):** a tool with no annotations is no longer treated as safe. When `readOnlyHint` isn't `true`, a missing `destructiveHint` or `openWorldHint` counts as `true`, and only an explicit `false` clears it. Copilot Cowork also treats tools without annotations as destructive ([MCP annotation and confirmation management](https://learn.microsoft.com/copilot/cowork/cowork-plugin-development#mcp-annotation-and-confirmation-management)). The Annotation(s) column marks these `(not set)`. Expect new findings for packages with unannotated tools.
+
 **Fixed Dec 14, 2026 (issue #112):** a package whose server definition is missing, empty or an unrecognized shape now counts as not evaluated, so the check doesn't pass on it.
 
 Checks whether any MCP tool with a `destructiveHint` or `openWorldHint` annotation is reachable
@@ -252,7 +254,7 @@ through a package that's available or deployed tenant-wide (`availableTo` indica
 `AgentConnectors`, whose `elements[].definition` (a JSON string) contains
 `toolSource.remoteMcpServer.mcpToolDescription.tools[].annotations`.
 
-A `destructiveHint: true` tool can make an irreversible change; an `openWorldHint: true` tool can
+A tool with `readOnlyHint: true` is reported only for a hint that is explicitly `true`. A `destructiveHint: true` tool can make an irreversible change; an `openWorldHint: true` tool can
 interact with an open-ended, not-fully-enumerable set of external entities. Either one, combined
 with the tool being reachable by everyone in the tenant by default, is materially riskier than the
 same tool scoped to a reviewed pilot group. Detail-call and definition-parse failures are counted

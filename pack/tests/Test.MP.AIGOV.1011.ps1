@@ -13,7 +13,9 @@ function Test-MPAIGOV1011 {
     (destructiveHint, openWorldHint, readOnlyHint, idempotentHint) -- confirmed live (2026-11-06)
     against the test tenant. A tool flagged destructiveHint=true can make an irreversible change; one
     flagged openWorldHint=true can interact with an open-ended, not-fully-enumerable set of external
-    entities. Either property, combined with the tool being reachable by everyone in the tenant by
+    entities. The MCP schema treats a missing destructiveHint or openWorldHint as true, so a tool that
+    doesn't declare readOnlyHint=true is cleared of each only when that hint is explicitly false. A
+    tool with no annotations is reported for both. Either property, combined with the tool being reachable by everyone in the tenant by
     default, is a materially different risk than the same tool scoped to a reviewed pilot group.
     MP.AIGOV.1007 flags tenant-wide custom packages generally; this test narrows to the subset whose
     MCP tools themselves carry a documented high-impact annotation. Reading this endpoint may require
@@ -107,15 +109,20 @@ function Test-MPAIGOV1011 {
                     $PackageHadParseFailure = $true
                 }
 
-                $Tools = @($Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools)
+                $Tools = @($Parsed.toolSource.remoteMcpServer.mcpToolDescription.tools | Where-Object { $null -ne $_ })
                 foreach ($Tool in $Tools) {
-                    $IsDestructive = $Tool.annotations.destructiveHint -eq $true
-                    $IsOpenWorld = $Tool.annotations.openWorldHint -eq $true
+                    # Both hints default to true in the MCP schema. A tool that doesn't say it's read-only
+                    # is cleared only by an explicit false; a missing hint never clears it.
+                    $IsReadOnly = $Tool.annotations.readOnlyHint -eq $true
+                    $DestructiveUnset = $null -eq $Tool.annotations.destructiveHint
+                    $OpenWorldUnset = $null -eq $Tool.annotations.openWorldHint
+                    $IsDestructive = $Tool.annotations.destructiveHint -eq $true -or ($DestructiveUnset -and -not $IsReadOnly)
+                    $IsOpenWorld = $Tool.annotations.openWorldHint -eq $true -or ($OpenWorldUnset -and -not $IsReadOnly)
                     if (-not ($IsDestructive -or $IsOpenWorld)) { continue }
 
                     $Reasons = [System.Collections.Generic.List[string]]::new()
-                    if ($IsDestructive) { $Reasons.Add('destructiveHint') }
-                    if ($IsOpenWorld) { $Reasons.Add('openWorldHint') }
+                    if ($IsDestructive) { $Reasons.Add($(if ($DestructiveUnset) { 'destructiveHint (not set)' } else { 'destructiveHint' })) }
+                    if ($IsOpenWorld) { $Reasons.Add($(if ($OpenWorldUnset) { 'openWorldHint (not set)' } else { 'openWorldHint' })) }
 
                     $RiskyTools.Add([pscustomobject]@{
                         PackageId   = $PackageId
