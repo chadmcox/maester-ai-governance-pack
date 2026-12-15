@@ -54,6 +54,12 @@ function Test-MPAIGOV1058 {
             @{ n = 'Channels'; e = { (@($_.channels) | Where-Object { $_ }) -join ', ' } }
     )
 
+    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. None of the $($Published.Count) published Copilot Studio agent(s) are shared with the entire tenant."
         return $true
@@ -63,6 +69,7 @@ function Test-MPAIGOV1058 {
         "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) shared with the entire tenant."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Authentication', 'Channels'
         'The tenant-wide flag is set even when no administrator approved the sharing.'
+        $Gaps
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Medium'
     return $false

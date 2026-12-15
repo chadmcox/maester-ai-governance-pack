@@ -1725,6 +1725,15 @@ returns a skip token only when `id` is in the output, so more than 1,000 rows co
 environment and agent queries, the AI account queries, `tools/Get-AgentRiskTier.ps1` and MP.AIGOV.1080. Not
 reproduced in a tenant with more than 1,000 rows.
 
+**US government clouds (1057–1065, 1067).** Microsoft's [sovereign cloud table](https://learn.microsoft.com/power-platform/admin/power-platform-inventory#sovereign-clouds)
+says the inventory has no agents on the Microsoft Copilot or Copilot Chat harness and no Agent Builder agents in GCC,
+GCC High or DoD, and no Standard harness agents in DoD. **Fixed Dec 14, 2026 (issue #116):** in those clouds a run with
+no findings is skipped as a partial check that names what wasn't evaluated, and a failing result carries the same note.
+The cloud comes from Maester's `Get-MtTenantContext`. Graph detects GCC High and DoD; it can't tell GCC from
+Commercial, so a GCC tenant must set `"Environment": { "Cloud": "GCC" }` in its Maester config, or the check still
+treats it as Commercial. 1066 reads environments and their settings, which the table lists in every government cloud, so
+it isn't changed. Not run in a sovereign tenant.
+
 Data source facts are from Microsoft Learn: [Copilot Studio agent inventory](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory)
 and [Power Platform inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api).
 

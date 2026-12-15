@@ -10,9 +10,13 @@ BeforeAll {
     # Az.Accounts may not be installed where these tests run, so Mock needs a command to replace.
     if (-not (Get-Command Get-AzAccessToken -ErrorAction SilentlyContinue)) { function Get-AzAccessToken { param($ResourceUrl) } }
 
-    function Set-Inventory([object[]]$Environments, [object[]]$Agents) {
+    if (-not (Get-Command Get-MtTenantContext -ErrorAction SilentlyContinue)) { function Get-MtTenantContext { param($Service, $Environment) } }
+
+    function Set-Inventory([object[]]$Environments, [object[]]$Agents, [string]$Cloud = 'Commercial') {
         $script:Envs = $Environments
         $script:Bots = $Agents
+        $script:Cloud = $Cloud
+        Mock Get-MtTenantContext { [pscustomobject]@{ Cloud = $script:Cloud } }
         Mock Invoke-MtAzureResourceGraphRequest {
             if ($Query -match 'powerplatform/environments') { return $script:Envs }
             if ($Query -match 'copilotstudio/agents') { return $script:Bots }
@@ -266,5 +270,44 @@ Describe 'Test-MPAIGOV1067' {
     It 'ignores drafts' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -Identity '')
         Test-MPAIGOV1067 | Should -Be $true
+    }
+}
+
+Describe 'US government clouds (1061-1067, issue #116)' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        Mock Invoke-MtGraphRequest { @{ id = 'x'; accountEnabled = $true } }
+    }
+
+    It 'skips <Name> as partial in GCC High when there are no findings' -ForEach @(
+        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } }, 
+        @{ Name = '1062'; Run = { Test-MPAIGOV1062 } }, 
+        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } }, 
+        @{ Name = '1064'; Run = { Test-MPAIGOV1064 } }, 
+        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } }, 
+        @{ Name = '1067'; Run = { Test-MPAIGOV1067 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a') -Cloud 'GCCHigh'
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'Agent Builder' }
+    }
+
+    It 'skips <Name> in DoD instead of saying there are no agents' -ForEach @(
+        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } }, 
+        @{ Name = '1062'; Run = { Test-MPAIGOV1062 } }, 
+        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } }, 
+        @{ Name = '1064'; Run = { Test-MPAIGOV1064 } }, 
+        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } }, 
+        @{ Name = '1067'; Run = { Test-MPAIGOV1067 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @() -Cloud 'DoD'
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'In DoD' }
+    }
+
+    It 'still fails in GCC High and names what was left out' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a' -Owner '') -Cloud 'GCCHigh'
+        Test-MPAIGOV1061 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No owner' -and $Result -match 'weren''t evaluated' }
     }
 }

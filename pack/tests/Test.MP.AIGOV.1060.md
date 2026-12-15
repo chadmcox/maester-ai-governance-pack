@@ -1,5 +1,7 @@
 The default environment is open to every licensed user, and an unmanaged environment doesn't get Power Platform's governance controls such as sharing limits and usage insights. Agents that run there are the hardest to govern.
 
+In GCC and GCC High the inventory leaves out some agent types, and in DoD it has none, so the check doesn't pass there: with no findings it's skipped as a partial check. Set `Environment.Cloud` to `GCC` in your Maester config for a GCC tenant.
+
 #### Remediation action
 
 Move production agents to a dedicated environment, turn on **Managed Environments** for it, and put it in an environment group that carries your rules (sharing limits, data policies, maker welcome content). Keep the default environment for personal productivity only, and set up a data policy that blocks risky connectors there.

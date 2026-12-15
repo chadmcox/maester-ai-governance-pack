@@ -58,6 +58,12 @@ function Test-MPAIGOV1057 {
             @{ n = 'Channels'; e = { (@($_.channels) | Where-Object { $_ }) -join ', ' } }
     )
 
+    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. None of the $($Published.Count) published Copilot Studio agent(s) allow access without authentication."
         return $true
@@ -67,6 +73,7 @@ function Test-MPAIGOV1057 {
         "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) with authentication set to None."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Last published', 'Channels'
         'Owner is an Entra object ID. The inventory reflects the published version of each agent.'
+        $Gaps
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'High'
     return $false

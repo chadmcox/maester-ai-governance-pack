@@ -9,9 +9,13 @@ BeforeAll {
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1060.ps1"
 
     # Mocks Azure Resource Graph: one list for the environments query, one for the agents query.
-    function Set-Inventory([object[]]$Environments, [object[]]$Agents) {
+    if (-not (Get-Command Get-MtTenantContext -ErrorAction SilentlyContinue)) { function Get-MtTenantContext { param($Service, $Environment) } }
+
+    function Set-Inventory([object[]]$Environments, [object[]]$Agents, [string]$Cloud = 'Commercial') {
         $script:Envs = $Environments
         $script:Bots = $Agents
+        $script:Cloud = $Cloud
+        Mock Get-MtTenantContext { [pscustomobject]@{ Cloud = $script:Cloud } }
         Mock Invoke-MtAzureResourceGraphRequest {
             if ($Query -match 'powerplatform/environments') { return $script:Envs }
             if ($Query -match 'copilotstudio/agents') { return $script:Bots }
@@ -148,5 +152,37 @@ Describe 'Test-MPAIGOV1060' {
     It 'does not flag an environment with no isManaged value' {
         Set-Inventory -Environments @(New-Env 'e1' -Managed $null) -Agents @(New-Agent 'a')
         Test-MPAIGOV1060 | Should -Be $true
+    }
+}
+
+Describe 'US government clouds (1057-1060, issue #116)' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'skips <Name> as partial in GCC High when there are no findings' -ForEach @(
+        @{ Name = '1057'; Run = { Test-MPAIGOV1057 } }, 
+        @{ Name = '1058'; Run = { Test-MPAIGOV1058 } }, 
+        @{ Name = '1059'; Run = { Test-MPAIGOV1059 } }, 
+        @{ Name = '1060'; Run = { Test-MPAIGOV1060 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a') -Cloud 'GCCHigh'
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'Agent Builder' }
+    }
+
+    It 'skips <Name> in DoD with a reason' -ForEach @(
+        @{ Name = '1057'; Run = { Test-MPAIGOV1057 } }, 
+        @{ Name = '1058'; Run = { Test-MPAIGOV1058 } }, 
+        @{ Name = '1059'; Run = { Test-MPAIGOV1059 } }, 
+        @{ Name = '1060'; Run = { Test-MPAIGOV1060 } }
+    ) {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @() -Cloud 'DoD'
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'In DoD' }
+    }
+
+    It 'still fails in GCC and names what was left out' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'open' -Auth 'None') -Cloud 'GCC'
+        Test-MPAIGOV1057 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'open' -and $Result -match 'In GCC the Power Platform inventory' }
     }
 }

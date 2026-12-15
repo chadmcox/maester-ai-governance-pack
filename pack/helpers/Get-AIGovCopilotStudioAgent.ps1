@@ -16,6 +16,11 @@ function Get-AIGovCopilotStudioAgent {
 
     The inventory describes the published version of each agent, refreshes within about 20 minutes, and
     leaves out V1 (Power Virtual Agents) agents. Several agent fields are preview in the schema.
+
+    US government clouds leave out whole agent types. CoverageGap says which ones, from the cloud in
+    Get-MtTenantContext, and is $null elsewhere; callers must not pass while it is set. Graph can't tell
+    GCC from Commercial, so a GCC tenant is only recognized when Environment.Cloud is GCC in the Maester
+    config.
     .EXAMPLE
     $Inventory = Get-AIGovCopilotStudioAgent
     #>
@@ -48,8 +53,18 @@ PowerPlatformResources
 '@
     $Agents = @(Invoke-MtAzureResourceGraphRequest -Query $AgentQuery | Where-Object { $null -ne $_ })
 
+    $Cloud = try { [string](Get-MtTenantContext -Service Graph).Cloud } catch { Write-Verbose "Couldn't read the tenant context: $($_.Exception.Message)" }
+    # https://learn.microsoft.com/power-platform/admin/power-platform-inventory#sovereign-clouds
+    $CoverageGap = switch ($Cloud) {
+        { $_ -in 'GCC', 'GCCHigh' } {
+            "In $Cloud the Power Platform inventory leaves out agents on the Microsoft Copilot and Copilot Chat harnesses and agents created in Microsoft 365 Copilot Agent Builder, so those weren't evaluated."
+        }
+        'DoD' { 'In DoD the Power Platform inventory includes no agents (Standard, Microsoft Copilot or Copilot Chat harness, or Agent Builder), so agents weren''t evaluated.' }
+    }
+
     [pscustomobject]@{
         Agents       = $Agents
         Environments = $Environments
+        CoverageGap  = $CoverageGap
     }
 }

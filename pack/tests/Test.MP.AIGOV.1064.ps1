@@ -59,6 +59,12 @@ function Test-MPAIGOV1064 {
         }
     )
 
+    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. Every environment that hosts a published Copilot Studio agent ($($Published.Count) agent(s)) belongs to an environment group."
         return $true
@@ -67,6 +73,7 @@ function Test-MPAIGOV1064 {
     $Result = @(
         "Found $($Findings.Count) environment(s) that host published Copilot Studio agents but belong to no environment group."
         $Findings | Sort-Object Environment | ConvertTo-AIGovMarkdownTable -Property 'Environment', 'Type', 'Managed', 'Published agents'
+        $Gaps
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Low'
     return $false

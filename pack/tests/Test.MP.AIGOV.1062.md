@@ -1,5 +1,7 @@
 Each channel an agent is published to is another way in. A custom website, an app or a third-party messaging channel can reach users outside your normal controls, and those channels are easier to expose by accident.
 
+In GCC and GCC High the inventory leaves out some agent types, and in DoD it has none, so the check doesn't pass there: with no findings it's skipped as a partial check. Set `Environment.Cloud` to `GCC` in your Maester config for a GCC tenant.
+
 #### Remediation action
 
 For each listed agent, confirm with the owner that the channel is needed. If it is, add the channel to the `AIGOV.ApprovedAgentChannels` setting. If not, remove it in Copilot Studio under **Channels**. To stop makers from using a channel at all, set **Agent access channels** (or a data policy for the channel's Copilot Studio connector) for the environment or environment group.

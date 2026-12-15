@@ -1,5 +1,7 @@
 An agent that answers from the public web can repeat content you don't control, and what users type is sent out to a search service. For an internal agent that is meant to answer only from company content, that is usually unintended.
 
+In GCC and GCC High the inventory leaves out some agent types, and in DoD it has none, so the check doesn't pass there: with no findings it's skipped as a partial check. Set `Environment.Cloud` to `GCC` in your Maester config for a GCC tenant.
+
 #### Remediation action
 
 For each listed agent, open **Knowledge** in Copilot Studio and turn off **Web search** unless the agent is meant to use it. If it is meant to, add its **Agent ID** from the result to `AIGOV.ApprovedWebSearchAgents` in `maester-config.json`. To stop the capability for a whole environment, an administrator can turn off the public data source (Bing) for it in the Power Platform admin center.

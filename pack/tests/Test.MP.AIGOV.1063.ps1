@@ -58,6 +58,12 @@ function Test-MPAIGOV1063 {
             @{ n = 'Last published'; e = { $_.lastPublishedAt } }
     )
 
+    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. None of the $($InProduction.Count) published Copilot Studio agent(s) in Production environments are unmanaged."
         return $true
@@ -66,6 +72,7 @@ function Test-MPAIGOV1063 {
     $Result = @(
         "Found $($Findings.Count) of $($InProduction.Count) published Copilot Studio agent(s) in Production environments that aren't part of a managed solution."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Last published'
+        $Gaps
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Low'
     return $false

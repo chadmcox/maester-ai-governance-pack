@@ -68,6 +68,12 @@ function Test-MPAIGOV1065 {
     )
 
     $ApprovedCount = $WebSearch.Count - $Findings.Count
+    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         $Pass = if ($ApprovedCount -gt 0) {
             "Well done. $ApprovedCount of $($Published.Count) published Copilot Studio agent(s) use public web search, and all of them are listed in AIGOV.ApprovedWebSearchAgents."
@@ -82,6 +88,7 @@ function Test-MPAIGOV1065 {
         "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) with public web search turned on and not approved. Approved agents using web search: $ApprovedCount."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Agent ID', 'Environment', 'Owner', 'Authentication'
         'Turn web search off, or add the agent ID to AIGOV.ApprovedWebSearchAgents if the agent is meant to answer from the public web.'
+        $Gaps
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Low'
     return $false

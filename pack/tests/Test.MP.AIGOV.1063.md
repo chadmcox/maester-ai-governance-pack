@@ -1,5 +1,7 @@
 An agent edited directly in Production has no review step between a change and its users, and nothing to roll back to. Managed solutions are the way Microsoft's guidance keeps production changes reviewed and repeatable.
 
+In GCC and GCC High the inventory leaves out some agent types, and in DoD it has none, so the check doesn't pass there: with no findings it's skipped as a partial check. Set `Environment.Cloud` to `GCC` in your Maester config for a GCC tenant.
+
 #### Remediation action
 
 Build and change agents in a development environment, add them to a solution, export it as managed, and import it into test and then Production, ideally through a pipeline with an approval step. Then remove the unmanaged copy from Production.

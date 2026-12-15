@@ -70,6 +70,12 @@ function Test-MPAIGOV1059 {
         }
     )
 
+    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. None of the $($Published.Count) published Copilot Studio agent(s) run connector operations on a maker-supplied connection."
         return $true
@@ -79,6 +85,7 @@ function Test-MPAIGOV1059 {
         "Found $($Findings.Count) of $($Published.Count) published Copilot Studio agent(s) with connector operations that run on the maker's connection."
         $Findings | Sort-Object Environment, Agent | ConvertTo-AIGovMarkdownTable -Property 'Agent', 'Environment', 'Owner', 'Connectors', 'Operations'
         'This is a review list, not proof of a misconfiguration: maker connections are sometimes intended, for example a shared service account.'
+        $Gaps
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Medium'
     return $false
