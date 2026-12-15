@@ -513,7 +513,7 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 
 | Area | Topic | Tests | Coverage | What isn't covered |
 |---|---|---|---|---|
-| IdentityOwnership | Named owners and sponsors | 1004, 1024, 1036, 1061 | Partial | No record that separates a business owner from an executive sponsor |
+| IdentityOwnership | Named owners and sponsors | 1004, 1024, 1036, 1061, 1087 | Partial | No record that separates a business owner from an executive sponsor |
 | IdentityOwnership | Agent identities | 1005, 1009, 1035, 1037, 1059, 1067, 1075, 1076 | Covered | |
 | AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069, 1074, 1077, 1078, 1079, 1080, 1084† | Covered | |
 | AccessControl | Periodic access reviews | 1070 | Partial | Reviewers, recurrence and applied decisions aren't judged; MCP and resource-based access isn't covered |
@@ -544,6 +544,7 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | No Azure Policy limiting Foundry agent kinds or tools | `MP.AIGOV.1084` | ARM policy assignments | not checked | Built, not yet validated |
 | Agent identity non-compliant with the lifecycle policy and still enabled | `MP.AIGOV.1085` | Graph beta `agentIdentity` | not checked | Built, not yet validated |
 | Active Entra health alert for Agent ID sign-in failures | `MP.AIGOV.1086` | Graph beta `reports/healthMonitoring/alerts` | not checked | Built, not yet validated |
+| Tenant-built agent or tool package with no active owner (none listed, or all disabled or deleted), added Dec 14, 2026 | `MP.AIGOV.1087` | Graph v1.0 package catalog and package detail `owners`; users; groups | `MT.1122` covers Copilot Studio agents in Dataverse only | Built, not yet validated |
 | Suggested risk tier per agent, for manual classification | `tools/Get-AgentRiskTier.ps1` (information only) | Package catalog; Power Platform inventory; Defender local agents | none found | Built; run live Dec 4, 2026 (some signals not seen) |
 | Usage per tenant-built agent alongside spending policies | `tools/Get-AgentUsageReport.ps1` (information only; per-agent caps not checked) | Package detail; beta spending policies | none found | Built; run live Dec 4, 2026 |
 

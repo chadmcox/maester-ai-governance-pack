@@ -2171,6 +2171,41 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - Adjacent to the "Entra diagnostic categories" gap: it doesn't tell you whether the agent logs are exported (`MP.AIGOV.1054` does).
 - **Maester core overlap:** adjacent only. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for health monitoring and Agent ID terms. No core test calls `reports/healthMonitoring`. [`MT.1284`](https://maester.dev/docs/tests/MT.1284) and [`MT.1285`](https://maester.dev/docs/tests/MT.1285) check risky agents in Entra ID Protection, and `MT.1181` checks for a Conditional Access policy that blocks high agent risk. Those are a different signal. Open core PRs weren't checked.
 
+<a id="mp-aigov-1087"></a>
+
+## MP.AIGOV.1087: Copilot agent packages should have an active owner
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Microsoft's List packages examples don't show `owners`, so this check reads it from each package's detail call. A live run should confirm that the detail call returns `owners` (including an empty list for a package with no owner).
+
+**Reads** (`v1.0`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Package catalog, agents and tools | `GET /copilot/admin/catalog/packages`, then the same call with `$filter=elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')` (see [How the package catalog is listed](#catalog-listing)) | [List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list) |
+| Owners of each package in scope | `GET /copilot/admin/catalog/packages/{id}`, property `owners` (`resourceId`, `resourceType` user or group) | [Get Copilot package details](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackagedetail-get), [packageAccessEntity](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/packageaccessentity) |
+| Each user owner, once | `GET /users/{id}?$select=id,accountEnabled` | [Get user](https://learn.microsoft.com/graph/api/user-get?view=graph-rest-1.0) |
+| Each group owner, once | `GET /groups/{id}?$select=id` | [Get group](https://learn.microsoft.com/graph/api/group-get?view=graph-rest-1.0) |
+
+**Scope:** tenant-built packages (`type` custom or shared) that users can reach. Packages from Microsoft or other vendors are left out. Blocked packages and packages allowed for no one are skipped, and the result says how many.
+
+**Rules**
+
+- An owner is active when it is a user that exists and whose `accountEnabled` isn't false, or a group that exists. A 404 counts as deleted.
+- **Medium:** a package with an empty `owners` list ("no owner listed").
+- **Medium:** a package whose owners are all disabled or deleted.
+- A package counts as unread when its detail call fails, when the detail doesn't return the `owners` property at all, or when an owner can't be read and no other owner is active. An owner with a `resourceType` other than user or group counts as unread.
+- Skips as not authorized on a 403 from the catalog, with an error when no package can be read, and as a partial check when nothing is found but some packages or owners couldn't be read. It never passes on data it couldn't read.
+
+**Permissions:** `CopilotPackages.Read.All`, `User.Read.All`, `GroupMember.Read.All`. The package catalog may need a Microsoft Agent 365 license.
+
+**Limits**
+
+- One detail call per package in scope, so this test is marked long-running.
+- A group owner counts as active if the group exists, even with no members.
+- The admin center's **Agents without owners** view counts owners who were deleted. This check also counts owners who are disabled and not yet deleted.
+- **Maester core overlap:** none. Searched Maester core main on GitHub on Dec 14, 2026 for `catalog/packages`, `copilot/admin/catalog`, `copilotPackage` and package owners. No core test reads the package catalog; the only hit was the Zero Trust Assessment pack's permission list. [`MT.1122`](https://maester.dev/docs/tests/MT.1122) checks orphaned owners of Copilot Studio agents in Dataverse, as does `MP.AIGOV.1061` in this pack. This check covers the package catalog, which also holds Agent Builder agents and MCP server and skill packages. Open core PRs couldn't be read.
+
 ## Information-only reports
 
 | Field | Source | Status |
@@ -2199,7 +2234,7 @@ Live, Dec 4, 2026 (one test tenant, read-only):
 
 An unfiltered `GET copilot/admin/catalog/packages` returns only titles that contain an agent ([List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list)). On a test tenant (2026-12-04), 481 packages came back only from `?$filter=elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')`, including MCP servers published by the organization.
 
-Since pack 0.20.0, `MP.AIGOV.1002`, `1007`, `1008`, `1010`, `1011`, `1012`, `1016`, `1020`, `1021`, `1038`, `1039`, `1070` and `1071` make both calls. Expect findings these checks didn't report before, and a new baseline entry for each tool `MP.AIGOV.1038` now sees. Validation notes dated before 2026-12-04 in the sections above were made with the unfiltered list only.
+Since pack 0.20.0, `MP.AIGOV.1002`, `1007`, `1008`, `1010`, `1011`, `1012`, `1016`, `1020`, `1021`, `1038`, `1039`, `1070` and `1071` make both calls. `1087` (added in 0.24.0) does too. Expect findings these checks didn't report before, and a new baseline entry for each tool `MP.AIGOV.1038` now sees. Validation notes dated before 2026-12-04 in the sections above were made with the unfiltered list only.
 
 Live comparison, 2026-12-04, one test tenant (before → after the second call):
 
