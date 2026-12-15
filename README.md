@@ -134,10 +134,11 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1084 | Subscriptions with Foundry accounts should assign an Azure Policy that limits agent kinds or tools | Preview | Not yet validated, Azure |
 | MP.AIGOV.1085 | Agent identities that fail the lifecycle policy should not stay enabled | Preview | Not yet validated, Graph |
 | MP.AIGOV.1086 | There should be no active Microsoft Entra health alerts for Agent ID sign-in failures | Preview | Not yet validated, Graph |
+| MP.AIGOV.1087 | Copilot agent packages should have an active owner | Preview | Not yet validated, Graph |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
-**Scope of the connector checks.** MP.AIGOV.1007, 1008, 1010, 1011, 1016, 1038 and 1039 only report on catalog
+**Scope of the connector checks.** MP.AIGOV.1007, 1008, 1010, 1011, 1016, 1038, 1039 and 1087 only report on catalog
 packages users can reach: a package that is blocked (`isBlocked`) or allowed for no one
 (`availableTo = allowedForNone`) is skipped, and the result says how many were skipped. MP.AIGOV.1033
 does the same for synced Copilot connectors, covering only connections in the `ready` or
