@@ -1334,6 +1334,11 @@ Cloud AI plan (`Microsoft.Security/pricings/AI`). An account fails (Medium) when
 - `publicNetworkAccess` is `Enabled` and `networkAcls.defaultAction` isn't `Deny`;
 - the subscription's Defender for AI Services plan isn't `Standard`.
 
+**Fixed Dec 14, 2026 (issue #54):** a plan that can't be read (401, 403 or an error) used to be reported as Defender off.
+It's now noted as unread, and when nothing else is found the check skips as a partial check. Only the subscription plan is
+read: Microsoft's [Pricings - Get](https://learn.microsoft.com/rest/api/defenderforcloud/pricings/get) reference supports resource-level
+reads only for virtual machines, scale sets and Arc machines.
+
 Skips when no account is visible. Azure Policy may already enforce these settings; the pack's other Azure checks cover
 deployments, logs, hosted-agent egress and agent role assignments.
 

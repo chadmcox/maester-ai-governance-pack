@@ -35,6 +35,28 @@ Describe 'Test-MPAIGOV1045' {
         Test-MPAIGOV1045 | Should -Be $true
     }
 
+    It 'skips instead of reporting Defender off when the plan read is denied (issue #54)' {
+        Mock Invoke-MtAzureResourceGraphRequest { @(@{ name = 'aoai1'; kind = 'OpenAI'; subscriptionId = 's1'; resourceGroup = 'rg'; disableLocalAuth = $true; publicNetworkAccess = 'Disabled'; defaultAction = '' }) }
+        Mock Invoke-MtAzureRequest { $null }
+        Test-MPAIGOV1045 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 's1' }
+    }
+
+    It 'skips when the plan read returns an error body or throws' {
+        Mock Invoke-MtAzureResourceGraphRequest { @(@{ name = 'aoai1'; kind = 'OpenAI'; subscriptionId = 's1'; resourceGroup = 'rg'; disableLocalAuth = $true; publicNetworkAccess = 'Disabled'; defaultAction = '' }) }
+        Mock Invoke-MtAzureRequest { @{ error = @{ code = 'TooManyRequests' } } }
+        Test-MPAIGOV1045 | Should -BeNullOrEmpty
+        Mock Invoke-MtAzureRequest { throw 'boom' }
+        Test-MPAIGOV1045 | Should -BeNullOrEmpty
+    }
+
+    It 'still fails for account settings when the plan is unread, without calling Defender off' {
+        Mock Invoke-MtAzureResourceGraphRequest { @(@{ name = 'aoai2'; kind = 'OpenAI'; subscriptionId = 's2'; resourceGroup = 'rg'; disableLocalAuth = $false; publicNetworkAccess = 'Disabled'; defaultAction = '' }) }
+        Mock Invoke-MtAzureRequest { $null }
+        Test-MPAIGOV1045 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'key auth allowed' -and $Result -notmatch 'Services off' -and $Result -match "Couldn't read the Defender" }
+    }
+
     It 'skips when Resource Graph fails' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
         Test-MPAIGOV1045 | Should -BeNullOrEmpty
