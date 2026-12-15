@@ -40,6 +40,21 @@ Describe 'Test-MPAIGOV1010 allowlist' {
         Test-MPAIGOV1010 | Should -BeTrue
     }
 
+    It 'skips NotAuthorized, not passes, when the catalog cannot be read' {
+        Mock Invoke-MtGraphRequest { throw '403 Forbidden' }
+        Test-MPAIGOV1010 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+    }
+
+    It 'skips, not passes, when a server definition cannot be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @([pscustomobject]@{ id = 'p1'; displayName = 'Mcp'; elementTypes = @('MCPServers'); availableTo = 'allowedForAll' }))
+            , @('^copilot/admin/catalog/packages/p1$', 'throw:429 Too Many Requests')
+        )
+        Test-MPAIGOV1010 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+    }
+
     It 'passes a host the tenant allows' {
         Set-UrlRoute 'https://x.azurewebsites.net/mcp'
         Test-MPAIGOV1010 -AllowedHosts 'x.azurewebsites.net' | Should -BeTrue
