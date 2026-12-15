@@ -2022,6 +2022,8 @@ Looks up each distinct `ownerId` of published agents in Microsoft Graph (`users/
 
 Compares each published agent's `channels` (preview field, display names) with `AIGOV.ApprovedAgentChannels` (default: Teams, SharePoint, Microsoft 365 Copilot; wildcards allowed). The default list is my recommendation, not a Microsoft baseline. Channel names other than Teams, SharePoint and `Direct Line Channels` haven't been seen live, so an unexpected name needs a decision from you. An empty list skips.
 
+**Fixed Dec 14, 2026:** a published agent with null or empty `channels` counted as approved. The [inventory documentation](https://learn.microsoft.com/microsoft-copilot-studio/admin-agent-inventory) doesn't say empty means no channel, so it now makes the check skip as a partial check when nothing else is found.
+
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for one agent published to `Direct Line Channels`.
 
@@ -2267,7 +2269,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - A guardrail is in ACS format when `properties.format` is `ACS`. Its manifest is `properties.acs`, and `intervention_points` holds one binding per point it checks.
 - **Medium:** an ACS guardrail has no `pre_tool_call` binding (tool call arguments aren't checked), no `post_tool_call` binding (tool results aren't checked), or no manifest in the response.
 - Guardrails with no format, or the older content-filter format, are counted in a note and not judged.
-- Accounts whose policies can't be read are named in a note. When none can be read (no Reader role, or a region or cloud without api-version `2026-11-15-preview`), the test skips. No accounts, or no ACS guardrail, is a pass.
+- Accounts whose policies can't be read are named in a note. When none can be read (no Reader role, or a region or cloud without api-version `2026-11-15-preview`), the test skips. No ACS guardrail is a pass. No visible AI account skips.
 
 **Permissions:** Reader on the subscriptions (Azure).
 
@@ -2282,6 +2284,8 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent goal hijack, including injection through tool results) and ASI02; NIST 800-53 SI-10 (information input validation).
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
+**Fixed Dec 14, 2026:** when no AI account is visible the check now skips instead of passing. Azure Resource Graph returns an empty list, not an error, to an identity without Reader.
 
 <a id="mp-aigov-1083"></a>
 
@@ -2306,7 +2310,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - An assignment doesn't count when it is `DoNotEnforce`, has its effect set to `Disabled` (parameter or `overrides`), lists the account or a parent of it in `notScopes`, or applies only to something inside the account. An exclusion inside the account makes it not evaluated. `Audit` counts.
 - **Fixed Dec 14, 2026 (issue #132):** `overrides` and `resourceSelectors` were ignored. An assignment narrowed by [resource selectors](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure#resource-selectors) or a location [override](https://learn.microsoft.com/azure/governance/policy/concepts/assignment-structure#overrides) is now reported as not evaluated, so the check skips when nothing else covers.
 - **Low:** an account with an ACS guardrail and no covering assignment.
-- No accounts, or no ACS guardrail, is a pass. Skips when no RAI policy, or no subscription's assignments, can be read.
+- No ACS guardrail is a pass. No visible AI account skips. Skips when no RAI policy, or no subscription's assignments, can be read.
 
 **Permissions:** Reader on the subscriptions (Azure). Reader includes reading policy assignments.
 
@@ -2318,6 +2322,8 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for Azure Policy and policy assignment terms. Core's Azure tests (`MT.1056`, `MT.1064`, `MT.1065`, `MT.1227`, `MT.1266`, `MT.1271`, `MT.1272`) don't read Azure Policy assignments. Open core PRs weren't checked.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note. This covers both unread RAI policies and unread policy assignments.
+
+**Fixed Dec 14, 2026:** when no AI account is visible the check now skips instead of passing. Azure Resource Graph returns an empty list, not an error, to an identity without Reader.
 
 <a id="mp-aigov-1084"></a>
 
@@ -2338,7 +2344,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - An account is covered when an enforced assignment of at least one of these preview built-ins applies to all of it, at management group, subscription, resource group or account scope: allowed agent kinds (`85455646-5d02-433e-a42d-265151140427`), denied agent kinds (`b6ca2367-8597-4a3f-ab19-48f58d6d9278`), or approved tools (`e7352ad2-6c86-4a07-9573-47f67b557ba8`). Direct assignments and assignments through an initiative count.
 - The same exclusions as `MP.AIGOV.1083`: `DoNotEnforce`, a `Disabled` effect (parameter or override), `notScopes`, scope inside the account. `Audit` counts. A denied agent kinds assignment with an empty `deniedAgentKinds` doesn't count. Assignments limited by resource selectors or a location override are reported as not evaluated (issue #132, Dec 14, 2026).
 - **Low:** a Foundry account with no covering assignment. Plain Azure OpenAI accounts don't have Foundry agents and aren't counted.
-- No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
+- Visible AI accounts but no Foundry account is a pass. No visible AI account skips. Skips when no subscription's assignments can be read.
 
 **Fixed Dec 14, 2026 (issue #51):** coverage was judged per subscription, so an assignment at the account scope, which [Microsoft recommends for the tools policy](https://learn.microsoft.com/azure/foundry/control-plane/govern-tools#assign-an-azure-policy-for-tools), was reported as a finding. It's now judged per account (also in `MP.AIGOV.1083`), `notScopes` is honored at resource group and account level, and an empty denied agent kinds list no longer counts.
 
@@ -2352,6 +2358,8 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026, same terms as `MP.AIGOV.1083`. No core test reads Foundry agent kind or tool policies. Open core PRs weren't checked.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
+**Fixed Dec 14, 2026:** when no AI account is visible the check now skips instead of passing. Azure Resource Graph returns an empty list, not an error, to an identity without Reader.
 
 <a id="mp-aigov-1085"></a>
 

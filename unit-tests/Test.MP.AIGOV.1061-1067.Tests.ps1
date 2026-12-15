@@ -128,9 +128,14 @@ Describe 'Test-MPAIGOV1062' {
         Test-MPAIGOV1062 -ApprovedChannels @() | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
     }
-    It 'ignores draft agents and agents with no channels' {
-        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'draft' -Published '' -Channels @('Facebook')), (New-Agent 'none' -Channels @()))
+    It 'ignores draft agents' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'draft' -Published '' -Channels @('Facebook')), (New-Agent 'a'))
         Test-MPAIGOV1062 | Should -Be $true
+    }
+    It 'skips as partial when a published agent has <Case> channels' -ForEach @{ Case = 'null'; Value = $null }, @{ Case = 'empty'; Value = @() } {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'none' -Channels $Value)
+        Test-MPAIGOV1062 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'no channels' }
     }
 }
 

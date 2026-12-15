@@ -51,9 +51,10 @@ Describe 'Test-MPAIGOV1082' {
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1')) }
     }
 
-    It 'passes when there are no AI accounts' {
+    It 'skips, not passes, when no AI account is visible' {
         Mock Invoke-MtAzureResourceGraphRequest { @() }
-        Test-MPAIGOV1082 | Should -Be $true
+        Test-MPAIGOV1082 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'account is visible' }
     }
 
     It 'reads RAI policies with api-version 2026-11-15-preview' {
@@ -122,9 +123,10 @@ Describe 'Test-MPAIGOV1083' {
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1' 's1'), (New-Account 'a2' 's2')) }
     }
 
-    It 'passes when there are no AI accounts' {
+    It 'skips, not passes, when no AI account is visible' {
         Mock Invoke-MtAzureResourceGraphRequest { @() }
-        Test-MPAIGOV1083 | Should -Be $true
+        Test-MPAIGOV1083 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'account is visible' }
     }
 
     It 'passes without reading policy assignments when no guardrail is in ACS format' {
@@ -189,6 +191,11 @@ Describe 'Test-MPAIGOV1084' {
     It 'passes when there are no Foundry accounts, ignoring plain Azure OpenAI accounts' {
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'oai1' 's2' 'OpenAI')) }
         Test-MPAIGOV1084 | Should -Be $true
+    }
+    It 'skips, not passes, when no AI account is visible' {
+        Mock Invoke-MtAzureResourceGraphRequest { @() }
+        Test-MPAIGOV1084 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'account is visible' }
     }
 
     It 'passes when an agent kinds or tools policy is assigned' {

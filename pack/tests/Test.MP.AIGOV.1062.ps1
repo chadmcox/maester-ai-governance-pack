@@ -9,7 +9,8 @@ function Test-MPAIGOV1062 {
     default list is Teams, SharePoint and Microsoft 365 Copilot; add any other channel you accept, such as
     "Direct Line Channels" for a custom website or app. Channel display names beyond Teams, SharePoint and
     Direct Line Channels have not been seen live, so a name that doesn't match is listed for you to approve
-    or remove. An empty list skips the test. No published agents is a pass.
+    or remove. A published agent with no channels in the inventory can't be judged, so the test skips as a
+    partial check when nothing else is found. An empty list skips the test. No published agents is a pass.
     .PARAMETER ApprovedChannels
     Channel names agents may be published to. Wildcards allowed.
     .EXAMPLE
@@ -61,9 +62,12 @@ function Test-MPAIGOV1062 {
     foreach ($Environment in $Inventory.Environments) { $EnvironmentNames[[string]$Environment.environmentId] = [string]$Environment.environmentName }
     $Published = @($Inventory.Agents | Where-Object { [string]$_.lastPublishedAt })
 
+    $NoChannels = [System.Collections.Generic.List[string]]::new()
     $Findings = @(
         foreach ($Agent in $Published) {
             $Channels = @($Agent.channels | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { [string]$_ })
+            # Learn doesn't say an empty value means the agent has no channel.
+            if ($Channels.Count -eq 0) { $NoChannels.Add((ConvertTo-AIGovMarkdownCell -Text $Agent.displayName)) }
             $Unapproved = @($Channels | Where-Object { $Name = $_; -not @($ApprovedChannels | Where-Object { $Name -like $_ }) })
             if ($Unapproved.Count -gt 0) {
                 $Agent | Select-Object `
@@ -75,7 +79,8 @@ function Test-MPAIGOV1062 {
         }
     )
 
-    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    $ChannelNote = if ($NoChannels.Count -gt 0) { "The inventory returned no channels for $($NoChannels.Count) published agent(s), so they couldn't be checked: $($NoChannels -join ', ')." }
+    $Gaps = @($ChannelNote, $Inventory.CoverageGap | Where-Object { $_ })
     if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
         return $null
