@@ -23,7 +23,7 @@ function Test-MPAIGOV1003 {
         Area         = 'ai',
         ResourceType = 'Agent',
         Severity     = 'Low',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',
@@ -37,7 +37,7 @@ function Test-MPAIGOV1003 {
         Write-Verbose 'Reading the Copilot package catalog, then each package detail, for direct user assignments.'
         # Blocked packages and packages allowed for no one can't be used, so they're out of scope.
         $Packages = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' -Select @('id', 'displayName', 'availableTo', 'isBlocked') |
+            Get-AIGovCatalogPackage -Select @('id', 'displayName', 'availableTo', 'isBlocked') |
                 Where-Object { $_ -and (Test-AIGovPackageUserAccessible -Package $_) }
         )
     } catch {
@@ -120,8 +120,7 @@ function Test-MPAIGOV1003 {
     foreach ($Item in $DirectAssignments) {
         $DisplayName = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($DisplayName)) { $DisplayName = '(unnamed)' }
-        $DisplayName = [System.Net.WebUtility]::HtmlEncode($DisplayName) -replace '\|', '&#124;'
-        $DisplayName = $DisplayName -replace "`r?`n", ' '
+        $DisplayName = ConvertTo-AIGovMarkdownCell -Text $DisplayName
         $Result += "`n| $($Item.PackageId) | $DisplayName | $($Item.UserCount) |"
     }
 

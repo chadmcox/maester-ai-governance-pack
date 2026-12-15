@@ -31,7 +31,7 @@ function Test-MPAIGOV1074 {
         ResourceType = 'Application',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6(5)',
-        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:User.Read.All', 'Graph:Application:AuditLog.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:User.Read.All', 'Graph:Scope:AuditLog.Read.All', 'Graph:Scope:AgentIdentityBlueprint.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',

@@ -57,6 +57,24 @@ Describe 'Get-AgentRiskTier' {
         $Rows['blocked'].ReachesEveryone | Should -BeFalse
     }
 
+    It 'treats <Provider> <Shared> as maker credentials: <Maker>, not read: <NotRead>' -ForEach @(
+        @{ Provider = 'Unknown value'; Shared = ''; Maker = $true; NotRead = $false }
+        @{ Provider = ''; Shared = 'conn-1'; Maker = $true; NotRead = $false }
+        @{ Provider = 'End user'; Shared = ''; Maker = $false; NotRead = $false }
+        @{ Provider = 'User'; Shared = ''; Maker = $false; NotRead = $false }
+        @{ Provider = ''; Shared = ''; Maker = $false; NotRead = $true }
+    ) {
+        $FixtureProvider = $Provider
+        $FixtureShared = $Shared
+        Mock Invoke-MtAzureResourceGraphRequest {
+            [pscustomobject]@{ entraAgentId = 'id-data'; orchestration = 'Classic'; webSearch = $false
+                connectors = @([pscustomobject]@{ connectorId = 'c'; operations = @([pscustomobject]@{ isEnabled = $true; connectionProvider = $FixtureProvider; connectionIdSharedByMaker = $FixtureShared }) }) }
+        }
+        $Row = @(& $Tool) | Where-Object PackageId -EQ 'data'
+        ($Row.Data -match 'maker credentials') | Should -Be $Maker
+        ($Row.NotRead -match 'connection provider') | Should -Be $NotRead
+    }
+
     It 'never says Low when the inventory cannot be read' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'no access' }
         $Rows = @(& $Tool)

@@ -32,7 +32,7 @@ function Test-MPAIGOV1020 {
         Area         = 'ai',
         ResourceType = 'Agent',
         Severity     = 'Medium',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = ('AIGOV.Lifecycle', 'AIGOV.Monitoring'),
         Lifecycle    = 'Preview',
@@ -41,7 +41,8 @@ function Test-MPAIGOV1020 {
     [CmdletBinding()]
     [OutputType([bool])]
     param(
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.StaleAgentDays')]
+        [ValidateRange(1, 3650)]
         [int] $StaleDays = 180
     )
 
@@ -78,6 +79,7 @@ function Test-MPAIGOV1020 {
     $Unused = [System.Collections.Generic.List[pscustomobject]]::new()
     $Unread = 0
     $NoUsage = [System.Collections.Generic.List[string]]::new()
+    $NoModified = 0
     foreach ($Package in $Candidates) {
         try {
             $Detail = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "copilot/admin/catalog/packages/$($Package.id)"
@@ -95,7 +97,9 @@ function Test-MPAIGOV1020 {
         if ($LastUsed -and $LastUsed -ge $Cutoff) { continue }
 
         $Modified = ConvertTo-AIGovUtcDate -Value $(if ($Detail.lastModifiedDateTime) { $Detail.lastModifiedDateTime } else { $Package.lastModifiedDateTime })
-        if (-not $Modified -or $Modified -ge $Cutoff) { continue }
+        if ($Modified -and $Modified -ge $Cutoff) { continue }
+        # No modification date isn't the same as a recent change.
+        if (-not $Modified) { $NoModified++; continue }
 
         # No usage data isn't the same as no use.
         if ($null -eq $Detail.activeUsers -and $null -eq $Detail.lastUsedDateTime) {
@@ -113,6 +117,7 @@ function Test-MPAIGOV1020 {
     }
 
     $UnreadText = if ($Unread -gt 0) { " $Unread package(s) couldn't be read and aren't reflected in this result." } else { '' }
+    if ($NoModified -gt 0) { $UnreadText += " $NoModified package(s) with no recent use returned no lastModifiedDateTime, so they can't be judged." }
 
     if ($Unread -gt 0 -and $Unread -eq $Candidates.Count) {
         Add-MtTestResultDetail -SkippedBecause Error -Result "Couldn't read the details of any of the $($Candidates.Count) custom package(s)."
@@ -130,7 +135,7 @@ function Test-MPAIGOV1020 {
         return $null
     }
 
-    if ($Unused.Count -eq 0 -and $Unread -gt 0) {
+    if ($Unused.Count -eq 0 -and ($Unread -gt 0 -or $NoModified -gt 0)) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$UnreadText"
         return $null

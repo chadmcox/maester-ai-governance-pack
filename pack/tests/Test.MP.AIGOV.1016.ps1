@@ -56,7 +56,7 @@ function Test-MPAIGOV1016 {
         ResourceType = 'Agent',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:IA-2',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview',
@@ -181,8 +181,8 @@ function Test-MPAIGOV1016 {
                 }
 
                 if ($AuthType -eq 'ConnectionVault') {
-                    $VaultName = [System.Net.WebUtility]::HtmlEncode([string]$Package.displayName) -replace '\|', '&#124;' -replace "`r?`n", ' '
-                    $VaultHost = [System.Net.WebUtility]::HtmlEncode($(if ($SchemeHost) { $SchemeHost } else { '(unknown)' })) -replace '\|', '&#124;'
+                    $VaultName = ConvertTo-AIGovMarkdownCell -Text ([string]$Package.displayName)
+                    $VaultHost = ConvertTo-AIGovMarkdownCell -Text $(if ($SchemeHost) { $SchemeHost } else { '(unknown)' })
                     $ConnectionVault.Add("| $PackageId | $VaultName | $VaultHost |")
                 }
 
@@ -254,9 +254,8 @@ function Test-MPAIGOV1016 {
     foreach ($Item in $WeakAuth) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
-        $SchemeHost = [System.Net.WebUtility]::HtmlEncode([string]$Item.SchemeHost) -replace '\|', '&#124;'
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
+        $SchemeHost = ConvertTo-AIGovMarkdownCell -Text ([string]$Item.SchemeHost)
         $TenantWideText = if ($Item.IsTenantWide) { 'Yes' } else { 'No' }
         $Result += "`n| $($Item.PackageId) | $Name | $SchemeHost | $($Item.AuthType) | $($Item.Severity) | $TenantWideText |"
     }

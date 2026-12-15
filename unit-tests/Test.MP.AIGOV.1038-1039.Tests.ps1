@@ -58,6 +58,24 @@ Describe 'Get-AIGovMcpToolFingerprint server and authentication (issue #95)' {
     }
 }
 
+Describe 'Test-MPAIGOV1038 duplicate tool names (issue #69)' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @($Catalog[0]))
+            , @('^copilot/admin/catalog/packages/p1$', (New-McpPackageDetail @($CleanTool)))
+        )
+    }
+
+    It 'accepts any approved fingerprint for the same package and tool name' {
+        $Fingerprint = @{ ToolName = 'search'; ServerUrl = 'https://mcp.vendor.example'; Description = $CleanTool.description; InputSchema = ($CleanTool.inputSchema | ConvertTo-Json -Depth 20 | ConvertFrom-Json); Annotations = ($CleanTool.annotations | ConvertTo-Json | ConvertFrom-Json) } | Get-AIGovMcpToolFingerprint
+        Test-MPAIGOV1038 -Baseline @(
+            @{ PackageId = 'p1'; ToolName = 'search'; Fingerprint = $Fingerprint },
+            @{ PackageId = 'p1'; ToolName = 'search'; Fingerprint = 'other-server' }
+        ) | Should -Be $true
+    }
+}
+
 Describe 'Incomplete MCP metadata' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}

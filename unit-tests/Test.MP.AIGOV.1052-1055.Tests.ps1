@@ -89,6 +89,12 @@ Describe 'Test-MPAIGOV1052' {
 
 Describe 'Test-MPAIGOV1053' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'skips as partial for an endpoint without a scheme (issue #69)' {
+        Mock Invoke-MtGraphSecurityQuery { @((New-Mcp 'A' 'Draft' 'mcp.vendor.example/mcp')) }
+        Test-MPAIGOV1053 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'no URL scheme' }
+    }
+
 
     It 'passes for HTTPS Microsoft hosts, including cloud.microsoft' {
         Mock Invoke-MtGraphSecurityQuery { @(
@@ -209,6 +215,12 @@ Describe 'Test-MPAIGOV1054' {
 
 Describe 'Test-MPAIGOV1055' {
     BeforeEach { Mock Add-MtTestResultDetail {} }
+    It 'tolerates missing AgentsInfo columns in the query (issue #69)' {
+        Mock Invoke-MtGraphSecurityQuery { @() }
+        $null = Test-MPAIGOV1055
+        Should -Invoke Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'column_ifexists\("RawAgentInfo"' }
+    }
+
 
     It 'fails Medium for auto-approve and untrusted processes' {
         Mock Invoke-MtGraphSecurityQuery { @(

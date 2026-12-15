@@ -27,7 +27,7 @@ function Test-MPAIGOV1002 {
         Area         = 'ai',
         ResourceType = 'Agent',
         Severity     = 'Low',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview'
@@ -100,8 +100,7 @@ function Test-MPAIGOV1002 {
     foreach ($Package in $PendingBlocked) {
         $DisplayName = [string]$Package.displayName
         if ([string]::IsNullOrWhiteSpace($DisplayName)) { $DisplayName = '(unnamed)' }
-        $DisplayName = [System.Net.WebUtility]::HtmlEncode($DisplayName) -replace '\|', '&#124;'
-        $DisplayName = $DisplayName -replace "`r?`n", ' '
+        $DisplayName = ConvertTo-AIGovMarkdownCell -Text $DisplayName
         $Result += "`n| $([string]$Package.id) | $DisplayName | $([string]$Package.requestStatus) | $([string]$Package.requestType) |"
     }
 

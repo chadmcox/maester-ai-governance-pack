@@ -109,7 +109,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1046 | Azure AI model deployments should use a content filter that blocks prompt attacks | Preview | Validated (seeded), Azure |
 | MP.AIGOV.1047 | Azure OpenAI and AI Services accounts should export their audit and request logs | Preview | Pass branch validated, Azure |
 | MP.AIGOV.1048 | Azure AI model deployments should only use approved models | Preview | Not yet validated, Azure |
-| MP.AIGOV.1049 | Agents should not be able to share SharePoint content with external users | Preview | Validated, SharePoint Online |
+| MP.AIGOV.1049 | Agentic users should not be able to share SharePoint content with external users | Preview | Validated, SharePoint Online |
 | MP.AIGOV.1050 | Only SharePoint admins should manage Restricted Content Discovery and Restricted Access Control | Preview | Pass branch validated, SharePoint Online |
 | MP.AIGOV.1051 | Users should see a disclaimer before they share SharePoint content with an agent | Preview | Fail branch validated, SharePoint Online |
 | MP.AIGOV.1052 | Agents should not have active risk indicators in Microsoft Defender | Preview | Fail branch validated, Graph only |
@@ -198,7 +198,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
-**Settings.** 27 tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** 36 tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -228,6 +228,16 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.KnownAgentAppIds` | empty | MP.AIGOV.1005 |
 | `AIGOV.RequireServiceManagementReference` | `false` | MP.AIGOV.1023 |
 | `AIGOV.ApprovedForeignBlueprints` | empty | MP.AIGOV.1041 |
+| `AIGOV.BlueprintCredentialWarningDays` | `30` | MP.AIGOV.1009 |
+| `AIGOV.PlaceholderNamePatterns` | 7 built-in patterns; added to the shared unclear-name rule | MP.AIGOV.1006 |
+| `AIGOV.MicrosoftPublishers` | 4 Microsoft publisher names; used only when a package has no type | MP.AIGOV.1007 |
+| `AIGOV.MinSkillDescriptionLength` | `40` characters | MP.AIGOV.1012 |
+| `AIGOV.MinGroupOwners` | `2` | MP.AIGOV.1014, MP.AIGOV.1021 |
+| `AIGOV.StaleAgentDays` | `180` | MP.AIGOV.1020, MP.AIGOV.1024 |
+| `AIGOV.MinPerUserCredits` | `2000` | MP.AIGOV.1025 |
+| `AIGOV.InactiveMemberDays` | `90` (`0` turns the sign-in check off) | MP.AIGOV.1032 |
+| `AIGOV.LicensedSpendingServices` | `cowork`, `code` | MP.AIGOV.1032 |
+| `AIGOV.CopilotServicePlanIds` | the Microsoft 365 Copilot business chat plan ID | MP.AIGOV.1032 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)

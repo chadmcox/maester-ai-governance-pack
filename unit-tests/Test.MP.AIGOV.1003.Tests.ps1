@@ -1,7 +1,9 @@
 BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1003.ps1"
 
     $script:Catalog = @(
@@ -14,6 +16,16 @@ Describe 'Test-MPAIGOV1003' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
     }
+    It 'also checks packages that only the tool-type listing returns (issue #69)' {
+        Mock Invoke-MtGraphRequest {
+            if ($Filter) { return @{ id = 'tool'; displayName = 'Tool only' } }
+            if ([string]$RelativeUri -eq 'copilot/admin/catalog/packages') { return @() }
+            @{ allowedUsersAndGroups = @(@{ resourceType = 'user'; resourceId = 'u1' }) }
+        }
+        Test-MPAIGOV1003 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Tool only' }
+    }
+
 
     It 'passes when every assignment goes through a group' {
         Set-AIGovGraphRoute @(

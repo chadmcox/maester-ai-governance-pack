@@ -30,7 +30,7 @@ function Test-MPAIGOV1004 {
         ResourceType = 'Agent',
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:AC-2',
-        Permission   = ('Graph:Application:Application.Read.All|Graph:Delegated:Directory.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All | Graph:Scope:Directory.Read.All', 'Graph:Scope:AgentIdentity.Read.All', 'Graph:Scope:AgentIdentityBlueprint.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
@@ -141,8 +141,7 @@ function Test-MPAIGOV1004 {
         foreach ($Item in $SinglePointOfFailure) {
             $DisplayName = [string]$Item.DisplayName
             if ([string]::IsNullOrWhiteSpace($DisplayName)) { $DisplayName = '(unnamed)' }
-            $DisplayName = [System.Net.WebUtility]::HtmlEncode($DisplayName) -replace '\|', '&#124;'
-            $DisplayName = $DisplayName -replace "`r?`n", ' '
+            $DisplayName = ConvertTo-AIGovMarkdownCell -Text $DisplayName
             $Result += "`n| $($Item.ObjectId) | $DisplayName | $($Item.ObjectType) |"
         }
 

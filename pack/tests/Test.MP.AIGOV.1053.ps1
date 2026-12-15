@@ -40,7 +40,7 @@ function Test-MPAIGOV1053 {
         ResourceType   = 'Agent',
         Severity       = 'Medium',
         Control        = 'nist-800-53-r5:SC-8',
-        Permission     = 'Graph:Application:ThreatHunting.Read.All',
+        Permission     = 'Graph:Scope:ThreatHunting.Read.All',
         Service        = 'Graph',
         Tag            = 'AIGOV.DataProtection',
         Lifecycle      = 'Preview'
@@ -130,10 +130,11 @@ AgentsInfo
     $Checked = @(
         $Servers | Select-Object @{ n = 'Agent'; e = { [string]$_.AgentName } }, Platform, PublishedStatus,
             @{ n = 'MCP server'; e = { [string]$_.McpName } },
-            @{ n = 'Uri'; e = { $Endpoint = [string]$_.Endpoint; if ($Endpoint) { try { [uri]$Endpoint } catch { $null } } } },
+            @{ n = 'Uri'; e = { $Endpoint = [string]$_.Endpoint; if ($Endpoint -match '^[a-zA-Z][a-zA-Z0-9+.-]*://') { try { [uri]$Endpoint } catch { $null } } } },
+            @{ n = 'NoScheme'; e = { [string]$_.Endpoint -and [string]$_.McpType -ne 'stdio' -and [string]$_.Endpoint -notmatch '^[a-zA-Z][a-zA-Z0-9+.-]*://' } },
             Approval |
-            Select-Object Agent, Platform, 'MCP server',
-                @{ n = 'Endpoint'; e = { if ($_.Uri) { "$($_.Uri.Scheme)://$($_.Uri.Authority)" } else { '(none)' } } },
+            Select-Object Agent, Platform, 'MCP server', NoScheme,
+                @{ n = 'Endpoint'; e = { if ($_.Uri) { "$($_.Uri.Scheme)://$($_.Uri.Authority)" } elseif ($_.NoScheme) { '(no scheme)' } else { '(none)' } } },
                 @{ n = 'Reason'; e = {
                         $HostName = if ($_.Uri) { $_.Uri.Host }
                         @(
@@ -149,9 +150,14 @@ AgentsInfo
     $NoApproval = @($Servers | Where-Object {
             [string]$_.PublishedStatus -eq 'Published' -and [string]$_.Platform -ne 'LocalAgents' -and [string]::IsNullOrWhiteSpace([string]$_.Approval)
         }).Count
-    $Note = if ($NoApproval -gt 0) { "$NoApproval MCP server(s) on published agents have no approvalModeKind value, so approval couldn't be checked for them." }
+    # An endpoint without a scheme can't be judged for HTTPS or host.
+    $NoScheme = @($Checked | Where-Object NoScheme).Count
+    $Note = @(
+        if ($NoApproval -gt 0) { "$NoApproval MCP server(s) on published agents have no approvalModeKind value, so approval couldn't be checked for them." }
+        if ($NoScheme -gt 0) { "$NoScheme MCP server endpoint(s) have no URL scheme, so HTTPS and the host couldn't be checked for them." }
+    ) -join ' '
 
-    if ($Findings.Count -eq 0 -and $NoApproval -gt 0) {
+    if ($Findings.Count -eq 0 -and $Note) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ("Partial check: no rule was broken in what was reported. $Note")
         return $null

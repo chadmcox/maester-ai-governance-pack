@@ -10,6 +10,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Get-AIGovUnreadSummary.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovCustomPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageKind.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1007.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1008.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1010.ps1"

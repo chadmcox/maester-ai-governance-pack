@@ -34,7 +34,7 @@ function Test-MPAIGOV1038 {
         ResourceType = 'Agent',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:CM-3',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview',
@@ -108,14 +108,14 @@ function Test-MPAIGOV1038 {
 
     $Approved = @{}
     foreach ($Entry in @($Baseline | Where-Object { $null -ne $_ })) {
-        $Approved["$($Entry.PackageId)|$($Entry.ToolName)"] = [string]$Entry.Fingerprint
+        $Approved["$($Entry.PackageId)|$($Entry.ToolName)"] += @([string]$Entry.Fingerprint)
     }
     $Seen = @{}
     $Drift = @(
         foreach ($Tool in $Current) {
             $Key = "$($Tool.PackageId)|$($Tool.ToolName)"
             $Seen[$Key] = $true
-            $Status = if (-not $Approved.ContainsKey($Key)) { 'New' } elseif ($Approved[$Key] -ne $Tool.Fingerprint) { 'Changed' }
+            $Status = if (-not $Approved.ContainsKey($Key)) { 'New' } elseif ($Tool.Fingerprint -notin $Approved[$Key]) { 'Changed' }
             if ($Status) { $Tool | Select-Object @{ n = 'Package'; e = { $_.PackageName } }, @{ n = 'Tool'; e = { $_.ToolName } }, @{ n = 'Status'; e = { $Status } } }
         }
     )

@@ -29,7 +29,7 @@ function Test-MPAIGOV1005 {
         Area         = 'ai',
         ResourceType = 'Agent',
         Severity     = 'Info',
-        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentity.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AgentIdentity.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
@@ -81,7 +81,8 @@ function Test-MPAIGOV1005 {
         }
 
         $KnownCount = 0
-        foreach ($AppId in @($KnownAgentAppIds | Where-Object { $_ -as [guid] } | Sort-Object -Unique)) {
+        $KnownIds = @($KnownAgentAppIds | Where-Object { $_ -as [guid] } | Sort-Object -Unique)
+        foreach ($AppId in $KnownIds) {
             Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'servicePrincipals' -Filter "appId eq '$AppId'" -Select @('id', 'appId', 'displayName') |
                 Where-Object { $_ -and $_.id -and -not $AgentIdObjectIds.ContainsKey([string]$_.id) } | ForEach-Object {
                     $ClassicAgents[[string]$_.id] = $_
@@ -92,8 +93,9 @@ function Test-MPAIGOV1005 {
         Write-Verbose "Found $($ClassicAgents.Count) classic Copilot Studio service principal(s) without an Agent ID registration."
 
         if ($ClassicAgents.Count -eq 0) {
+            $Known = if ($KnownIds.Count -gt 0) { " None of the $($KnownIds.Count) app ID(s) in AIGOV.KnownAgentAppIds has a service principal outside Agent ID." } else { '' }
             Add-MtTestResultDetail -Result (
-                'Well done. No classic Copilot Studio service principals were found without a corresponding Agent ID registration, and every known agent app ID uses Agent ID.'
+                "Well done. No service principal with a Copilot Studio agent tag is missing an Agent ID registration. Agents without one of those tags aren't found by this check.$Known"
             )
             return $true
         }
@@ -108,8 +110,7 @@ function Test-MPAIGOV1005 {
         foreach ($Agent in $ClassicAgents.Values) {
             $DisplayName = [string]$Agent.displayName
             if ([string]::IsNullOrWhiteSpace($DisplayName)) { $DisplayName = '(unnamed)' }
-            $DisplayName = [System.Net.WebUtility]::HtmlEncode($DisplayName) -replace '\|', '&#124;'
-            $DisplayName = $DisplayName -replace "`r?`n", ' '
+            $DisplayName = ConvertTo-AIGovMarkdownCell -Text $DisplayName
             $Result += "`n| $([string]$Agent.id) | $([string]$Agent.appId) | $DisplayName |"
         }
 

@@ -5,9 +5,10 @@ function Test-MPAIGOV1060 {
     .DESCRIPTION
     Reads the Power Platform inventory through Azure Resource Graph and matches each published agent's
     environmentId to the environment record. An agent fails when its environment is the Default one, or
-    when isManaged is false. Managed environments are where Power Platform governance (sharing limits,
+    when isManaged is false. An agent whose environment isn't in the inventory, or has no isManaged value,
+    is listed as unchecked, and a run with no findings then skips as a partial check. Managed environments are where Power Platform governance (sharing limits,
     data policies per environment group, usage insights) is enforced, and the default environment is open
-    to every licensed user. An environment with no isManaged value is not flagged on that ground. No
+    to every licensed user. No
     Copilot Studio agents is a pass; an inventory that can't be read is a skip.
     .EXAMPLE
     Test-MPAIGOV1060
@@ -49,26 +50,35 @@ function Test-MPAIGOV1060 {
     foreach ($Environment in $Inventory.Environments) { $EnvironmentById[[string]$Environment.environmentId] = $Environment }
 
     $Published = @($Inventory.Agents | Where-Object { [string]$_.lastPublishedAt })
+    $NoEnvironment = [System.Collections.Generic.List[string]]::new()
+    $NoManagedValue = [System.Collections.Generic.List[string]]::new()
     $Findings = @(
         foreach ($Agent in $Published) {
             $Environment = $EnvironmentById[[string]$Agent.environmentId]
+            if ($null -eq $Environment) { $NoEnvironment.Add((ConvertTo-AIGovMarkdownCell -Text $Agent.displayName)); continue }
             $Reasons = @(
-                if ($null -eq $Environment) { 'environment not in the inventory' }
-                elseif ([string]$Environment.environmentType -eq 'Default') { 'default environment' }
-                if ($null -ne $Environment -and $Environment.isManaged -eq $false) { 'environment is not managed' }
+                if ([string]$Environment.environmentType -eq 'Default') { 'default environment' }
+                if ($Environment.isManaged -eq $false) { 'environment is not managed' }
             )
+            if ($Reasons.Count -eq 0 -and [string]::IsNullOrWhiteSpace([string]$Environment.isManaged)) {
+                $NoManagedValue.Add((ConvertTo-AIGovMarkdownCell -Text $Agent.displayName))
+            }
             if ($Reasons.Count -gt 0) {
                 $Agent | Select-Object `
                     @{ n = 'Agent'; e = { $_.displayName } },
-                    @{ n = 'Environment'; e = { if ($Environment) { $Environment.environmentName } else { $_.environmentId } } },
-                    @{ n = 'Type'; e = { if ($Environment) { $Environment.environmentType } } },
+                    @{ n = 'Environment'; e = { $Environment.environmentName } },
+                    @{ n = 'Type'; e = { $Environment.environmentType } },
                     @{ n = 'Owner'; e = { $_.ownerId } },
                     @{ n = 'Reason'; e = { $Reasons -join '; ' } }
             }
         }
     )
 
-    $Gaps = @($Inventory.CoverageGap | Where-Object { $_ })
+    $Gaps = @(@(
+            $Inventory.CoverageGap
+            if ($NoEnvironment.Count -gt 0) { "The environment of $($NoEnvironment.Count) published agent(s) isn't in the inventory, so they weren't checked: $($NoEnvironment -join ', ')." }
+            if ($NoManagedValue.Count -gt 0) { "The inventory gave no isManaged value for the environment of $($NoManagedValue.Count) published agent(s): $($NoManagedValue -join ', ')." }
+        ) | Where-Object { $_ })
     if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ((@('Partial check: nothing was found in what could be read, but not everything could be read.') + $Gaps) -join ' ')
         return $null

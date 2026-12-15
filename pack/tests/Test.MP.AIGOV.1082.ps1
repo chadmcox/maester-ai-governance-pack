@@ -19,7 +19,7 @@ function Test-MPAIGOV1082 {
 
     api-version 2026-11-15-preview is the version that returns the ACS properties. Microsoft says the
     stable 2026-11-01 version doesn't, so a region or cloud without the preview version can't be read and
-    the test skips. No accounts, or no ACS guardrail, is a pass.
+    the test skips. No visible account skips; no ACS guardrail is a pass.
     .EXAMPLE
     Test-MPAIGOV1082
     .LINK
@@ -56,8 +56,9 @@ function Test-MPAIGOV1082 {
         return $null
     }
     if ($Accounts.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'No Azure OpenAI or Azure AI Services accounts were found in the subscriptions Maester can read.'
-        return $true
+        # Resource Graph returns nothing, not an error, without Reader.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'No Azure OpenAI or Azure AI Services account is visible to Maester, so nothing was checked. An identity without Reader on the subscriptions sees none.'
+        return $null
     }
 
     $AccountRows = @(Get-AIGovAccountRaiPolicy -Account $Accounts -ApiVersion $ApiVersion)

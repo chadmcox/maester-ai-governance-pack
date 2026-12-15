@@ -37,7 +37,7 @@ function Test-MPAIGOV1012 {
         ResourceType = 'Agent',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:CM-7',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Lifecycle',
         Lifecycle    = 'Preview',
@@ -48,7 +48,8 @@ function Test-MPAIGOV1012 {
     param(
         # Minimum frontmatter description length (in characters) before a skill is considered to have
         # an adequately descriptive trigger condition. Defaults to 40.
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.MinSkillDescriptionLength')]
+        [ValidateRange(0, 10000)]
         [int]$MinDescriptionLength = 40
     )
 
@@ -174,7 +175,7 @@ function Test-MPAIGOV1012 {
         $Result += " $FailedPackageCount package(s) could not be evaluated (detail read failed, or a skill definition was missing or unreadable) " +
             'and are not reflected below.'
     }
-    $Encode = { param($Text) [System.Net.WebUtility]::HtmlEncode([string]$Text) -replace '\|', '&#124;' -replace "`r?`n", ' ' }
+    $Encode = { param($Text) ConvertTo-AIGovMarkdownCell -Text $Text }
     $Shorten = {
         param([string[]]$Items)
         (@($Items | Select-Object -First 10) -join ', ') + $(if ($Items.Count -gt 10) { ", and $($Items.Count - 10) more" } else { '' })

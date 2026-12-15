@@ -29,7 +29,7 @@ function Test-MPAIGOV1024 {
         Area         = 'ai',
         ResourceType = 'ServicePrincipal',
         Severity     = 'Medium',
-        Permission   = 'Graph:Application:Application.Read.All|Graph:Application:AuditLog.Read.All',
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AuditLog.Read.All'),
         Service      = 'Graph',
         Tag          = ('AIGOV.IdentityOwnership', 'AIGOV.Lifecycle'),
         Lifecycle    = 'Preview'
@@ -37,7 +37,8 @@ function Test-MPAIGOV1024 {
     [CmdletBinding()]
     [OutputType([bool])]
     param(
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.StaleAgentDays')]
+        [ValidateRange(1, 3650)]
         [int] $StaleDays = 180
     )
 

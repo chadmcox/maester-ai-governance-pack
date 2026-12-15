@@ -26,7 +26,7 @@ function Test-MPAIGOV1014 {
         Area         = 'ai',
         ResourceType = 'Group',
         Severity     = 'Low',
-        Permission   = 'Graph:Application:CopilotCostManagement-Policy.Read.All|Graph:Application:CopilotCostManagement-Assignment.Read.All|Graph:Application:GroupMember.Read.All',
+        Permission   = ('Graph:Scope:CopilotCostManagement-Policy.Read.All', 'Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:GroupMember.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Cost',
         Lifecycle    = 'Preview'
@@ -35,7 +35,8 @@ function Test-MPAIGOV1014 {
     [OutputType([bool])]
     param(
         # Minimum number of owners a backing group should have. Defaults to 2 (redundancy, not a single point of failure).
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.MinGroupOwners')]
+        [ValidateRange(0, 100)]
         [int] $MinOwnerCount = 2
     )
 
@@ -131,9 +132,8 @@ function Test-MPAIGOV1014 {
     foreach ($Item in $Flagged) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
-        $Policies = [System.Net.WebUtility]::HtmlEncode($Item.Policies) -replace '\|', '&#124;'
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
+        $Policies = ConvertTo-AIGovMarkdownCell -Text $Item.Policies
         $Result += "`n| $($Item.GroupId) | $Name | $($Item.OwnerCount) | $($Item.HasDescription) | $Policies |"
     }
 

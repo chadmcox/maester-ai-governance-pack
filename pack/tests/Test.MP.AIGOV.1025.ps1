@@ -35,7 +35,7 @@ function Test-MPAIGOV1025 {
         Area         = 'ai',
         ResourceType = 'Tenant',
         Severity     = 'High',
-        Permission   = 'Graph:Application:CopilotCostManagement-Policy.Read.All|Graph:Application:CopilotCostManagement-Assignment.Read.All|Graph:Application:Group.Read.All',
+        Permission   = ('Graph:Scope:CopilotCostManagement-Policy.Read.All', 'Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:Group.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Cost',
         Lifecycle    = 'Preview'
@@ -44,7 +44,8 @@ function Test-MPAIGOV1025 {
     [OutputType([bool])]
     param(
         # The smallest per-user cap that isn't reported. Defaults to 2,000 credits.
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.MinPerUserCredits')]
+        [ValidateRange(0, 1000000000)]
         [int] $MinPerUserCredits = 2000
     )
 
@@ -108,7 +109,7 @@ function Test-MPAIGOV1025 {
         if ($PerUser.Known -and -not $PerUser.Unlimited -and $PerUser.Value -lt $MinPerUserCredits) {
             $Findings.Add([pscustomobject]@{
                 Policy = $Name; Severity = 'Medium'; Check = "Per-user limit $($PerUser.Text) is below $MinPerUserCredits"
-                Fix = "Raise it to at least $MinPerUserCredits credits, or lower MinPerUserCredits if this cap is intended."
+                Fix = "Raise it to at least $MinPerUserCredits credits, or lower AIGOV.MinPerUserCredits if this cap is intended."
             })
         }
 

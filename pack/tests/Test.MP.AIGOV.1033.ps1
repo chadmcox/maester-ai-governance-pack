@@ -38,7 +38,7 @@ function Test-MPAIGOV1033 {
         ResourceType = 'Tenant',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SI-7',
-        Permission   = 'Graph:Application:ExternalConnection.Read.All|Graph:Application:Application.Read.All|Graph:Application:Organization.Read.All',
+        Permission   = ('Graph:Scope:ExternalConnection.Read.All', 'Graph:Scope:Application.Read.All', 'Graph:Scope:Organization.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'

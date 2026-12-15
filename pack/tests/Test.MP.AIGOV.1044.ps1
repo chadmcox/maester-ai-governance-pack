@@ -4,7 +4,7 @@ function Test-MPAIGOV1044 {
     Checks that Copilot and AI interaction audit records are kept at least as long as you require.
     .DESCRIPTION
     Reads audit log retention policies with Get-UnifiedAuditLogRetentionPolicy (Security & Compliance
-    PowerShell). A policy covers Copilot interactions when its RecordTypes include CopilotInteraction
+    PowerShell). With MinimumRetention SixMonths and no covering policy, the 180-day default passes. A policy covers Copilot interactions when its RecordTypes include CopilotInteraction
     (Microsoft 365 Copilot, Copilot Chat, Cowork, Security Copilot and Copilot Studio agents), or are
     empty (all record types), and it isn't narrowed by Operations or UserIds. When several apply, the one
     with the highest priority (lowest Priority number) wins. The test fails when no such policy exists, or
@@ -103,6 +103,22 @@ function Test-MPAIGOV1044 {
         Add-MtTestResultDetail -Result (
             "Well done. '$($Copilot[0].Policy)' keeps CopilotInteraction audit records for $($Copilot[0].Duration) (minimum $MinimumRetention).$ConnectedNote"
         )
+        return $true
+    }
+
+    # With no policy at all, records follow the 180-day default, which meets a six-month minimum. A policy
+    # narrowed to some users or operations could keep their records for less, so that isn't a pass.
+    if ($Copilot.Count -eq 0 -and $Months[$MinimumRetention] -le 6) {
+        $Shorter = @($Policies | Where-Object {
+                $null -ne $_ -and $_.Enabled -ne $false -and
+                @($_.RecordTypes | Where-Object { $_ } | ForEach-Object { [string]$_ }) -contains 'CopilotInteraction' -and
+                (-not $Months.ContainsKey([string]$_.RetentionDuration) -or $Months[[string]$_.RetentionDuration] -lt $Months[$MinimumRetention])
+            })
+        if ($Shorter.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: the 180-day default meets $MinimumRetention, but $($Shorter.Count) policy(ies) limited to some users or operations may keep CopilotInteraction records for less."
+            return $null
+        }
+        Add-MtTestResultDetail -Result "Well done. No audit retention policy covers CopilotInteraction, so records follow the 180-day default, which meets $MinimumRetention.$ConnectedNote"
         return $true
     }
 

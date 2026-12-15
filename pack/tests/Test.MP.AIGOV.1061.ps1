@@ -5,7 +5,9 @@ function Test-MPAIGOV1061 {
     .DESCRIPTION
     Reads the owner of each published agent from the Power Platform inventory (Azure Resource Graph), then
     looks each distinct owner up in Microsoft Graph (GET users/{id}, accountEnabled). An agent fails when its
-    owner doesn't exist any more (404), the account is disabled, or the inventory has no owner. Nobody is
+    owner doesn't exist any more (404), the account is disabled, or the inventory has no owner. On a 404 the
+    ID is also looked up in directoryObjects (needs Directory.Read.All): an owner that is some other kind of
+    object is listed as unchecked, not as deleted. Without that permission it counts as deleted. Nobody is
     then accountable for the agent. Microsoft documents a Power Platform API call to reassign ownership of
     orphaned agents. Owners that can't be read are listed for information; if none can be read, the test
     skips. No published agents is a pass.
@@ -24,7 +26,7 @@ function Test-MPAIGOV1061 {
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-2',
         Service      = 'Azure',
-        Permission   = ('Graph:Role:AI Reader | Graph:Role:Global Reader', 'Graph:Application:User.Read.All'),
+        Permission   = ('Graph:Role:AI Reader | Graph:Role:Global Reader', 'Graph:Scope:User.Read.All'),
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
     )]
@@ -57,14 +59,25 @@ function Test-MPAIGOV1061 {
         return $true
     }
 
-    # One lookup per distinct owner: Active, Disabled, Missing (404) or Unread.
+    # One lookup per distinct owner: Active, Disabled, Missing (404), NotUser or Unread.
     $OwnerState = @{}
     foreach ($OwnerId in @($Published.ownerId | Where-Object { $_ } | Sort-Object -Unique)) {
         $OwnerState[$OwnerId] = try {
             $User = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "users/$OwnerId" -Select @('id', 'accountEnabled')
             if ($User.accountEnabled -eq $false) { 'Disabled' } else { 'Active' }
         } catch {
-            if (Test-AIGovNotFoundError -ErrorRecord $_) { 'Missing' } else { Write-Verbose "Couldn't read owner $OwnerId`: $($_.Exception.Message)"; 'Unread' }
+            if (Test-AIGovNotFoundError -ErrorRecord $_) {
+                # Not a user. It may be another kind of directory object rather than a deleted owner.
+                $Object = try {
+                    Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "directoryObjects/$OwnerId"
+                } catch {
+                    Write-Verbose "Couldn't resolve owner $OwnerId as a directory object: $($_.Exception.Message)"
+                }
+                if ($Object.'@odata.type' -and $Object.'@odata.type' -ne '#microsoft.graph.user') { 'NotUser' } else { 'Missing' }
+            } else {
+                Write-Verbose "Couldn't read owner $OwnerId`: $($_.Exception.Message)"
+                'Unread'
+            }
         }
     }
 
@@ -87,7 +100,9 @@ function Test-MPAIGOV1061 {
     }
     $Note = if ($Unread.Count -gt 0) { "Couldn't read the owner of $($Unread.Count) agent(s): $(@($Unread.Agent) -join ', ')." }
 
-    $Gaps = @($Note, $Inventory.CoverageGap | Where-Object { $_ })
+    $NotUser = @($Rows | Where-Object { $_.'Owner state' -eq 'NotUser' })
+    $NotUserNote = if ($NotUser.Count -gt 0) { "The owner of $($NotUser.Count) agent(s) is a directory object that isn't a user, so whether someone is accountable couldn't be checked: $(@($NotUser | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_.Agent }) -join ', ')." }
+    $Gaps = @($Note, $NotUserNote, $Inventory.CoverageGap | Where-Object { $_ })
     if ($Findings.Count -eq 0 -and $Gaps.Count -gt 0) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
@@ -97,7 +112,7 @@ function Test-MPAIGOV1061 {
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($Rows.Count - $Unread.Count) published Copilot Studio agent(s) checked have an active owner."
+        Add-MtTestResultDetail -Result "Well done. All $($Rows.Count - $Unread.Count - $NotUser.Count) published Copilot Studio agent(s) checked have an active owner."
         return $true
     }
 

@@ -36,7 +36,7 @@ function Test-MPAIGOV1052 {
         ResourceType   = 'Agent',
         Severity       = 'Medium',
         Control        = 'nist-800-53-r5:RA-5',
-        Permission     = 'Graph:Application:ThreatHunting.Read.All',
+        Permission     = 'Graph:Scope:ThreatHunting.Read.All',
         Service        = 'Graph',
         Tag            = 'AIGOV.Monitoring',
         Lifecycle      = 'Preview'

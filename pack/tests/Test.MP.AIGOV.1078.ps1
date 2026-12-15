@@ -32,7 +32,7 @@ function Test-MPAIGOV1078 {
         ResourceType = 'ServicePrincipal',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6',
-        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:Directory.Read.All', 'Graph:Application:AgentIdentityBlueprintPrincipal.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:Directory.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',

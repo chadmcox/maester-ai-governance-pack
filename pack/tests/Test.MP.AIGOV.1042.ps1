@@ -10,6 +10,8 @@ function Test-MPAIGOV1042 {
     - '2': web search is off in Work mode and on in Web mode and Copilot Chat. Pass, with a note.
     - '0', or no tenant-level policy: web search is on for everyone (the default in commercial
       tenants). Fail (Low).
+    - No tenant-level policy in GCC or DoD (Environment.Cloud in the Maester config): off by default. Pass.
+    A setting scoped only to group-level policies returns 422, and the test skips.
 
     Web search data is handled under Bing consumer terms, outside Microsoft 365 data processing terms.
     CISA's draft SCuBA agent baseline (MS.SI.10.3) says Copilot SHOULD be blocked from using web
@@ -33,7 +35,7 @@ function Test-MPAIGOV1042 {
         ResourceType = 'Tenant',
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:AC-4',
-        Permission   = 'Graph:Delegated:CopilotPolicySettings.Read',
+        Permission   = 'Graph:DelegatedScope:CopilotPolicySettings.Read',
         Service      = 'Graph',
         Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'
@@ -57,6 +59,10 @@ function Test-MPAIGOV1042 {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
                 'The tenant has more group-level Copilot policies than the policy settings API supports. Check the setting in the Microsoft 365 Apps admin center.'
             )
+        } elseif ("$($_.ErrorDetails.Message) $Message" -match '(?i)\b422\b|groupScopedSettingNotSupported') {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                'The web search setting is scoped to a group-level Copilot policy, which the policy settings API does not return. Check the policy in the Microsoft 365 Apps admin center.'
+            )
         } else {
             Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
         }
@@ -64,6 +70,14 @@ function Test-MPAIGOV1042 {
     }
 
     $Value = [string]$Setting.value
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        # Learn: in GCC and DoD web search stays off until a policy turns it on.
+        $Cloud = try { [string](Get-MtTenantContext -Service Graph).Cloud } catch { Write-Verbose "Couldn't read the tenant context: $($_.Exception.Message)" }
+        if ($Cloud -in 'GCC', 'DoD') {
+            Add-MtTestResultDetail -Result "Well done. No tenant-level policy sets web search, and in $Cloud it is off by default."
+            return $true
+        }
+    }
     switch ($Value) {
         '1' {
             Add-MtTestResultDetail -Result 'Well done. Web search is off for Microsoft 365 Copilot and Copilot Chat.'
@@ -77,7 +91,7 @@ function Test-MPAIGOV1042 {
             return $true
         }
         default {
-            $State = if ([string]::IsNullOrWhiteSpace($Value)) { 'not set by a tenant-level policy, so the default applies (on)' } else { "set to '$Value' (on)" }
+            $State = if ([string]::IsNullOrWhiteSpace($Value)) { 'not set by a tenant-level policy, so the default applies (on in commercial tenants; in GCC and DoD it is off, so set Environment.Cloud in the Maester config)' } else { "set to '$Value' (on)" }
             Add-MtTestResultDetail -Result (
                 "Web search in Copilot is $State. Prompts that need web grounding are sent to Bing under consumer terms. " +
                 "Turn it off, limit it to Web mode, or confirm a Copilot DLP rule blocks web search for sensitive prompts (MP.AIGOV.1043)."

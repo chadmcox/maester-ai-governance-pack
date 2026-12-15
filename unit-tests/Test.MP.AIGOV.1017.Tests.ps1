@@ -1,4 +1,5 @@
 BeforeAll {
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1017.ps1"
 }
 

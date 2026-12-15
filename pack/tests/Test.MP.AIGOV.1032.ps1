@@ -46,7 +46,7 @@ function Test-MPAIGOV1032 {
         Area         = 'ai',
         ResourceType = 'User',
         Severity     = 'Medium',
-        Permission   = 'Graph:Application:CopilotCostManagement-Policy.Read.All|Graph:Application:CopilotCostManagement-Assignment.Read.All|Graph:Application:GroupMember.Read.All|Graph:Application:User.Read.All|Graph:Application:AuditLog.Read.All|Graph:Application:Organization.Read.All',
+        Permission   = ('Graph:Scope:CopilotCostManagement-Policy.Read.All', 'Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:GroupMember.Read.All', 'Graph:Scope:User.Read.All', 'Graph:Scope:AuditLog.Read.All', 'Graph:Scope:Organization.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Cost',
         Lifecycle    = 'Preview'
@@ -54,13 +54,14 @@ function Test-MPAIGOV1032 {
     [CmdletBinding()]
     [OutputType([bool])]
     param(
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.InactiveMemberDays')]
+        [ValidateRange(0, 3650)]
         [int] $InactiveDays = 90,
 
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.LicensedSpendingServices')]
         [string[]] $LicensedServices = @('cowork', 'code'),
 
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.CopilotServicePlanIds')]
         [string[]] $CopilotServicePlanIds = @('3f30311c-6b1e-48a4-ab79-725b469da960'),
 
         [MaesterParameter(Setting = 'AIGOV.MaxSpendingPolicyMembers')]
@@ -95,13 +96,14 @@ function Test-MPAIGOV1032 {
 
     # Copilot SKUs in this tenant.
     $CopilotSkuIds = @()
+    $SkuPlanIds = @{}
     $LicenseCheck = $true
     try {
-        $CopilotSkuIds = @(
-            Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'subscribedSkus' -Select @('skuId', 'servicePlans') |
-                Where-Object { @($_.servicePlans | Where-Object { [string]$_.servicePlanId -in $CopilotServicePlanIds }).Count -gt 0 } |
-                ForEach-Object { [string]$_.skuId }
-        )
+        Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'subscribedSkus' -Select @('skuId', 'servicePlans') | ForEach-Object {
+            $Plans = @($_.servicePlans | ForEach-Object { [string]$_.servicePlanId } | Where-Object { $_ -in $CopilotServicePlanIds })
+            if ($Plans.Count -gt 0) { $SkuPlanIds[[string]$_.skuId] = $Plans }
+        }
+        $CopilotSkuIds = @($SkuPlanIds.Keys)
     } catch {
         Write-Verbose "Couldn't read subscribedSkus: $($_.Exception.Message)"
         $LicenseCheck = $false
@@ -233,7 +235,8 @@ function Test-MPAIGOV1032 {
                 $FallbackCount++
                 $RawDates = @($Activity.lastSignInDateTime, $Activity.lastNonInteractiveSignInDateTime)
             }
-            $RawDates = @($RawDates | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+            # Year 1 is how an API says "never", so it counts as no date.
+            $RawDates = @($RawDates | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) -and [string]$_ -notmatch '0001' })
             $LastDate = $RawDates | ForEach-Object { ConvertTo-AIGovUtcDate -Value $_ } |
                 Sort-Object -Descending | Select-Object -First 1
             if ($null -ne $LastDate) {
@@ -260,7 +263,7 @@ function Test-MPAIGOV1032 {
         }
 
         if ($LicenseCheck -and $Entry.NeedsLicense) {
-            $State = Get-AIGovCopilotLicenseState -User $User -CopilotSkuIds $CopilotSkuIds -CopilotServicePlanIds $CopilotServicePlanIds
+            $State = Get-AIGovCopilotLicenseState -User $User -CopilotSkuIds $CopilotSkuIds -CopilotServicePlanIds $CopilotServicePlanIds -SkuPlanIds $SkuPlanIds
             switch ($State) {
                 'None' { $Issues.Add('No Copilot license, but a policy turns on a service that needs one') }
                 'Turned off' { $Issues.Add('Copilot is turned off in their license') }

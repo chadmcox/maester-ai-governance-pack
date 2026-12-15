@@ -20,7 +20,7 @@ function Test-MPAIGOV1083 {
     group, subscription, resource group or account scope counts. Audit counts: it reports drift.
     Policy exemptions aren't read. This test doesn't read which baseline the assignment points at.
 
-    No accounts, or no ACS guardrail, is a pass. Skips when no account's RAI policies can be read.
+    No visible account skips; no ACS guardrail is a pass. Skips when no account's RAI policies can be read.
     .EXAMPLE
     Test-MPAIGOV1083
     .LINK
@@ -58,8 +58,9 @@ function Test-MPAIGOV1083 {
         return $null
     }
     if ($Accounts.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'No Azure OpenAI or Azure AI Services accounts were found in the subscriptions Maester can read.'
-        return $true
+        # Resource Graph returns nothing, not an error, without Reader.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'No Azure OpenAI or Azure AI Services account is visible to Maester, so nothing was checked. An identity without Reader on the subscriptions sees none.'
+        return $null
     }
 
     $AccountRows = @(Get-AIGovAccountRaiPolicy -Account $Accounts -ApiVersion $ApiVersion)

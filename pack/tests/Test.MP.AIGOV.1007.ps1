@@ -27,14 +27,17 @@ function Test-MPAIGOV1007 {
         ResourceType = 'Agent',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6',
-        Permission   = 'Graph:Application:CopilotPackages.Read.All',
+        Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'
     )]
     [CmdletBinding()]
     [OutputType([bool])]
-    param()
+    param(
+        [MaesterParameter(Setting = 'AIGOV.MicrosoftPublishers')]
+        [string[]]$MicrosoftPublisher = @('Microsoft Corporation', 'Microsoft', 'Microsoft 365', 'Microsoft Copilot Studio')
+    )
 
     try {
         Write-Verbose 'Reading the Copilot package catalog for tenant-wide custom or external packages.'
@@ -57,7 +60,7 @@ function Test-MPAIGOV1007 {
     foreach ($Package in $Packages) {
         # Apps (Office add-ins, tabs) are neither agents nor tools.
         if ((Get-AIGovPackageKind -ElementTypes $Package.elementTypes) -eq 'App') { continue }
-        if (-not (Test-AIGovCustomPackage -Package $Package)) { continue }
+        if (-not (Test-AIGovCustomPackage -Package $Package -MicrosoftPublisher $MicrosoftPublisher)) { continue }
         $Publisher = [string]$Package.publisher
 
         # A blocked package can't be used even if it's still marked available to everyone.
@@ -87,9 +90,8 @@ function Test-MPAIGOV1007 {
     foreach ($Item in $TenantWideCustom) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
-        $Result += "`n| $($Item.PackageId) | $Name | $($Item.Publisher) |"
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
+        $Result += "`n| $($Item.PackageId) | $Name | $(ConvertTo-AIGovMarkdownCell -Text $Item.Publisher) |"
     }
 
     Add-MtTestResultDetail -Result $Result -Severity 'High'

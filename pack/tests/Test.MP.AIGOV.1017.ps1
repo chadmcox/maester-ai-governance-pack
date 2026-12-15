@@ -51,7 +51,7 @@ function Test-MPAIGOV1017 {
         ResourceType = 'Tenant',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-2(12)',
-        Permission   = 'Graph:Application:Policy.Read.All',
+        Permission   = 'Graph:Scope:Policy.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'
@@ -157,8 +157,7 @@ function Test-MPAIGOV1017 {
             foreach ($Item in $WithExclusions) {
                 $Name = [string]$Item.DisplayName
                 if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-                $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-                $Name = $Name -replace "`r?`n", ' '
+                $Name = ConvertTo-AIGovMarkdownCell -Text $Name
                 $Result += "`n| $($Item.PolicyId) | $Name | $($Item.Excluded) |"
             }
         }
@@ -175,8 +174,7 @@ function Test-MPAIGOV1017 {
         foreach ($Item in $EnabledPartialTargeting) {
             $Name = [string]$Item.DisplayName
             if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-            $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-            $Name = $Name -replace "`r?`n", ' '
+            $Name = ConvertTo-AIGovMarkdownCell -Text $Name
             $Result += "`n| $($Item.PolicyId) | $Name | $($Item.IncludedIdCount) | $($Item.Gaps) |"
         }
         Add-MtTestResultDetail -Result $Result -Severity 'Medium'
@@ -199,8 +197,7 @@ function Test-MPAIGOV1017 {
     foreach ($Item in $AgentTargeting) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
         $Result += "`n| $($Item.PolicyId) | $Name | $($Item.State) |"
     }
 

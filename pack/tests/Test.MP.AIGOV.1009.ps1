@@ -25,7 +25,7 @@ function Test-MPAIGOV1009 {
         ResourceType = 'Agent',
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:IA-5',
-        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AgentIdentityBlueprint.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview',
@@ -35,7 +35,8 @@ function Test-MPAIGOV1009 {
     [OutputType([bool])]
     param(
         # Number of days before expiration at which a still-active credential is flagged. Defaults to 30.
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.BlueprintCredentialWarningDays')]
+        [ValidateRange(1, 3650)]
         [int]$WarningDays = 30
     )
 
@@ -112,8 +113,7 @@ function Test-MPAIGOV1009 {
     foreach ($Item in $NearingExpiration) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
         $Result += "`n| $($Item.BlueprintId) | $Name | $($Item.AppId) | $($Item.Type) | $($Item.KeyId) | " +
             "$($Item.DaysRemaining) | $($Item.EndDateTime) |"
     }

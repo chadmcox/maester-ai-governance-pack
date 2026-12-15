@@ -197,9 +197,16 @@ Describe 'Test-MPAIGOV1060' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Test-MPAIGOV1060 | Should -Be $true
     }
-    It 'does not flag an environment with no isManaged value' {
+    It 'skips as partial, not pass or fail, when an environment has no isManaged value (issue #69)' {
         Set-Inventory -Environments @(New-Env 'e1' -Managed $null) -Agents @(New-Agent 'a')
-        Test-MPAIGOV1060 | Should -Be $true
+        Test-MPAIGOV1060 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' }
+    }
+
+    It 'skips as partial when the agent environment is not in the inventory (issue #69)' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a' -EnvId 'gone')
+        Test-MPAIGOV1060 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' }
     }
 }
 

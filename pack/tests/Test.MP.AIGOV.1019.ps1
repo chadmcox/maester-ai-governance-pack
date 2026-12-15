@@ -40,7 +40,7 @@ function Test-MPAIGOV1019 {
         ResourceType = 'Agent',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-6',
-        Permission   = ('Graph:Application:Directory.Read.All', 'Graph:Application:AgentIdentity.Read.All'),
+        Permission   = ('Graph:Scope:Directory.Read.All', 'Graph:Scope:AgentIdentity.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',
@@ -167,11 +167,10 @@ function Test-MPAIGOV1019 {
     foreach ($Item in $Findings) {
         $Name = [string]$Item.DisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
-        $Scopes = [System.Net.WebUtility]::HtmlEncode($Item.Scopes) -replace '\|', '&#124;'
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
+        $Scopes = ConvertTo-AIGovMarkdownCell -Text $Item.Scopes
         $HighRiskScopesText = if ([string]::IsNullOrWhiteSpace($Item.HighRiskScopes)) { '-' } else {
-            [System.Net.WebUtility]::HtmlEncode($Item.HighRiskScopes) -replace '\|', '&#124;'
+            (ConvertTo-AIGovMarkdownCell -Text $Item.HighRiskScopes)
         }
         $Result += "`n| $($Item.AgentId) | $Name | $($Item.ConsentingUsersCount) | $Scopes | " +
             "$HighRiskScopesText | $($Item.Severity) |"

@@ -1,5 +1,6 @@
 BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1005.ps1"
 
     $script:Known = '33333333-3333-3333-3333-333333333333'
@@ -9,6 +10,12 @@ Describe 'Test-MPAIGOV1005' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
     }
+    It 'says the pass is based on tags and counts the known app IDs (issue #69)' {
+        Set-AIGovGraphRoute @(, @('^servicePrincipals', @()))
+        Test-MPAIGOV1005 -KnownAgentAppIds $Known | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'agent tag' -and $Result -match '1 app ID' }
+    }
+
 
     It 'passes when no tagged service principal is found' {
         Set-AIGovGraphRoute @(

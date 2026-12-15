@@ -39,7 +39,7 @@ function Test-MPAIGOV1070 {
         ResourceType = 'DirectoryRole',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-6(7)',
-        Permission   = ('Graph:Application:AccessReview.Read.All', 'Graph:Application:RoleManagement.Read.Directory', 'Graph:Application:Organization.Read.All', 'Graph:Application:CopilotPackages.Read.All', 'Graph:Application:CopilotCostManagement-Policy.Read.All', 'Graph:Application:CopilotCostManagement-Assignment.Read.All', 'Graph:Application:Group.Read.All', 'Graph:Application:EntitlementManagement.Read.All'),
+        Permission   = ('Graph:Scope:AccessReview.Read.All', 'Graph:Scope:RoleManagement.Read.Directory', 'Graph:Scope:Organization.Read.All', 'Graph:Scope:CopilotPackages.Read.All', 'Graph:Scope:CopilotCostManagement-Policy.Read.All', 'Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:Group.Read.All', 'Graph:Scope:EntitlementManagement.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',

@@ -25,6 +25,17 @@ BeforeAll {
 
 Describe 'Test-MPAIGOV1020' {
     BeforeEach { Mock Add-MtTestResultDetail { } }
+    It 'skips as partial when an unused package has no modification date (issue #69)' {
+        $Package = New-Package 'p1'
+        $Package.lastModifiedDateTime = $null
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @($Package))
+            , @('^copilot/admin/catalog/packages/p1$', [pscustomobject]@{ activeUsers = 0; lastUsedDateTime = $null })
+        )
+        Test-MPAIGOV1020 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'lastModifiedDateTime' }
+    }
+
 
     It 'flags a custom agent never used and not changed in 180 days' {
         Set-AIGovGraphRoute @(

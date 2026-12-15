@@ -6,6 +6,7 @@ BeforeAll {
     foreach ($Name in 'Get-AIGovCatalogPackage', 'Get-AIGovPackageCatalogSkipMessage', 'Test-AIGovPackageUserAccessible', 'Get-AIGovUnreadSummary') {
         . "$PSScriptRoot/../pack/helpers/$Name.ps1"
     }
+    . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1010.ps1"
 
     function Set-UrlRoute([string]$Url) {
@@ -37,6 +38,21 @@ Describe 'Test-MPAIGOV1010 allowlist' {
     ) {
         Set-UrlRoute $Url
         Test-MPAIGOV1010 | Should -BeTrue
+    }
+
+    It 'skips NotAuthorized, not passes, when the catalog cannot be read' {
+        Mock Invoke-MtGraphRequest { throw '403 Forbidden' }
+        Test-MPAIGOV1010 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+    }
+
+    It 'skips, not passes, when a server definition cannot be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @([pscustomobject]@{ id = 'p1'; displayName = 'Mcp'; elementTypes = @('MCPServers'); availableTo = 'allowedForAll' }))
+            , @('^copilot/admin/catalog/packages/p1$', 'throw:429 Too Many Requests')
+        )
+        Test-MPAIGOV1010 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
     }
 
     It 'passes a host the tenant allows' {

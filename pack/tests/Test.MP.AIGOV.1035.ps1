@@ -30,7 +30,7 @@ function Test-MPAIGOV1035 {
         ResourceType = 'Application',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:IA-5',
-        Permission   = ('Graph:Application:Application.Read.All', 'Graph:Application:AgentIdentityBlueprint.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AgentIdentityBlueprint.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'

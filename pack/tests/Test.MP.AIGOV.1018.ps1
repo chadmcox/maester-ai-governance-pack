@@ -34,7 +34,7 @@ function Test-MPAIGOV1018 {
         ResourceType = 'Agent',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:IR-4',
-        Permission   = 'Graph:Application:IdentityRiskyAgent.Read.All',
+        Permission   = 'Graph:Scope:IdentityRiskyAgent.Read.All',
         Service      = 'Graph',
         Tag          = 'AIGOV.Monitoring',
         Lifecycle    = 'Preview'
@@ -96,8 +96,7 @@ function Test-MPAIGOV1018 {
     foreach ($Item in (@($AtRisk) + @($ConfirmedCompromised))) {
         $Name = [string]$Item.agentDisplayName
         if ([string]::IsNullOrWhiteSpace($Name)) { $Name = '(unnamed)' }
-        $Name = [System.Net.WebUtility]::HtmlEncode($Name) -replace '\|', '&#124;'
-        $Name = $Name -replace "`r?`n", ' '
+        $Name = ConvertTo-AIGovMarkdownCell -Text $Name
         $EnabledText = if ($Item.isEnabled -eq $true) { 'Yes' } elseif ($Item.isEnabled -eq $false) { 'No' } else { '(unknown)' }
         $Result += "`n| $([string]$Item.id) | $Name | $([string]$Item.riskState) | $([string]$Item.riskLevel) | $EnabledText |"
     }

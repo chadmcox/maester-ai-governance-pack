@@ -8,6 +8,18 @@ Describe 'Test-MPAIGOV1044' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
     }
+    It 'passes a six month minimum on the 180 day default (issue #69)' {
+        Mock Get-UnifiedAuditLogRetentionPolicy { @() }
+        Test-MPAIGOV1044 -MinimumRetention SixMonths | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '180-day default' }
+    }
+
+    It 'skips when a narrowed policy could keep some records for less than six months (issue #69)' {
+        Mock Get-UnifiedAuditLogRetentionPolicy { @(@{ Name = 'VIP'; RecordTypes = @('CopilotInteraction'); UserIds = @('a@contoso.com'); RetentionDuration = 'ThreeMonths' }) }
+        Test-MPAIGOV1044 -MinimumRetention SixMonths | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' }
+    }
+
 
     It 'passes when a policy keeps CopilotInteraction for twelve months' {
         Mock Get-UnifiedAuditLogRetentionPolicy { @(@{ Name = 'AI audit'; RecordTypes = @('CopilotInteraction'); RetentionDuration = 'TwelveMonths' }) }

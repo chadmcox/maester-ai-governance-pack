@@ -53,7 +53,7 @@ function Test-MPAIGOV1034 {
         ResourceType = 'DirectoryRole',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6(5)',
-        Permission   = ('Graph:Application:RoleManagement.Read.Directory', 'Graph:Application:User.Read.All', 'Graph:Application:GroupMember.Read.All'),
+        Permission   = ('Graph:Scope:RoleManagement.Read.Directory', 'Graph:Scope:User.Read.All', 'Graph:Scope:GroupMember.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview'

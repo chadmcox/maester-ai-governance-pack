@@ -30,7 +30,7 @@ function Test-MPAIGOV1055 {
         ResourceType   = 'Agent',
         Severity       = 'Medium',
         Control        = 'nist-800-53-r5:CM-7',
-        Permission     = 'Graph:Application:ThreatHunting.Read.All',
+        Permission     = 'Graph:Scope:ThreatHunting.Read.All',
         Service        = 'Graph',
         Tag            = 'AIGOV.AccessControl',
         Lifecycle      = 'Preview'
@@ -44,9 +44,9 @@ AgentsInfo
 | where Platform == "LocalAgents"
 | summarize arg_max(Timestamp, *) by AgentId
 | extend AgentName_ = tostring(column_ifexists("AgentName", column_ifexists("Name", "")))
-| where LifecycleStatus !in~ ("Deleted", "Uninstalled")
-| extend Meta = todynamic(RawAgentInfo).localAgentMetadata
-| project AgentId, Agent = AgentName_, Version,
+| where tostring(column_ifexists("LifecycleStatus", "")) !in~ ("Deleted", "Uninstalled")
+| extend Meta = todynamic(column_ifexists("RawAgentInfo", dynamic(null))).localAgentMetadata
+| project AgentId, Agent = AgentName_, Version = tostring(column_ifexists("Version", "")),
     Vendor = tostring(Meta.vendor), Process = tostring(Meta.relatedProcess),
     Device = tostring(Meta.deviceName), Account = tostring(Meta.accountName),
     AutoApprove = tostring(Meta.autoApprove), TrustedProcess = tostring(Meta.trustedProcess)

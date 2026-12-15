@@ -23,7 +23,7 @@ function Test-MPAIGOV1084 {
     deniedAgentKinds list restricts nothing and doesn't count. Audit counts: it reports what a restriction
     would deny. The other values aren't read. Policy exemptions aren't read.
 
-    No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
+    No visible AI account at all skips. Visible accounts but no Foundry account is a pass. Skips when no subscription's assignments can be read.
     .EXAMPLE
     Test-MPAIGOV1084
     .LINK
@@ -54,11 +54,17 @@ function Test-MPAIGOV1084 {
     $DefinitionIds = @('85455646-5d02-433e-a42d-265151140427', 'b6ca2367-8597-4a3f-ab19-48f58d6d9278', 'e7352ad2-6c86-4a07-9573-47f67b557ba8')
 
     try {
-        $Accounts = @(Get-AIGovAzureAiAccount | Where-Object { [string]$_.kind -eq 'AIServices' })
+        $AllAccounts = @(Get-AIGovAzureAiAccount)
     } catch {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't query Azure Resource Graph for AI accounts." -SkippedError $_
         return $null
     }
+    if ($AllAccounts.Count -eq 0) {
+        # Resource Graph returns nothing, not an error, without Reader.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason 'No Azure OpenAI or Azure AI Services account is visible to Maester, so nothing was checked. An identity without Reader on the subscriptions sees none.'
+        return $null
+    }
+    $Accounts = @($AllAccounts | Where-Object { [string]$_.kind -eq 'AIServices' })
     if ($Accounts.Count -eq 0) {
         Add-MtTestResultDetail -Result 'No Microsoft Foundry (Azure AI Services) accounts were found in the subscriptions Maester can read.'
         return $true
