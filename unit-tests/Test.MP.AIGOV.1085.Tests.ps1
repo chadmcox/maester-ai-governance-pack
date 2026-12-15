@@ -51,6 +51,18 @@ Describe 'Test-MPAIGOV1085' {
         }
     }
 
+    It 'shows the disablement date column only when a finding has one' {
+        Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @((New-AgentIdentity 'Stale agent' 'nonCompliant' $true))))
+        Test-MPAIGOV1085 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -notmatch 'Disabled by policy on' }
+
+        $Again = New-AgentIdentity 'Turned on again' 'nonCompliant' $true
+        $Again.lifecyclePolicyNonComplianceDisablementDateTime = '2026-12-02T10:00:00Z'
+        Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @($Again)))
+        Test-MPAIGOV1085 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Disabled by policy on' -and $Result -match '2026' }
+    }
+
     It 'passes when the only non-compliant identities are already disabled' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @((New-AgentIdentity 'Already off' 'nonCompliant' $false), (New-AgentIdentity 'Fine' 'compliant'))))
         Test-MPAIGOV1085 | Should -Be $true

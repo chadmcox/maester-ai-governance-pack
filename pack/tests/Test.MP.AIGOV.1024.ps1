@@ -8,7 +8,7 @@ function Test-MPAIGOV1024 {
     follow-up rules from chadmcox/Copilot "Agent and Tools Health Check":
       - Medium: no owner. Nobody is accountable for what the agent does.
       - Low:    enabled, created more than StaleDays ago, and no sign-in in StaleDays (or none recorded).
-                Unused ones are the cheapest to retire instead of recreating with Agent ID.
+                Unused ones are cheaper to retire than to migrate to Agent ID.
     Sign-in activity comes from reports/servicePrincipalSignInActivities (beta, AuditLog.Read.All). If it
     can't be read, the sign-in check is skipped and the result says so.
     .PARAMETER StaleDays
