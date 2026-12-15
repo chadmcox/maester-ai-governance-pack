@@ -94,7 +94,36 @@ AgentsInfo
     }
 
     if ($Servers.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'Defender reports no MCP servers on agents that are in use.'
+        # No row can mean no MCP server, no agent discovery, or no McpServers column.
+        $ProbeQuery = @'
+AgentsInfo
+| summarize arg_max(Timestamp, *) by AgentId
+| extend HasColumn_ = tostring(column_ifexists("McpServers", "column missing")) != "column missing"
+| summarize Agents = count(), LocalAgents = countif(Platform == "LocalAgents"), WithColumn = countif(HasColumn_)
+'@
+        try {
+            $Probe = @(Invoke-MtGraphSecurityQuery -Query $ProbeQuery -Timespan 'P30D' | Where-Object { $null -ne $_ }) | Select-Object -First 1
+        } catch {
+            Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
+            return $null
+        }
+        if ([int]$Probe.Agents -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                'AgentsInfo has no agent record from the last 30 days, so no MCP server could be checked. Agent discovery may not be ' +
+                'set up in Microsoft Defender.'
+            )
+            return $null
+        }
+        if ([int]$Probe.WithColumn -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "The AgentsInfo table in this tenant has no McpServers column, so MCP servers couldn't be checked."
+            )
+            return $null
+        }
+        Add-MtTestResultDetail -Result (
+            "Defender reports no MCP servers on agents that are in use. AgentsInfo has $([int]$Probe.Agents) agent(s), " +
+            "$([int]$Probe.LocalAgents) of them local."
+        )
         return $true
     }
 

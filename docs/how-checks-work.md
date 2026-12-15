@@ -1016,6 +1016,8 @@ Framework: CISA draft SCuBA agent baseline MS.SI.3.1 (every agent SHALL have a s
 
 ## MP.AIGOV.1037: Agents discovered by Microsoft Defender should have a Microsoft Entra identity
 
+**Fixed Dec 14, 2026 (issue #129):** an `AgentsInfo` table with no cloud agent record in 30 days now skips instead of passing. Cloud agent discovery needs [security for AI agents, including the Microsoft 365 connector](https://learn.microsoft.com/defender-xdr/security-for-ai/ai-agent-inventory), and a tenant without it must not look compliant. A tenant that truly has no cloud agents also skips.
+
 Reconciles Microsoft Defender's agent inventory with Microsoft Entra. Runs an advanced hunting query through Graph
 (`POST /security/runHuntingQuery`, via Maester's `Invoke-MtGraphSecurityQuery`) against the `AgentsInfo` table,
 latest record per agent. Agents whose `LifecycleStatus` is `Deleted`, `Uninstalled` or `Blocked` are dropped, and
@@ -1555,10 +1557,10 @@ Agent" (Low), and "Connection count" (a blast-radius indicator with no severity)
 - **Not counted:** blast-radius indicators, indicators below the minimum (counted in a note), vendor agents
   from the Microsoft 365 agent catalog, and platforms in `AIGOV.ExcludedAgentPlatforms` (as in MP.AIGOV.1037).
 - **Included:** local AI agents found on devices, since their indicators describe the device they run on.
-- **Skip:** the `AgentsInfo` table isn't available.
+- **Skip:** the `AgentsInfo` table isn't available, it has no active agent, or no agent has risk data.
 
 Risk indicators need Microsoft 365 E7, or Microsoft Agent 365 (with Defender for Endpoint Plan 2 for local
-agents). Without them the column is empty and the test passes.
+agents). Without them the column is empty and the test skips.
 
 Frameworks: OWASP ASI10 (rogue agents); MCSB v2 AI-6 (monitoring and detection); Five Eyes Careful Adoption of
 Agentic AI (continuous monitoring); NIST 800-53 RA-5.
@@ -1574,9 +1576,13 @@ three local agents "Running on a Device with Vulnerabilities" (High) and two Cop
 
 **Fixed Dec 10, 2026 (issue #79):** when the query returns no indicator, the check runs a second query that counts agents with any `RiskIndicators` value. It skips when no agent has risk data (column missing, or no Microsoft 365 E7 or Agent 365) instead of saying *Well done*, because no data isn't the same as no risk ([AI agent risk indicators](https://learn.microsoft.com/defender-xdr/security-for-ai/ai-agent-risk-indicators-recommendations)). It passes when Defender lists no agents at all.
 
+**Fixed Dec 14, 2026 (issue #129):** listing no active agent now skips instead of passing.
+
 <a id="mp-aigov-1053"></a>
 
 ## MP.AIGOV.1053: MCP servers on agents found by Microsoft Defender should use HTTPS, trusted hosts and approval
+
+**Fixed Dec 14, 2026 (issue #129):** when no MCP server is returned, a second query checks that there is something to judge. The check skips when `AgentsInfo` has no agent record in 30 days or no `McpServers` column, and otherwise passes, reporting how many agents (and how many local) the table holds.
 
 **Fixed Dec 14, 2026 (issue #74):** the allowlist is the `AIGOV.AllowedMcpHosts` setting and no longer trusts shared Azure hosting suffixes (see MP.AIGOV.1010). A server on a published agent (other than a local agent) with no `approvalModeKind` is counted; with no other finding the check skips as a partial check instead of passing.
 
@@ -1639,6 +1645,8 @@ exported. The fail branch is validated live.
 
 ## MP.AIGOV.1055: Local AI agents should ask before acting and run in a trusted process
 
+**Fixed Dec 14, 2026 (issue #129):** with no local agent record in 30 days the check now skips instead of passing, because [local agent discovery](https://learn.microsoft.com/defender-endpoint/discover-local-ai-agents#prerequisites) that isn't set up looks the same. A tenant whose devices truly run no local AI agent also skips. It still passes when every recorded local agent is `Deleted` or `Uninstalled`.
+
 **Fixed Dec 14, 2026 (issue #113):** when nothing is found but part of the data wasn't read or returned, the check now skips as a partial check instead of passing.
 
 **Fixed Dec 14, 2026 (issue #80):** the query read the display name from `Name` only. The [table reference](https://learn.microsoft.com/defender-xdr/advanced-hunting-agentsinfo-table) calls it `AgentName`, while the [local agents article](https://learn.microsoft.com/defender-endpoint/discover-local-ai-agents) uses `Name`, so the query now reads whichever exists, as MP.AIGOV.1052 and 1053 do.
@@ -1653,8 +1661,8 @@ Finds local AI agents on devices that act on their own. Runs Microsoft's documen
 
 - **Fail (Medium):** an agent that isn't deleted or uninstalled has either value.
 - **Not judged:** agents that report neither value (counted in a note).
-- **Pass:** no local agents, or none with either value.
-- **Skip:** the `AgentsInfo` table isn't available.
+- **Pass:** every recorded local agent removed, or none with either value.
+- **Skip:** the `AgentsInfo` table isn't available, or it has no local agent record.
 
 Local AI agent discovery needs Microsoft Defender for Endpoint Plan 2 on onboarded Windows or macOS devices
 (commercial cloud only).

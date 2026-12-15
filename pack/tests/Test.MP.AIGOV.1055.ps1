@@ -13,7 +13,8 @@ function Test-MPAIGOV1055 {
 
     An agent that isn't deleted or uninstalled fails (Medium) when either is true. Both values are strings.
     Discovery needs Microsoft Defender for Endpoint Plan 2 on onboarded Windows or macOS devices. Without the
-    AgentsInfo table the test skips; with no local agents it passes.
+    AgentsInfo table, or without any local agent record, the test skips: discovery that isn't set up looks
+    the same as devices with no local agents. It passes when every local agent recorded has been removed.
     .EXAMPLE
     Test-MPAIGOV1055
     .LINK
@@ -71,7 +72,22 @@ AgentsInfo
     }
 
     if ($Agents.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'Defender reports no local AI agents on devices.'
+        # No row can mean every local agent was removed, or that local agent discovery isn't set up.
+        try {
+            $Probe = @(Invoke-MtGraphSecurityQuery -Query 'AgentsInfo | where Platform == "LocalAgents" | summarize Rows = count()' -Timespan 'P30D' |
+                    Where-Object { $null -ne $_ }) | Select-Object -First 1
+        } catch {
+            Add-MtTestResultDetail -SkippedBecause Error -SkippedError $_
+            return $null
+        }
+        if ([int]$Probe.Rows -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                'AgentsInfo has no local agent records from the last 30 days. Local agent discovery needs Microsoft Defender for ' +
+                'Endpoint Plan 2 on onboarded devices. No data is not the same as no agents.'
+            )
+            return $null
+        }
+        Add-MtTestResultDetail -Result 'Defender reports no local AI agents still on devices.'
         return $true
     }
 
