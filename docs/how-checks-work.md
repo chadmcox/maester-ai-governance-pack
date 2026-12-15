@@ -22,6 +22,18 @@ Findings from readable accounts are still reported, with a note. A partial resul
 
 **Fixed Dec 14, 2026 (issue #67):** the skip message said a Microsoft Agent 365 license may be needed "depending on tenant". Microsoft Learn says access to the Package Management API [requires a Microsoft Agent 365 license](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list), and the message now says so. The live notes below record what was seen on one test tenant in November 2026 and aren't a licensing statement. A 403 can also mean `CopilotPackages.Read.All` wasn't consented.
 
+## Catalog permissions and links
+
+**Fixed Dec 14, 2026 (issue #98):** [`catalog.csv`](../catalog.csv) now lists a permission for every check and links the current package and risky agent API pages. The Purview, Azure and SharePoint entries are roles, not Graph scopes, and haven't been tested as least privilege in a live tenant:
+
+| Checks | Listed | Basis |
+|---|---|---|
+| 1043 | View-Only DLP Compliance Management (Purview role) | [Purview role that views DLP policies](https://learn.microsoft.com/defender-office-365/scc-permissions#roles-in-microsoft-defender-for-office-365-and-microsoft-purview) |
+| 1044 | Organization Configuration (Purview role) | [Learn names it for creating and changing retention policies](https://learn.microsoft.com/purview/audit-log-retention-policies#before-you-create-an-audit-log-retention-policy) and names no read-only role |
+| 1045–1048, 1056 | Reader on subscriptions | What the checks' skip messages ask for |
+| 1049–1051 | SharePoint Administrator | [Get-SPOTenant](https://learn.microsoft.com/powershell/module/microsoft.online.sharepoint.powershell/get-spotenant?view=sharepoint-ps) requires it |
+| 1054 | Security Reader or Global Reader | What the check's skip message asks for. A service principal needs Reader on `/providers/Microsoft.aadiam`, as in [Maester's setup](https://maester.dev/docs/installation) |
+
 <a id="agent-id-permissions"></a>
 
 ## Permissions for Agent ID reads

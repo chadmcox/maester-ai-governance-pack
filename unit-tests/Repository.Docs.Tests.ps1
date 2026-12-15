@@ -86,6 +86,18 @@ Describe 'Repository documentation' {
         $Wrong | Should -BeNullOrEmpty
     }
 
+    It 'gives every check one complete catalog row with permissions and a Learn link' {
+        $Path = Join-Path $RepoRoot 'catalog.csv'
+        $Rows = @(Import-Csv $Path)
+        $Expected = @(Get-ChildItem (Join-Path $RepoRoot 'pack/tests') -Filter 'Test.*.ps1' | ForEach-Object { $_.BaseName -replace '^Test\.', '' })
+        Compare-Object ($Expected | Sort-Object) ($Rows.Id | Sort-Object) | Should -BeNullOrEmpty
+        # An unquoted comma shifts every later column, so check the columns that would move.
+        @($Rows | Where-Object { $_.Reference -notmatch '^https://learn\.microsoft\.com/\S+$' } | ForEach-Object Id) | Should -BeNullOrEmpty
+        @($Rows | Where-Object { [string]::IsNullOrWhiteSpace($_.Scopes) } | ForEach-Object Id) | Should -BeNullOrEmpty
+        @($Rows | Where-Object { $_.Service -notmatch '^(Graph|Azure|SharePointOnline|SecurityCompliance|ExchangeOnline)(, (Graph|Azure|SecurityCompliance))?$' } | ForEach-Object Id) | Should -BeNullOrEmpty
+        @($Rows | Where-Object { $_.Reference -match '/graph/api/copilotadmin-|copilotpackages-get$' } | ForEach-Object Id) | Should -BeNullOrEmpty
+    }
+
     It 'documents every manifest setting in the README settings table' {
         $Readme = Get-Content (Join-Path $RepoRoot 'README.md') -Raw
         $Manifest = Get-Content (Join-Path $RepoRoot 'pack/maester-pack.json') -Raw | ConvertFrom-Json
