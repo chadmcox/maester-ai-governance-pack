@@ -17,6 +17,74 @@
     "helpers"
   ],
   "Settings": {
+    "AIGOV.BlueprintCredentialWarningDays": {
+      "Type": "int",
+      "Default": 30,
+      "Description": "Days before a blueprint secret or certificate expires at which it is flagged (MP.AIGOV.1009)."
+    },
+    "AIGOV.PlaceholderNamePatterns": {
+      "Type": "string[]",
+      "Default": [
+        "^test",
+        "^demo",
+        "copy of",
+        "^draft",
+        "^untitled",
+        "^new agent$",
+        "^my agent$"
+      ],
+      "Description": "Regular expressions for placeholder names, on top of the shared unclear-name rule (MP.AIGOV.1006)."
+    },
+    "AIGOV.MicrosoftPublishers": {
+      "Type": "string[]",
+      "Default": [
+        "Microsoft Corporation",
+        "Microsoft",
+        "Microsoft 365",
+        "Microsoft Copilot Studio"
+      ],
+      "Description": "Publisher names treated as Microsoft when a package has no type (MP.AIGOV.1007)."
+    },
+    "AIGOV.MinSkillDescriptionLength": {
+      "Type": "int",
+      "Default": 40,
+      "Description": "The shortest acceptable agent skill description, in characters (MP.AIGOV.1012)."
+    },
+    "AIGOV.MinGroupOwners": {
+      "Type": "int",
+      "Default": 2,
+      "Description": "The fewest owners a spending-policy group or a group agents are assigned to should have (MP.AIGOV.1014 and 1021)."
+    },
+    "AIGOV.StaleAgentDays": {
+      "Type": "int",
+      "Default": 180,
+      "Description": "Days without use before a custom package or classic service principal is reported (MP.AIGOV.1020 and 1024)."
+    },
+    "AIGOV.MinPerUserCredits": {
+      "Type": "int",
+      "Default": 2000,
+      "Description": "The smallest per-user spending cap that is not reported (MP.AIGOV.1025)."
+    },
+    "AIGOV.InactiveMemberDays": {
+      "Type": "int",
+      "Default": 90,
+      "Description": "Days without sign-in before a spending-policy member is reported; 0 turns the sign-in check off (MP.AIGOV.1032)."
+    },
+    "AIGOV.LicensedSpendingServices": {
+      "Type": "string[]",
+      "Default": [
+        "cowork",
+        "code"
+      ],
+      "Description": "Spending-policy service IDs that need a Microsoft 365 Copilot license (MP.AIGOV.1032)."
+    },
+    "AIGOV.CopilotServicePlanIds": {
+      "Type": "string[]",
+      "Default": [
+        "3f30311c-6b1e-48a4-ab79-725b469da960"
+      ],
+      "Description": "Service plan IDs that make a SKU a Copilot license (MP.AIGOV.1032)."
+    },
     "AIGOV.ApprovedBlueprintFederatedCredentials": {
       "Type": "string[]",
       "Default": [],

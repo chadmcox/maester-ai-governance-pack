@@ -35,7 +35,8 @@ function Test-MPAIGOV1014 {
     [OutputType([bool])]
     param(
         # Minimum number of owners a backing group should have. Defaults to 2 (redundancy, not a single point of failure).
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.MinGroupOwners')]
+        [ValidateRange(0, 100)]
         [int] $MinOwnerCount = 2
     )
 

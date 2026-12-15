@@ -36,7 +36,8 @@ function Test-MPAIGOV1021 {
     [CmdletBinding()]
     [OutputType([bool])]
     param(
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.MinGroupOwners')]
+        [ValidateRange(0, 100)]
         [int] $MinOwnerCount = 2
     )
 

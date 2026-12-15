@@ -41,7 +41,8 @@ function Test-MPAIGOV1020 {
     [CmdletBinding()]
     [OutputType([bool])]
     param(
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.StaleAgentDays')]
+        [ValidateRange(1, 3650)]
         [int] $StaleDays = 180
     )
 

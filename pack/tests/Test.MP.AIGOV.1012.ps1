@@ -48,7 +48,8 @@ function Test-MPAIGOV1012 {
     param(
         # Minimum frontmatter description length (in characters) before a skill is considered to have
         # an adequately descriptive trigger condition. Defaults to 40.
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.MinSkillDescriptionLength')]
+        [ValidateRange(0, 10000)]
         [int]$MinDescriptionLength = 40
     )
 

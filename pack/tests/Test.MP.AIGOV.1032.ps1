@@ -54,13 +54,14 @@ function Test-MPAIGOV1032 {
     [CmdletBinding()]
     [OutputType([bool])]
     param(
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.InactiveMemberDays')]
+        [ValidateRange(0, 3650)]
         [int] $InactiveDays = 90,
 
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.LicensedSpendingServices')]
         [string[]] $LicensedServices = @('cowork', 'code'),
 
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.CopilotServicePlanIds')]
         [string[]] $CopilotServicePlanIds = @('3f30311c-6b1e-48a4-ab79-725b469da960'),
 
         [MaesterParameter(Setting = 'AIGOV.MaxSpendingPolicyMembers')]

@@ -31,7 +31,7 @@ function Test-MPAIGOV1006 {
     [OutputType([bool])]
     param(
         # Patterns treated as placeholder names, matched case-insensitively against the whole display name.
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.PlaceholderNamePatterns')]
         [string[]] $PlaceholderNamePattern = @('^test', '^demo', 'copy of', '^draft', '^untitled', '^new agent$', '^my agent$')
     )
 

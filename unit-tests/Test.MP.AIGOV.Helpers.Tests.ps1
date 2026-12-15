@@ -156,3 +156,11 @@ Describe 'Shared helper defects (issue #62)' {
         Get-AIGovCopilotLicenseState -User $User -CopilotSkuIds 'sku' -CopilotServicePlanIds 'planA', 'planB' -SkuPlanIds @{ sku = @('planA') } | Should -Be 'Turned off'
     }
 }
+
+Describe 'Test-AIGovCustomPackage publisher names (issue #100)' {
+    It 'uses the given Microsoft publisher names only when type is missing' {
+        Test-AIGovCustomPackage -Package ([pscustomobject]@{ publisher = 'Contoso' }) -MicrosoftPublisher 'Contoso' | Should -BeFalse
+        Test-AIGovCustomPackage -Package ([pscustomobject]@{ publisher = 'Microsoft' }) -MicrosoftPublisher 'Contoso' | Should -BeTrue
+        Test-AIGovCustomPackage -Package ([pscustomobject]@{ type = 'firstParty' }) -MicrosoftPublisher 'Contoso' | Should -BeFalse
+    }
+}

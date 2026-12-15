@@ -34,7 +34,10 @@ function Test-MPAIGOV1007 {
     )]
     [CmdletBinding()]
     [OutputType([bool])]
-    param()
+    param(
+        [MaesterParameter(Setting = 'AIGOV.MicrosoftPublishers')]
+        [string[]]$MicrosoftPublisher = @('Microsoft Corporation', 'Microsoft', 'Microsoft 365', 'Microsoft Copilot Studio')
+    )
 
     try {
         Write-Verbose 'Reading the Copilot package catalog for tenant-wide custom or external packages.'
@@ -57,7 +60,7 @@ function Test-MPAIGOV1007 {
     foreach ($Package in $Packages) {
         # Apps (Office add-ins, tabs) are neither agents nor tools.
         if ((Get-AIGovPackageKind -ElementTypes $Package.elementTypes) -eq 'App') { continue }
-        if (-not (Test-AIGovCustomPackage -Package $Package)) { continue }
+        if (-not (Test-AIGovCustomPackage -Package $Package -MicrosoftPublisher $MicrosoftPublisher)) { continue }
         $Publisher = [string]$Package.publisher
 
         # A blocked package can't be used even if it's still marked available to everyone.

@@ -35,7 +35,8 @@ function Test-MPAIGOV1009 {
     [OutputType([bool])]
     param(
         # Number of days before expiration at which a still-active credential is flagged. Defaults to 30.
-        [Parameter(Mandatory = $false)]
+        [MaesterParameter(Setting = 'AIGOV.BlueprintCredentialWarningDays')]
+        [ValidateRange(1, 3650)]
         [int]$WarningDays = 30
     )
 

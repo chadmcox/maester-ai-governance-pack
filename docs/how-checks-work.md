@@ -34,6 +34,12 @@ Each check lists what it needs in its `Permission` metadata as `Service:Kind:Nam
 - Dates with no time zone are read as UTC, and the year-1 value some APIs send for "never" is read as no date.
 - A Microsoft 365 Copilot license counts as working only when a Copilot service plan that the SKU contains is turned on.
 
+## Thresholds you can change
+
+**Fixed Dec 14, 2026 (issue #100):** these values were plain parameters that `maester-config.json` couldn't reach. They are now `GlobalSettings` with the same defaults: `AIGOV.BlueprintCredentialWarningDays` (1009), `AIGOV.PlaceholderNamePatterns` (1006), `AIGOV.MicrosoftPublishers` (1007), `AIGOV.MinSkillDescriptionLength` (1012), `AIGOV.MinGroupOwners` (1014 and 1021, one value for both), `AIGOV.StaleAgentDays` (1020 and 1024, one value for both), `AIGOV.MinPerUserCredits` (1025), and `AIGOV.InactiveMemberDays`, `AIGOV.LicensedSpendingServices`, `AIGOV.CopilotServicePlanIds` (1032). Defaults and meanings are in the [README settings table](../README.md#tests).
+
+Learn gives `cowork` and `workIQ` as examples of a spending policy `serviceId` ([spendingPolicyServiceSetting](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicyservicesetting)). It says Code needs a Microsoft 365 Copilot license, but doesn't publish its `serviceId`, so the `code` default of `AIGOV.LicensedSpendingServices` isn't confirmed. Check the `serviceId` values your policies return.
+
 <a id="agent-id-permissions"></a>
 
 ## Permissions for Agent ID reads

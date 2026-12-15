@@ -70,4 +70,24 @@ Describe 'Repository documentation' {
         )
         $Bad | Should -BeNullOrEmpty
     }
+
+    It 'binds every setting a check reads to a manifest entry with the same default (issue #100)' {
+        $Manifest = Get-Content (Join-Path $RepoRoot 'pack/maester-pack.json') -Raw | ConvertFrom-Json
+        $Bad = @(
+            foreach ($File in Get-ChildItem (Join-Path $RepoRoot 'pack/tests') -Filter 'Test.*.ps1') {
+                $Ast = [System.Management.Automation.Language.Parser]::ParseFile($File.FullName, [ref]$null, [ref]$null)
+                foreach ($Parameter in $Ast.FindAll({ param($Node) $Node -is [System.Management.Automation.Language.ParameterAst] }, $true)) {
+                    $Attribute = $Parameter.Attributes | Where-Object { $_.TypeName.Name -eq 'MaesterParameter' } | Select-Object -First 1
+                    if (-not $Attribute) { continue }
+                    $Name = ($Attribute.NamedArguments | Where-Object ArgumentName -EQ 'Setting').Argument.Value
+                    $Setting = $Manifest.Settings.PSObject.Properties[$Name]
+                    if (-not $Setting) { "$($File.Name): $Name is not in the manifest"; continue }
+                    if ($null -eq $Parameter.DefaultValue) { continue }
+                    $Code = & ([scriptblock]::Create($Parameter.DefaultValue.Extent.Text))
+                    if ((@($Code) -join '|') -ne (@($Setting.Value.Default) -join '|')) { "$($File.Name): default of $Name differs" }
+                }
+            }
+        )
+        $Bad | Should -BeNullOrEmpty
+    }
 }
