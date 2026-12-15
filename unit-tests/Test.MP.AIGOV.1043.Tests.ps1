@@ -5,7 +5,7 @@ BeforeAll {
 
     $script:CopilotPolicy = @{
         Name = 'Copilot DLP'; Enabled = $true; Mode = 'Enable'; IsSimulationPolicy = $false
-        Locations = '[{"Workload":"Applications","Location":"Copilot.M365"}]'; EnforcementPlanes = @('CopilotExperiences')
+        Locations = '[{"Workload":"Applications","Location":"Copilot.M365","Inclusions":[{"Type":"Tenant","Identity":"All"}]}]'; EnforcementPlanes = @('CopilotExperiences')
     }
     $script:Block = @(@{ setting = 'ExcludeContentProcessing'; value = 'Block' })
     $script:SitRule = @{ Name = 'Block SIT prompts'; ParentPolicyName = 'Copilot DLP'; Disabled = $false; RestrictAccess = $Block; ContentContainsSensitiveInformation = @(@{ name = 'Credit Card Number' }) }
@@ -36,6 +36,38 @@ Describe 'Test-MPAIGOV1043' {
         Mock Get-MtExo { if ($Request -eq 'DlpCompliancePolicy') { @($CopilotPolicy) } else { @($SitRule, $LabelRule) } }
         Test-MPAIGOV1043 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' }
+    }
+
+    It 'fails Low and shows the scope when the policy includes only a pilot group (issue #57)' {
+        $Pilot = $CopilotPolicy.Clone()
+        $Pilot.Locations = '[{"Workload":"Applications","Location":"470f2276-e011-4e9d-a6ec-20768be3a4b0","Inclusions":[{"Type":"Group","Identity":"pilot@contoso.com"}]}]'
+        Mock Get-MtExo { if ($Request -eq 'DlpCompliancePolicy') { @($Pilot) } else { @($SitRule, $LabelRule, $WebRule, $ExternalRule) } }
+        Test-MPAIGOV1043 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -match 'only part of the tenant' -and $Result -match 'pilot@contoso.com'
+        }
+    }
+
+    It 'treats a policy limited to administrative units as part of the tenant' {
+        $Unit = $CopilotPolicy.Clone(); $Unit.PolicyRBACScopes = @('au-1')
+        Mock Get-MtExo { if ($Request -eq 'DlpCompliancePolicy') { @($Unit) } else { @($SitRule, $LabelRule, $WebRule, $ExternalRule) } }
+        Test-MPAIGOV1043 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'administrative unit' }
+    }
+
+    It 'passes a tenant-wide policy and lists its exclusions' {
+        $Excl = $CopilotPolicy.Clone()
+        $Excl.Locations = '[{"Workload":"Applications","Location":"470f2276-e011-4e9d-a6ec-20768be3a4b0","Inclusions":[{"Type":"Tenant","Identity":"All"}],"Exclusions":[{"Type":"Group","Identity":"exempt@contoso.com"}]}]'
+        Mock Get-MtExo { if ($Request -eq 'DlpCompliancePolicy') { @($Excl) } else { @($SitRule, $LabelRule, $WebRule, $ExternalRule) } }
+        Test-MPAIGOV1043 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'exempt@contoso.com' }
+    }
+
+    It 'skips when the scope of the only policy cannot be read' {
+        $NoScope = $CopilotPolicy.Clone(); $NoScope.Locations = '[{"Workload":"Applications","Location":"Copilot.M365"}]'
+        Mock Get-MtExo { if ($Request -eq 'DlpCompliancePolicy') { @($NoScope) } else { @($SitRule, $LabelRule, $WebRule, $ExternalRule) } }
+        Test-MPAIGOV1043 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'apply to' }
     }
 
     It 'ignores rules in a simulation policy and skips, leaving the finding to MT.1175' {

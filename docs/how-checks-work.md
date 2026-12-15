@@ -1269,6 +1269,17 @@ disabled.
 | Block web search for sensitive prompts | `RestrictWebGrounding` = `true` | Low |
 | Exclude external email from grounding (preview) | `FromScope` `NotInOrganization` + the processing block | Low |
 
+A protection counts as on only when a policy that applies to the whole tenant turns it on. The scope is read from the
+Copilot location's `Inclusions` and `Exclusions` in the policy's `Locations`, `MicrosoftCopilotLocation`,
+`LocationInclusions` when Copilot is the only location, and `PolicyRBACScopes`, the same properties Maester core's
+CIS M365 3.2.3 reads. A protection turned on only for some users, groups or administrative units fails at **Low**, with
+the scope shown. Exclusions from a tenant-wide policy are listed and don't fail. When the only policies turning a
+protection on have no readable scope, the test skips as a partial check.
+
+**Fixed Dec 14, 2026 (issue #57):** a pilot-only policy used to pass. The scope shape of `Get-DlpCompliancePolicy`
+output isn't yet confirmed live; Learn documents the input shape
+([New-DlpCompliancePolicy](https://learn.microsoft.com/powershell/module/exchangepowershell/new-dlpcompliancepolicy)).
+
 When no enforced Copilot DLP policy exists the test skips: `MT.1175` and CIS M365 3.2.3 report that. Rule conditions
 are matched from the rule's text, so confirm a *Missing* row in the Purview portal. Blocking labeled content needs
 Microsoft 365 E5-level Purview; blocking prompts is available to all Copilot users.
