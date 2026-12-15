@@ -2,7 +2,7 @@ An ACS guardrail is a set of rules someone can edit. Without an Azure Policy tha
 
 #### Remediation action
 
-In Azure Policy, assign **[Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline** (or the **...satisfy an ACS policy baseline without automatic changes** policy) at the subscription or a management group above it. Point it at the baseline guardrail by its full resource ID. Start with **Audit**, review what it reports, then move to **Deny**. Don't use `DoNotEnforce`, a Disabled effect, or exclusions that remove the subscription.
+In Azure Policy, assign **[Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline** (or the **...satisfy an ACS policy baseline without automatic changes** policy) at the subscription or a management group above it (a resource group or account scope covers only those accounts). Point it at the baseline guardrail by its full resource ID. Start with **Audit**, review what it reports, then move to **Deny**. Don't use `DoNotEnforce`, a Disabled effect, or exclusions that remove the account.
 
 #### Related links
 

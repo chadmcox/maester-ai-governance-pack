@@ -6,8 +6,8 @@ function Test-MPAIGOV1083 {
     Reads the accounts from Azure Resource Graph, then each account's RAI policies (api-version
     2026-11-15-preview) to find accounts that have a guardrail in Agent Control Specification (ACS)
     format (properties.format = ACS). For each subscription that holds one, reads its Azure Policy
-    assignments, including ones inherited from management groups. The subscription passes when it has an
-    enforced assignment of either preview built-in policy:
+    assignments, including ones inherited from management groups. Each of those accounts passes when an
+    enforced assignment of either preview built-in policy applies to it:
 
     - [Preview]: Microsoft Foundry Guardrails should automatically enforce an ACS policy baseline
       (9edf9b13-68ea-4cf8-8ac4-4e29ff113bdf)
@@ -16,7 +16,8 @@ function Test-MPAIGOV1083 {
 
     Without one, anyone who can edit a guardrail can drop a control, and nothing compares it with your
     baseline. An assignment doesn't count when it is DoNotEnforce, has its effect set to Disabled, lists
-    the subscription in notScopes, or applies only to a resource group. Audit counts: it reports drift.
+    the account in notScopes, or applies only to something inside the account. An assignment at management
+    group, subscription, resource group or account scope counts. Audit counts: it reports drift.
     Policy exemptions aren't read. This test doesn't read which baseline the assignment points at.
 
     No accounts, or no ACS guardrail, is a pass. Skips when no account's RAI policies can be read.
@@ -92,11 +93,11 @@ function Test-MPAIGOV1083 {
     $Checked = @($Coverage | Where-Object { -not $_.ReadError })
     $CouldntRead = @($Coverage | Where-Object ReadError)
     if ($Checked.Count -eq 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't evaluate the Azure Policy assignments of any of the $($CouldntRead.Count) subscription(s) ($(@($CouldntRead.ReadError | Select-Object -Unique) -join '; ')) with ACS guardrails. Maester needs Reader on them."
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't evaluate the Azure Policy assignments for any of the $($CouldntRead.Count) account(s) with ACS guardrails ($(@($CouldntRead.ReadError | Select-Object -Unique) -join '; ')). Maester needs Reader on the subscriptions."
         return $null
     }
     if ($CouldntRead.Count -gt 0) {
-        $Notes = @($Notes) + "Couldn't evaluate the Azure Policy assignments of $($CouldntRead.Count) subscription(s): $(@($CouldntRead | ForEach-Object { "$($_.Subscription) ($($_.ReadError))" }) -join ', ')."
+        $Notes = @($Notes) + "Couldn't evaluate the Azure Policy assignments of $($CouldntRead.Count) account(s): $(@($CouldntRead | ForEach-Object { "$($_.Account) ($($_.ReadError))" }) -join ', ')."
     }
 
     $Findings = @($Checked | Where-Object { -not $_.Covered })
@@ -109,14 +110,13 @@ function Test-MPAIGOV1083 {
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result (@("Well done. All $($Checked.Count) subscription(s) with ACS guardrails have an ACS baseline Azure Policy assigned.") + $Notes -join "`n`n")
+        Add-MtTestResultDetail -Result (@("Well done. All $($Checked.Count) account(s) with ACS guardrails are covered by an ACS baseline Azure Policy.") + $Notes -join "`n`n")
         return $true
     }
 
     $Result = @(
-        "Found $($Findings.Count) of $($Checked.Count) subscription(s) with ACS guardrails and no enforced ACS baseline Azure Policy."
-        $Findings | Sort-Object Subscription | Select-Object Subscription, @{ n = 'Accounts with ACS guardrails'; e = { $_.Accounts -join ', ' } } |
-            ConvertTo-AIGovMarkdownTable -Property 'Subscription', 'Accounts with ACS guardrails'
+        "Found $($Findings.Count) of $($Checked.Count) account(s) with ACS guardrails and no enforced ACS baseline Azure Policy."
+        $Findings | Sort-Object Subscription, Account | ConvertTo-AIGovMarkdownTable -Property 'Subscription', 'Account'
         $Notes
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Low'

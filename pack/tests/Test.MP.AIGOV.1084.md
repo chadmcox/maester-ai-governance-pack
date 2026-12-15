@@ -2,7 +2,7 @@ In a Foundry project, a developer can create hosted container agents, attach any
 
 #### Remediation action
 
-In Azure Policy, assign one or more of **[Preview]: Microsoft Foundry agents should only use allowed agent kinds**, **...should not use denied agent kinds** and **Microsoft Foundry agents and toolboxes should only use approved tools** at the subscription or a management group. Assign at the Foundry account scope where you can: Microsoft notes that each assignment can evaluate only a limited number of agents. Start with **Audit**, fill in the allowed or denied values, review the report, then move to **Deny**. Policy changes can take up to 30 minutes to apply.
+In Azure Policy, assign one or more of **[Preview]: Microsoft Foundry agents should only use allowed agent kinds**, **...should not use denied agent kinds** and **Microsoft Foundry agents and toolboxes should only use approved tools** at the subscription or a management group. Assign at the Foundry account scope where you can: Microsoft notes that each assignment can evaluate only a limited number of agents. Start with **Audit**, fill in the allowed or denied values (an empty denied list restricts nothing), review the report, then move to **Deny**. Policy changes can take up to 30 minutes to apply.
 
 #### Related links
 

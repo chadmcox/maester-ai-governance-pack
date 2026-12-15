@@ -4,9 +4,10 @@ function Test-MPAIGOV1084 {
     Finds subscriptions with Foundry accounts that have no Azure Policy limiting agent kinds or agent tools.
     .DESCRIPTION
     Reads the Microsoft Foundry accounts (kind AIServices) from Azure Resource Graph, then each
-    subscription's Azure Policy assignments, including ones inherited from management groups. A
-    subscription passes when it has an enforced assignment of at least one of these preview built-in
-    policies, which limit what a Foundry agent can be or use:
+    subscription's Azure Policy assignments, including ones inherited from management groups. An
+    account passes when an enforced assignment of at least one of these preview built-in policies applies
+    to it, at management group, subscription, resource group or account scope. They limit what a Foundry
+    agent can be or use:
 
     - [Preview]: Microsoft Foundry agents should only use allowed agent kinds
       (85455646-5d02-433e-a42d-265151140427)
@@ -17,9 +18,10 @@ function Test-MPAIGOV1084 {
 
     Without one, any developer with access to a Foundry project can create an agent of any kind, such as a
     hosted container agent, or attach any tool or MCP server. An assignment doesn't count when it is
-    DoNotEnforce, has its effect set to Disabled, lists the subscription in notScopes, or applies only to
-    a resource group. Audit counts: it reports what a restriction would deny. This test doesn't read the
-    allowed or denied values, so a policy with an empty list still passes. Policy exemptions aren't read.
+    DoNotEnforce, has its effect set to Disabled, lists the account or a parent of it in notScopes, or
+    applies only to something inside the account. A denied agent kinds assignment with an empty
+    deniedAgentKinds list restricts nothing and doesn't count. Audit counts: it reports what a restriction
+    would deny. The other values aren't read. Policy exemptions aren't read.
 
     No Foundry accounts is a pass. Skips when no subscription's assignments can be read.
     .EXAMPLE
@@ -62,17 +64,18 @@ function Test-MPAIGOV1084 {
         return $true
     }
 
-    $Coverage = @(Get-AIGovPolicyCoverage -DefinitionId $DefinitionIds -Account $Accounts)
+    $DenyList = @{ 'b6ca2367-8597-4a3f-ab19-48f58d6d9278' = 'deniedAgentKinds' }
+    $Coverage = @(Get-AIGovPolicyCoverage -DefinitionId $DefinitionIds -Account $Accounts -DenyListParameter $DenyList)
     $Checked = @($Coverage | Where-Object { -not $_.ReadError })
     $CouldntRead = @($Coverage | Where-Object ReadError)
     if ($Checked.Count -eq 0) {
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't evaluate the Azure Policy assignments of any of the $($CouldntRead.Count) subscription(s) ($(@($CouldntRead.ReadError | Select-Object -Unique) -join '; ')) with Foundry accounts. Maester needs Reader on them."
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Couldn't evaluate the Azure Policy assignments for any of the $($CouldntRead.Count) Foundry account(s) ($(@($CouldntRead.ReadError | Select-Object -Unique) -join '; ')). Maester needs Reader on the subscriptions."
         return $null
     }
 
     $Notes = @(
-        if ($CouldntRead.Count -gt 0) { "Couldn't evaluate the Azure Policy assignments of $($CouldntRead.Count) subscription(s): $(@($CouldntRead | ForEach-Object { "$($_.Subscription) ($($_.ReadError))" }) -join ', ')." }
-        'These policy definitions are in preview and may not be offered in every region or cloud. The test doesn''t read the allowed or denied values, or Azure Policy exemptions.'
+        if ($CouldntRead.Count -gt 0) { "Couldn't evaluate the Azure Policy assignments of $($CouldntRead.Count) account(s): $(@($CouldntRead | ForEach-Object { "$($_.Account) ($($_.ReadError))" }) -join ', ')." }
+        'These policy definitions are in preview and may not be offered in every region or cloud. The test doesn''t check which values are allowed or denied, or Azure Policy exemptions.'
     )
 
     $Findings = @($Checked | Where-Object { -not $_.Covered })
@@ -85,14 +88,13 @@ function Test-MPAIGOV1084 {
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result (@("Well done. All $($Checked.Count) subscription(s) with Foundry accounts have an Azure Policy that limits agent kinds or tools.") + $Notes -join "`n`n")
+        Add-MtTestResultDetail -Result (@("Well done. All $($Checked.Count) Foundry account(s) are covered by an Azure Policy that limits agent kinds or tools.") + $Notes -join "`n`n")
         return $true
     }
 
     $Result = @(
-        "Found $($Findings.Count) of $($Checked.Count) subscription(s) with Foundry accounts and no enforced Azure Policy that limits agent kinds or tools."
-        $Findings | Sort-Object Subscription | Select-Object Subscription, @{ n = 'Foundry accounts'; e = { $_.Accounts -join ', ' } } |
-            ConvertTo-AIGovMarkdownTable -Property 'Subscription', 'Foundry accounts'
+        "Found $($Findings.Count) of $($Checked.Count) Foundry account(s) with no enforced Azure Policy that limits agent kinds or tools."
+        $Findings | Sort-Object Subscription, Account | ConvertTo-AIGovMarkdownTable -Property 'Subscription', 'Account'
         $Notes
     ) -join "`n`n"
     Add-MtTestResultDetail -Result $Result -Severity 'Low'
