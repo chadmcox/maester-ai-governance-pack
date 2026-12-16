@@ -11,9 +11,11 @@ function Test-MPAIGOV1090 {
       - Enabled Power Platform billing policies (Power Platform API licensing/billingPolicies, api-version
         2024-10-01, property billingInstrument), which bill Copilot Studio and other Power Platform meters.
     For each subscription and resource group it reads Microsoft.Consumption/budgets at the resource group and at
-    the subscription. A subscription budget with a filter isn't counted, because the filter may leave the
-    resource group out. A target is reported when no budget covers it, or when no covering budget has an enabled
-    alert with a recipient (an email address, action group or role).
+    the subscription. A subscription budget whose filter restricts it (dimensions, tags or an and expression)
+    isn't counted, because the filter may leave the resource group out. An empty filter, which the API returns
+    as "filter": {} for a subscription-wide budget, restricts nothing, so that budget counts. A target is
+    reported when no budget covers it, or when no covering budget has an enabled alert with a recipient (an
+    email address, action group or role).
 
     A spending policy marked pay-as-you-go with no billing target recorded is listed as unread. Budgets don't stop
     spending: they only alert. A source or scope that can't be read is listed, and a clean result then skips as
@@ -103,6 +105,19 @@ function Test-MPAIGOV1090 {
     }
 
     # 3. Budgets at each resource group and subscription.
+    # A budget filter restricts coverage only when it holds a value: a dimension, a tag or an `and` expression
+    # (https://learn.microsoft.com/rest/api/consumption/budgets/list). The API returns "filter": {} for a
+    # subscription-wide budget, and null, empty strings, empty lists and empty objects restrict nothing.
+    $HasFilterValue = $null
+    $HasFilterValue = {
+        param($Value)
+        if ($null -eq $Value) { return $false }
+        if ($Value -is [string]) { return -not [string]::IsNullOrWhiteSpace($Value) }
+        if ($Value -is [System.Collections.IDictionary]) { return @($Value.Values | Where-Object { & $HasFilterValue $_ }).Count -gt 0 }
+        if ($Value -is [System.Management.Automation.PSCustomObject]) { return @($Value.PSObject.Properties | Where-Object { & $HasFilterValue $_.Value }).Count -gt 0 }
+        if ($Value -is [System.Collections.IEnumerable]) { return @($Value | Where-Object { & $HasFilterValue $_ }).Count -gt 0 }
+        return $true
+    }
     $SubscriptionBudgets = @{}
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
     $Covered = 0
@@ -116,7 +131,7 @@ function Test-MPAIGOV1090 {
             if (-not $SubscriptionBudgets.ContainsKey($Sub)) {
                 $SubscriptionBudgets[$Sub] = Invoke-AIGovAzureList -RelativeUri "/subscriptions/$Sub/providers/Microsoft.Consumption/budgets" -ApiVersion '2023-05-01'
             }
-            if ($null -eq $SubscriptionBudgets[$Sub]) { $Read = $false } else { $Budgets += @($SubscriptionBudgets[$Sub] | Where-Object { $null -eq $_.properties.filter }) }
+            if ($null -eq $SubscriptionBudgets[$Sub]) { $Read = $false } else { $Budgets += @($SubscriptionBudgets[$Sub] | Where-Object { -not (& $HasFilterValue $_.properties.filter) }) }
         } catch {
             Write-Verbose "Couldn't read budgets for $Sub/$($Target.ResourceGroup): $($_.Exception.Message)"
             $Read = $false
