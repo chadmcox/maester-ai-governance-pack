@@ -11,8 +11,14 @@ function Test-MPAIGOV1088 {
     and is reported too.
 
     When the usage report hides user names (the admin center setting that conceals names in reports), the
-    report can't be matched to users. The check then counts unused rows from the report alone, can't leave out
-    new licenses, and says so. When the licensed users can't be listed, it does the same.
+    report can't be matched to users. When the licensed users can't be listed, it can't be matched either. The
+    report's rows aren't current seats: Microsoft keeps every user licensed at any point in the last 180 days,
+    even after the license is removed. So the check doesn't count rows as seats. It bounds the unused current
+    seats instead: at most the smaller of the assigned seats and the unused rows, and at least the assigned
+    seats (up to the number of rows) minus the active rows. It fails when that lower bound is above zero, and
+    gives an exact count and percentage only when both bounds agree. When unused rows exist but could all
+    belong to users who no longer hold a license, it skips as partial. It can't leave out new licenses or list
+    users, and says so.
 
     Skips when the report is empty while Copilot licenses are assigned, or when it hasn't refreshed for 14
     days. Never passes on data it couldn't read.
@@ -118,7 +124,7 @@ function Test-MPAIGOV1088 {
     $Notes = [System.Collections.Generic.List[string]]::new()
     $Users = $null
     if ($Concealed) {
-        $Notes.Add('The usage report hides user names, so seats are counted from the report alone and new licenses can''t be left out. To list users, turn off **Display concealed user, group, and site names in all reports** in the Microsoft 365 admin center (Settings, Org settings, Reports).')
+        $Notes.Add('The usage report hides user names, so report rows can''t be matched to current licenses and new licenses can''t be left out. To list users, turn off **Display concealed user, group, and site names in all reports** in the Microsoft 365 admin center (Settings, Org settings, Reports).')
     } else {
         try {
             $ById = @{}
@@ -130,10 +136,57 @@ function Test-MPAIGOV1088 {
             $Users = @($ById.Values)
         } catch {
             Write-Verbose "Couldn't list licensed users: $($_.Exception.Message)"
-            $Notes.Add("The licensed users couldn't be listed, so seats are counted from the report alone and new licenses can't be left out.")
+            $Notes.Add("The licensed users couldn't be listed, so report rows can't be matched to current licenses and new licenses can't be left out.")
         }
     }
 
+    $NoteText = if ($Notes.Count -gt 0) { "`n`n" + (($Notes | ForEach-Object { "- $_" }) -join "`n") } else { '' }
+
+    # 4a. Report only (names hidden, or users not listed). The report keeps users licensed at any point in the
+    # last 180 days, even after the license is removed, so a row isn't a current seat. Bound the unused current
+    # seats instead of counting rows: at most min(assigned, unused rows); at least min(assigned, rows) minus the
+    # active rows, because an active row can stand for at most one current seat.
+    if ($null -eq $Users) {
+        $UnusedRows = 0
+        $NeverRows = 0
+        foreach ($Row in $Rows) {
+            $Last = ConvertTo-AIGovUtcDate -Value $Row.lastActivityDate
+            if ($null -eq $Last -or $Last -lt $Cutoff) {
+                $UnusedRows++
+                if ($null -eq $Last) { $NeverRows++ }
+            }
+        }
+        $ActiveRows = $Rows.Count - $UnusedRows
+        $Low = [math]::Max(0, [math]::Min($Assigned, $Rows.Count) - $ActiveRows)
+        $High = [math]::Min($Assigned, $UnusedRows)
+
+        $Summary = "Report refreshed $($RefreshDate.ToString('yyyy-MM-dd')); $Assigned Copilot license(s) assigned; $($Rows.Count) report row(s) read, $UnusedRows with no Copilot activity in the last $UnusedDays days ($NeverRows with none at all)."
+        if ($Rows.Count -gt $Assigned) {
+            $Summary += " The report has $($Rows.Count - $Assigned) more row(s) than assigned licenses: it keeps users licensed at any point in the last 180 days, even after the license is removed."
+        }
+        $Why = if ($Concealed) { "User names are hidden, so report rows can't be matched to current licenses and users aren't listed." } else { "Report rows can't be matched to current licenses, so users aren't listed." }
+
+        if ($UnusedRows -eq 0) {
+            Add-MtTestResultDetail -Result "Well done. Every Copilot user in the usage report was active in the last $UnusedDays days. $Summary$NoteText"
+            return $true
+        }
+        if ($Low -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "Partial check: $UnusedRows usage report row(s) show no Copilot activity in the last $UnusedDays days, but they may all belong to users who no longer hold a Copilot license, so no current seat can be confirmed unused. $Why $Summary$NoteText"
+            )
+            return $null
+        }
+        $Count = if ($Low -eq $High) {
+            "$Low of $Assigned assigned Copilot seat(s) ($([math]::Round(100 * $Low / $Assigned))%)"
+        } else {
+            "at least $Low and up to $High of $Assigned assigned Copilot seat(s)"
+        }
+        $Result = "Found $Count with no use in the last $UnusedDays days. Review them, then reassign or remove the unused seats. $Why $Summary$NoteText"
+        Add-MtTestResultDetail -Result $Result -Severity 'Medium'
+        return $false
+    }
+
+    # 4b. Licensed users matched to the report by name.
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
     $New = 0
     $Checked = 0
@@ -166,20 +219,9 @@ function Test-MPAIGOV1088 {
                     })
             }
         }
-    } else {
-        foreach ($Row in $Rows) {
-            $Checked++
-            $Last = ConvertTo-AIGovUtcDate -Value $Row.lastActivityDate
-            if ($null -eq $Last -or $Last -lt $Cutoff) {
-                $Findings.Add([pscustomobject]@{ User = [string]$Row.userPrincipalName; Last = if ($Last) { $Last.ToString('yyyy-MM-dd') } else { 'Never' } })
-            }
-        }
     }
 
-    $Summary = "Report refreshed $($RefreshDate.ToString('yyyy-MM-dd')); $Assigned Copilot license(s) assigned; $Checked seat(s) checked"
-    if ($null -ne $Users) { $Summary += "; $New assigned less than $UnusedDays days ago and not judged yet" }
-    $Summary += '.'
-    $NoteText = if ($Notes.Count -gt 0) { "`n`n" + (($Notes | ForEach-Object { "- $_" }) -join "`n") } else { '' }
+    $Summary = "Report refreshed $($RefreshDate.ToString('yyyy-MM-dd')); $Assigned Copilot license(s) assigned; $Checked seat(s) checked; $New assigned less than $UnusedDays days ago and not judged yet."
 
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result "Well done. Every checked Copilot license was used in the last $UnusedDays days. $Summary$NoteText"
@@ -189,17 +231,12 @@ function Test-MPAIGOV1088 {
     $Percent = if ($Checked -gt 0) { [math]::Round(100 * $Findings.Count / $Checked) } else { 0 }
     $Result = "Found $($Findings.Count) of $Checked Copilot seat(s) ($Percent%) with no use in the last $UnusedDays days. Reassign or remove them. $Summary$NoteText"
     $MaxRows = 100
-    if ($null -ne $Users) {
-        $Ordered = @($Findings | Sort-Object Last, User)
-        $Result += "`n`n| User | Account | Last Copilot activity | Copilot assigned | Issue |`n| --- | --- | --- | --- | --- |"
-        foreach ($Item in ($Ordered | Select-Object -First $MaxRows)) {
-            $Result += "`n| $(ConvertTo-AIGovMarkdownCell -Text $Item.User) | $($Item.Account) | $($Item.Last) | $($Item.Assigned) | $(ConvertTo-AIGovMarkdownCell -Text $Item.Issue) |"
-        }
-        if ($Ordered.Count -gt $MaxRows) { $Result += "`n`n...and $($Ordered.Count - $MaxRows) more." }
-    } else {
-        $Never = @($Findings | Where-Object { $_.Last -eq 'Never' }).Count
-        $Result += "`n`n$Never of them show no Copilot activity at all. User names are hidden, so they aren't listed."
+    $Ordered = @($Findings | Sort-Object Last, User)
+    $Result += "`n`n| User | Account | Last Copilot activity | Copilot assigned | Issue |`n| --- | --- | --- | --- | --- |"
+    foreach ($Item in ($Ordered | Select-Object -First $MaxRows)) {
+        $Result += "`n| $(ConvertTo-AIGovMarkdownCell -Text $Item.User) | $($Item.Account) | $($Item.Last) | $($Item.Assigned) | $(ConvertTo-AIGovMarkdownCell -Text $Item.Issue) |"
     }
+    if ($Ordered.Count -gt $MaxRows) { $Result += "`n`n...and $($Ordered.Count - $MaxRows) more." }
 
     Add-MtTestResultDetail -Result $Result -Severity 'Medium'
     return $false
