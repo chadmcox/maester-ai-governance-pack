@@ -15,6 +15,10 @@ function Test-MPAIGOV1089 {
     environment can't use up shared prepaid capacity. Environments you list in
     AIGOV.ApprovedTenantPoolEnvironments (ID or display name, wildcards allowed) are left out and counted.
 
+    Every agent in the inventory is accounted for. An agent whose environmentId is missing, or names an
+    environment that the environment inventory didn't return, can't be assessed: the result lists how many
+    agents and which environment IDs, and a result with no finding then skips as partial instead of passing.
+
     Skips when the inventory or the allocations can't be read. In US government clouds the inventory leaves
     out some agents, so a clean result there skips as partial.
     .PARAMETER ApprovedEnvironments
@@ -57,15 +61,43 @@ function Test-MPAIGOV1089 {
         return $null
     }
 
+    $KnownEnvironments = @{}
+    foreach ($Environment in @($Inventory.Environments)) {
+        $EnvId = ([string]$Environment.environmentId).ToLowerInvariant()
+        if ($EnvId) { $KnownEnvironments[$EnvId] = $true }
+    }
     $AgentCount = @{}
+    $UnresolvedEnvironments = @{}
+    $NoEnvironment = 0
     foreach ($Agent in @($Inventory.Agents)) {
         $EnvId = ([string]$Agent.environmentId).ToLowerInvariant()
-        if ($EnvId) { $AgentCount[$EnvId] = 1 + [int]$AgentCount[$EnvId] }
+        if (-not $EnvId) { $NoEnvironment++; continue }
+        $AgentCount[$EnvId] = 1 + [int]$AgentCount[$EnvId]
+        if (-not $KnownEnvironments.ContainsKey($EnvId)) { $UnresolvedEnvironments[$EnvId] = 1 + [int]$UnresolvedEnvironments[$EnvId] }
     }
+
+    # Agents that can't be tied to a returned environment aren't assessed. Say so, so they never vanish silently.
+    $Unassessed = ''
+    $UnresolvedAgents = $NoEnvironment + [int](@($UnresolvedEnvironments.Values) | Measure-Object -Sum).Sum
+    if ($UnresolvedAgents -gt 0) {
+        $Unassessed = "$UnresolvedAgents Copilot Studio agent(s) weren't assessed because their environment isn't in the returned environment inventory"
+        $Ids = @($UnresolvedEnvironments.Keys | Sort-Object)
+        $Parts = @()
+        if ($Ids.Count -gt 0) {
+            $Shown = ($Ids | Select-Object -First 10 | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', '
+            if ($Ids.Count -gt 10) { $Shown += ", and $($Ids.Count - 10) more" }
+            $Parts += "$($Ids.Count) unresolved environment ID(s): $Shown"
+        }
+        if ($NoEnvironment -gt 0) { $Parts += "$NoEnvironment with no environment ID" }
+        $Unassessed += " ($($Parts -join '; ')). The inventory may lag, or the identity may not see those environments."
+    }
+    $Gap = (@($Unassessed, [string]$Inventory.CoverageGap) | Where-Object { $_ }) -join ' '
+    $Gap = if ($Gap) { " $Gap" } else { '' }
+
     $InScope = @($Inventory.Environments | Where-Object { $AgentCount.ContainsKey(([string]$_.environmentId).ToLowerInvariant()) })
     if ($InScope.Count -eq 0) {
-        if ($Inventory.CoverageGap) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no environment with Copilot Studio agents was found. $($Inventory.CoverageGap)"
+        if ($Gap) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no returned environment holds Copilot Studio agents.$Gap"
             return $null
         }
         Add-MtTestResultDetail -Result 'Well done. No environment holds Copilot Studio agents, so none can draw Copilot Credits for them.'
@@ -129,7 +161,6 @@ function Test-MPAIGOV1089 {
     $Summary = "$($InScope.Count) environment(s) hold Copilot Studio agents"
     if ($Approved -gt 0) { $Summary += "; $Approved approved in AIGOV.ApprovedTenantPoolEnvironments were left out" }
     $Summary += '.'
-    $Gap = if ($Inventory.CoverageGap) { " $($Inventory.CoverageGap)" } else { '' }
 
     if ($Findings.Count -eq 0) {
         if ($Gap) {
