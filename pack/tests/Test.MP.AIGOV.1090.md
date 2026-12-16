@@ -7,6 +7,8 @@ Pay-as-you-go usage for Copilot Credits and Power Platform is billed to an Azure
 3. Add alert conditions, such as 50, 80 and 100 percent of actual cost, and send them to the cost owner's email address or an action group.
 4. To stop an agent when it reaches a limit, also set a monthly limit with **Stop usage** on the agent in the Power Platform admin center. A budget only alerts.
 
+Decide on purpose how prepaid credits and pay-as-you-go work together. Prepaid Copilot Credits are used first, and pay-as-you-go takes over when they run out, so finance should forecast pay-as-you-go as a variable cost. Raising a spending policy's limit doesn't add prepaid credits: when they run out, buy more or turn on pay-as-you-go, or users are blocked.
+
 #### Related links
 
 - [Manage costs for agents powered by the Microsoft Copilot harness](https://learn.microsoft.com/power-platform/admin/manage-usage-microsoft-copilot-harness)

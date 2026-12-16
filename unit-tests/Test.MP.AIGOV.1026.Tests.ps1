@@ -3,6 +3,7 @@
 BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCostManagementSkipMessage.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingLimit.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1026.ps1"
@@ -10,6 +11,19 @@ BeforeAll {
     $script:Policy = New-AIGovPolicy -Id 'p1' -Name 'Pilot'
     $script:Alice = [pscustomobject]@{ id = 'u1'; userPrincipalName = 'alice@contoso.com'; accountEnabled = $true }
     $script:Bob = [pscustomobject]@{ id = 'u2'; userPrincipalName = 'bob@contoso.com'; accountEnabled = $true }
+
+    function New-Threshold([double]$Value, [string]$Kind = 'percentage') {
+        [pscustomobject]@{ '@odata.type' = "#microsoft.graph.$($Kind)CostManagementAlertThreshold"; value = $Value }
+    }
+    function Set-AlertRoute($Thresholds, $Policy = $script:Policy) {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @($Policy))
+            , @('emailThresholdSettings/recipients$', @([pscustomobject]@{ id = 'u1' }, [pscustomobject]@{ id = 'u2' }))
+            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true; thresholds = @($Thresholds) })
+            , @('^users/u1$', $script:Alice)
+            , @('^users/u2$', $script:Bob)
+        )
+    }
 }
 
 Describe 'Test-MPAIGOV1026' {
@@ -19,11 +33,35 @@ Describe 'Test-MPAIGOV1026' {
         Set-AIGovGraphRoute @(
             , @('^copilot/costManagement/spendingPolicies$', @($script:Policy))
             , @('emailThresholdSettings/recipients$', @([pscustomobject]@{ id = 'u1' }, [pscustomobject]@{ id = 'u2' }))
-            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true; thresholds = @([pscustomobject]@{ '@odata.type' = '#microsoft.graph.costManagementAlertThreshold' }) })
+            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true; thresholds = @((New-Threshold 50), (New-Threshold 80), (New-Threshold 100)) })
             , @('^users/u1$', $script:Alice)
             , @('^users/u2$', $script:Bob)
         )
         Test-MPAIGOV1026 | Should -BeTrue
+    }
+
+    It 'flags thresholds that miss the 50, 80 and 100 percent levels as Low' {
+        Set-AlertRoute @(New-Threshold 80)
+        Test-MPAIGOV1026 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Alert thresholds miss 50%, 100% of the limit' }
+    }
+
+    It 'converts thresholds in credits with the period limit' {
+        $Capped = New-AIGovPolicy -Id 'p1' -Name 'Pilot'
+        $Capped.periodLimit = New-AIGovLimit 1000
+        Set-AlertRoute @((New-Threshold 500 'absolute'), (New-Threshold 800 'absolute'), (New-Threshold 1000 'absolute')) -Policy $Capped
+        Test-MPAIGOV1026 | Should -BeTrue
+    }
+
+    It 'skips as partial when a threshold in credits cannot be converted (no period limit)' {
+        Set-AlertRoute @((New-Threshold 500 'absolute'), (New-Threshold 80))
+        Test-MPAIGOV1026 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'alert threshold levels' }
+    }
+
+    It 'turns the level rule off with an empty AlertPercentages' {
+        Set-AlertRoute @(New-Threshold 80)
+        Test-MPAIGOV1026 -AlertPercentages @() | Should -BeTrue
     }
 
     It 'flags an enabled alert whose thresholds were cleared (issue #81)' {
