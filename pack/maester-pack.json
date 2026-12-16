@@ -291,6 +291,7 @@
       "GroupMember.Read.All",
       "AuditLog.Read.All",
       "Organization.Read.All",
+      "Reports.Read.All",
       "ExternalConnection.Read.All",
       "RoleManagement.Read.Directory",
       "ThreatHunting.Read.All",
