@@ -2475,6 +2475,105 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - The admin center's **Agents without owners** view counts owners who were deleted. This check also counts owners who are disabled and not yet deleted.
 - **Maester core overlap:** none. Searched Maester core main on GitHub on Dec 14, 2026 for `catalog/packages`, `copilot/admin/catalog`, `copilotPackage` and package owners. No core test reads the package catalog; the only hit was the Zero Trust Assessment pack's permission list. [`MT.1122`](https://maester.dev/docs/tests/MT.1122) checks orphaned owners of Copilot Studio agents in Dataverse, as does `MP.AIGOV.1061` in this pack. This check covers the package catalog, which also holds Agent Builder agents and MCP server and skill packages. Open core PRs couldn't be read.
 
+<a id="mp-aigov-1088"></a>
+
+## MP.AIGOV.1088: Microsoft 365 Copilot licenses should be in use
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). A live run should confirm that the beta report returns JSON through `Invoke-MtGraphRequest`, and that the `assignedLicenses/any` filter on users works with Maester's default `ConsistencyLevel: eventual` header.
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Copilot SKUs and assigned seats | `GET /v1.0/subscribedSkus` (`skuId`, `consumedUnits`, `servicePlans`) | [List subscribedSkus](https://learn.microsoft.com/graph/api/subscribedsku-list?view=graph-rest-1.0) |
+| Last Copilot activity per licensed user | `GET /beta/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D90')` (JSON; v1.0 returns CSV) | [getMicrosoft365CopilotUsageUserDetail](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/reports/copilotreportroot-getmicrosoft365copilotusageuserdetail) |
+| Users who hold each Copilot SKU | `GET /v1.0/users?$filter=assignedLicenses/any(x:x/skuId eq {skuId})`, with `assignedLicenses`, `licenseAssignmentStates`, `assignedPlans` | [List users](https://learn.microsoft.com/graph/api/user-list?view=graph-rest-1.0) |
+
+**Rules**
+
+- A SKU is a Copilot license when it contains a plan in `AIGOV.CopilotServicePlanIds`, the same rule as `MP.AIGOV.1032`.
+- **Medium:** a seat whose Last Activity Date is empty or older than `AIGOV.UnusedCopilotLicenseDays` (default 30) before the report refresh date.
+- **Medium:** a seat whose Copilot plan is turned off, or whose assignment is in an error state. It still uses a license.
+- A license whose Copilot plan was assigned less than `AIGOV.UnusedCopilotLicenseDays` ago is too new to judge. It's counted, not reported.
+- Passes when no Copilot seats are assigned. Skips when the report returns no users while seats are assigned, when the report hasn't refreshed in 14 days, on a 403 (as not authorized), or when `subscribedSkus` can't be read.
+
+**When names are hidden.** If the Microsoft 365 admin center conceals user names in reports, the report can't be matched to users. The check then counts unused rows from the report alone. It can't leave out new licenses or list names, and the result says so. It does the same when the licensed users can't be listed.
+
+**Permissions:** `Reports.Read.All`, `User.Read.All`, `Organization.Read.All`. A signed-in user also needs a usage-report role such as Reports Reader or AI Administrator.
+
+**Limits**
+
+- The report only covers users with a Microsoft 365 Copilot license. Unlicensed Copilot Chat use isn't in it.
+- Report data lags about two days. Activity is judged against the refresh date, not today.
+- **FinOps mapping (this pack's own):** Usage optimization, and Licensing and SaaS.
+- **Maester core overlap:** none. Searched Maester core main (commit `4d53e76`, Dec 16, 2026) for `copilot/reports`, `getMicrosoft365CopilotUsage`, `costManagement`, `spendingPolicies`, `allocationsV2`, `allocationsByEnvironment`, `billingPolicies`, `Microsoft.Consumption`, `MCSMessages` and `creditRequest`. Nothing matched. Core's Copilot Studio tests (`MT.1113`–`MT.1122`) and Purview Copilot tests (`MT.1172`–`MT.1176`) cover security, not cost. Open core PRs weren't checked.
+
+<a id="mp-aigov-1089"></a>
+
+## MP.AIGOV.1089: Copilot Studio environments should not draw Copilot Credits from the tenant pool without a cap
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). A live run should confirm the response shape of `licensing/allocationsByEnvironment` (a bare array or a `value` page; both are handled) and that an environment with no allocation configuration is absent from it.
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Environments and Copilot Studio agents | `PowerPlatformResources` in Azure Resource Graph, through `Get-AIGovCopilotStudioAgent` (same as `MP.AIGOV.1057`–`1067`) | [Power Platform inventory](https://learn.microsoft.com/power-platform/admin/power-platform-inventory) |
+| Copilot Credit allocation and enforcement rules per environment | `GET https://api.powerplatform.com/licensing/allocationsByEnvironment?api-version=2024-10-01`, currency type `MCSMessages`, rule `TenantPool` | [List Allocations By Environment](https://learn.microsoft.com/rest/api/power-platform/licensing/allocations-by-environment/list-allocations-by-environment) |
+
+**Rules**
+
+- In scope: environments that hold at least one Copilot Studio agent in the inventory.
+- **Medium:** the `TenantPool` rule (Draw from the available capacity in my tenant) is on. A missing allocation, or a missing `TenantPool` rule, counts as on, because Microsoft turns the draw on by default for environments with no allocation configuration ([Manage Copilot Credits and capacity](https://learn.microsoft.com/power-platform/admin/manage-copilot-studio-copilot-credits-capacity#overage-management)).
+- Environments in `AIGOV.ApprovedTenantPoolEnvironments` (ID or display name, wildcards allowed) are left out and counted.
+- The `PayGo` rule is shown in the result but doesn't change it. Pay-as-you-go spending is checked by `MP.AIGOV.1090`.
+- Skips when the inventory can't be seen, when the allocations return 401 or 403 (as not authorized), or on another error. In US government clouds a clean result skips as partial.
+
+**Why (Microsoft docs):** "To contain prepaid consumption, allocate a defined amount and turn off **Draw from the available capacity in my tenant**" ([Govern Copilot Credit consumption](https://learn.microsoft.com/microsoft-copilot-studio/guidance/govern-credit-consumption)).
+
+**Permissions:** the Power Platform administrator role for a signed-in user, or `Licensing.Allocations.Read` (Power Platform API) for an app registration, plus the Azure read access the inventory needs.
+
+**Limits**
+
+- Environments without agents can still spend credits on authoring. They aren't checked, to keep the result to environments in use.
+- Per-agent monthly limits and **Stop usage** have no documented read API, so they stay a manual control.
+- **Maester core overlap:** none (see the search under `MP.AIGOV.1088`).
+
+<a id="mp-aigov-1090"></a>
+
+## MP.AIGOV.1090: Pay-as-you-go Copilot billing should have an Azure budget with alerts
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). A live run should confirm that `billingInstrument` is returned by the spending policy list, and that the Power Platform billing policies call works with Maester's Azure sign-in.
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Pay-as-you-go Microsoft 365 Copilot spending policies | `GET /beta/copilot/costManagement/spendingPolicies` (`status`, `billingMethods`, `billingInstrument`) | [spendingPolicy](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicy), [costManagementBillingInstrument](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/costmanagementbillinginstrument) |
+| Power Platform billing policies | `GET https://api.powerplatform.com/licensing/billingPolicies?api-version=2024-10-01`, following `@odata.nextLink` | [List Billing Policies](https://learn.microsoft.com/rest/api/power-platform/licensing/billing-policy/list-billing-policies) |
+| Budgets at the resource group and the subscription | `GET {scope}/providers/Microsoft.Consumption/budgets?api-version=2023-05-01`, following `nextLink` | [Budgets - List](https://learn.microsoft.com/rest/api/consumption/budgets/list) |
+
+**Rules**
+
+- A billing target is the subscription and resource group of an enabled spending policy whose `billingMethods` include `payAsYouGo`, or of an enabled Power Platform billing policy. Targets are deduplicated.
+- A target is covered by a budget at its resource group, or by a subscription budget with no `filter` (a filter might leave the resource group out).
+- **Medium:** no budget covers the target.
+- **Medium:** budgets cover it, but none has an enabled notification with at least one email address, action group or role.
+- A pay-as-you-go spending policy with no billing target, a source that can't be read, or budgets that can't be read are listed. A clean result then skips as partial. Skips as not authorized when neither source can be read.
+
+**Why (Microsoft docs):** "Use Azure Cost Management to create budgets and alerts for the Power Platform account resource associated with the billing plan" ([Manage costs for agents powered by the Microsoft Copilot harness](https://learn.microsoft.com/power-platform/admin/manage-usage-microsoft-copilot-harness#manage-pay-as-you-go-costs)). Budgets alert but don't stop spending.
+
+**Permissions:** `CopilotCostManagement-Policy.Read.All`; the Power Platform administrator role or `Licensing.BillingPolicies.Read`; Reader or Cost Management Reader on the billing subscriptions.
+
+**Limits**
+
+- Budgets in `Microsoft.CostManagement` scopes above the subscription (billing account, management group) aren't read.
+- The amount of a budget isn't judged, only that one exists and alerts someone.
+- **Maester core overlap:** none (see the search under `MP.AIGOV.1088`).
+
 ## Information-only reports
 
 | Field | Source | Status |

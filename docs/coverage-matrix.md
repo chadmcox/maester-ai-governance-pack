@@ -530,7 +530,7 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | ComplianceAudit | Audit logs captured and retained | 1044, 1047, 1054 | Covered | |
 | Monitoring | Usage, quality and adoption | 1018, 1020, 1052, 1054 | Partial | Answer quality and tenant-wide adoption aren't measured |
 | Monitoring | Incident and support model | 1086† | Gap | Process control; see [manual-controls.md](manual-controls.md). 1086 reads one alert source only |
-| Cost | Billing, budgets and consumption | 1013, 1014, 1015, 1025, 1026, 1027, 1032 | Partial | Resource-based policies and pay-as-you-go billing are manual |
+| Cost | Billing, budgets and consumption | 1013, 1014, 1015, 1025, 1026, 1027, 1032, 1088, 1089, 1090 | Partial | Resource-based policies and per-agent monthly limits are manual |
 | Cost | Business value against a baseline | none | Gap | Needs a baseline your organization defines |
 
 ### Added Dec 4 and Dec 10, 2026
@@ -547,6 +547,9 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Agent identity non-compliant with the lifecycle policy and still enabled | `MP.AIGOV.1085` | Graph beta `agentIdentity` | not checked | Built, not yet validated |
 | Active Entra health alert for Agent ID sign-in failures | `MP.AIGOV.1086` | Graph beta `reports/healthMonitoring/alerts` | not checked | Built, not yet validated |
 | Tenant-built agent or tool package with no active owner (none listed, or all disabled or deleted), added Dec 14, 2026 | `MP.AIGOV.1087` | Graph v1.0 package catalog and package detail `owners`; users; groups | `MT.1122` covers Copilot Studio agents in Dataverse only | Built, not yet validated |
+| Microsoft 365 Copilot license with no Copilot activity for 30 days, or with Copilot turned off, added Dec 16, 2026 | `MP.AIGOV.1088` | Graph `subscribedSkus`; beta Copilot usage report; v1.0 licensed users | none found | Built, not yet validated |
+| Environment with Copilot Studio agents that draws Copilot Credits from the tenant pool (no allocation, or TenantPool on), added Dec 16, 2026 | `MP.AIGOV.1089` | Power Platform inventory (Resource Graph); Power Platform API `licensing/allocationsByEnvironment` | none found | Built, not yet validated |
+| Pay-as-you-go Copilot or Power Platform billing with no Azure budget that alerts, added Dec 16, 2026 | `MP.AIGOV.1090` | Graph beta spending policies `billingInstrument`; Power Platform API `licensing/billingPolicies`; ARM `Microsoft.Consumption/budgets` | none found | Built, not yet validated |
 | Suggested risk tier per agent, for manual classification | `tools/Get-AgentRiskTier.ps1` (information only) | Package catalog; Power Platform inventory; Defender local agents | none found | Built; run live Dec 4, 2026 (some signals not seen) |
 | Usage per tenant-built agent alongside spending policies | `tools/Get-AgentUsageReport.ps1` (information only; per-agent caps not checked) | Package detail; beta spending policies | none found | Built; run live Dec 4, 2026 |
 
