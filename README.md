@@ -11,7 +11,7 @@ repo root. [`unit-tests/`](unit-tests/) holds this repo's own Pester unit tests 
 the installed pack -- see the comment in
 [`.github/workflows/test-pack.yml`](.github/workflows/test-pack.yml) for why.
 
-Requires PowerShell 7.4 or later and Maester 3.0 or later. All 85 checks are Preview. After installing and
+Requires PowerShell 7.4 or later and Maester 3.0 or later. All 87 checks are Preview. After installing and
 connecting the services you need, include Preview and long-running checks explicitly:
 
 ```powershell
@@ -35,7 +35,7 @@ $Tests = Invoke-Pester -Path .\unit-tests -PassThru
 if ($Tests.Result -ne 'Passed' -or $Tests.TotalCount -eq 0) { throw 'Repository validation failed.' }
 ```
 
-The suite covers all 85 check functions, shared helpers and all four scripts in `tools/`. It also checks
+The suite covers all 87 check functions, shared helpers and all four scripts in `tools/`. It also checks
 local Markdown links, check-detail anchors, the README check index and manifest settings index. Offline
 coverage does not prove that a live API, tenant permission, license or service connection works. Historical
 tenant results below were not rerun by these tests; remaining live gaps are kept explicit.
@@ -62,7 +62,7 @@ cooldown starts when it is published; otherwise it starts when each computer fir
 
 In the Maester report, each test's page says why the check matters and how to fix it. What each check reads,
 its exact pass and fail rules, its settings and the notes from live test runs are in
-[`docs/how-checks-work.md`](docs/how-checks-work.md).
+[`docs/how-checks-work.md`](docs/how-checks-work.md). The spending policy practice checks (`MP.AIGOV.1094`, `1095`, and the new rules in `1025` and `1026`) are in [`docs/how-spending-checks-work.md`](docs/how-spending-checks-work.md).
 
 | ID | Title | Lifecycle | Status |
 | --- | --- | --- | --- |
@@ -151,8 +151,10 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1088 | Microsoft 365 Copilot licenses should be in use | Preview | Not yet validated, Graph |
 | MP.AIGOV.1089 | Copilot Studio environments should not draw Copilot Credits from the tenant pool without a cap | Preview | Not yet validated, Azure |
 | MP.AIGOV.1090 | Pay-as-you-go Copilot billing should have an Azure budget with alerts | Preview | Not yet validated, Graph and Azure |
+| MP.AIGOV.1094 | Spending policies should be a small set of named tiers that keep agent services separate | Preview | Not yet validated, Graph only |
+| MP.AIGOV.1095 | Spending policies should be in use, with limits sized to actual use | Preview | Not yet validated, Graph only |
 
-**Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
+**Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review, and the spending policy practices with no API, such as chargeback and change logs) are listed in [docs/manual-controls.md](docs/manual-controls.md). Its [spending policy section](docs/manual-controls.md#copilot-spending-policy-practices-rec) maps each FinOps practice to the check or manual control that covers it.
 
 **Scope of the connector checks.** MP.AIGOV.1003, 1007, 1008, 1010, 1011, 1012, 1016, 1021, 1038, 1039 and 1087 only report on catalog
 packages users can reach: a package that is blocked (`isBlocked`) or allowed for no one
@@ -160,7 +162,7 @@ packages users can reach: a package that is blocked (`isBlocked`) or allowed for
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 
-**Connections.** 57 tests need only Microsoft Graph. 28 tests reach other services Maester already
+**Connections.** 59 tests need only Microsoft Graph. 28 tests reach other services Maester already
 connects to; they skip when that service isn't connected:
 
 ```powershell
@@ -203,7 +205,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
-**Settings.** 38 tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** 41 tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -234,7 +236,7 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.RequireServiceManagementReference` | `false` | MP.AIGOV.1023 |
 | `AIGOV.ApprovedForeignBlueprints` | empty | MP.AIGOV.1041 |
 | `AIGOV.BlueprintCredentialWarningDays` | `30` | MP.AIGOV.1009 |
-| `AIGOV.PlaceholderNamePatterns` | 7 built-in patterns; added to the shared unclear-name rule | MP.AIGOV.1006 |
+| `AIGOV.PlaceholderNamePatterns` | 7 built-in patterns; added to the shared unclear-name rule | MP.AIGOV.1006, MP.AIGOV.1094 |
 | `AIGOV.MicrosoftPublishers` | 4 Microsoft publisher names; used only when a package has no type | MP.AIGOV.1007 |
 | `AIGOV.MinSkillDescriptionLength` | `40` characters | MP.AIGOV.1012 |
 | `AIGOV.MinGroupOwners` | `2` | MP.AIGOV.1014, MP.AIGOV.1021 |
@@ -245,6 +247,13 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.CopilotServicePlanIds` | the Microsoft 365 Copilot business chat plan ID | MP.AIGOV.1032, MP.AIGOV.1088 |
 | `AIGOV.UnusedCopilotLicenseDays` | `30` days (7 to 180); licenses assigned more recently aren't judged | MP.AIGOV.1088 |
 | `AIGOV.ApprovedTenantPoolEnvironments` | empty; list environment IDs or names (wildcards allowed) allowed to draw from the tenant pool | MP.AIGOV.1089 |
+| `AIGOV.SpendingAlertPercentages` | `50`, `80`, `100` percent of the policy limit; empty turns the rule off | MP.AIGOV.1026 |
+| `AIGOV.MaxSpendingPolicies` | `15` | MP.AIGOV.1094 |
+| `AIGOV.SpendingPolicyNamePatterns` | empty (convention rule off); list regular expressions for your naming convention | MP.AIGOV.1094 |
+| `AIGOV.MaxPilotPolicyDays` | `90` days (`0` turns the pilot rule off) | MP.AIGOV.1094 |
+| `AIGOV.SeparateSpendingServices` | `code`; service IDs that belong in a policy of their own | MP.AIGOV.1094 |
+| `AIGOV.SpendingUsageDays` | `30` days (7 to 31) | MP.AIGOV.1095 |
+| `AIGOV.MaxLimitToUseRatio` | `3` (`0` turns the sizing rule off) | MP.AIGOV.1095 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)
