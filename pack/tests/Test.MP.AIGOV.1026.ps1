@@ -9,7 +9,13 @@ function Test-MPAIGOV1026 {
       - Medium: the alert is on but its thresholds collection is empty, so it never fires.
       - Medium: an alert recipient is disabled or no longer exists.
       - Low:    the alert has only one recipient.
+      - Low:    the thresholds miss a level in AlertPercentages (default 50, 80 and 100 percent of the period
+                limit), so people aren't warned in steps before they're blocked. Percentage thresholds are
+                compared directly; a threshold in credits is converted with the policy's period limit, and one
+                that can't be converted leaves the check partial. An empty list turns this rule off.
     Without a working alert, nobody hears about a policy nearing its limit until users are blocked.
+    .PARAMETER AlertPercentages
+    Alert levels, in percent of the policy's period limit, that every enabled alert should include.
     .EXAMPLE
     Test-MPAIGOV1026
     .LINK
@@ -32,13 +38,24 @@ function Test-MPAIGOV1026 {
     )]
     [CmdletBinding()]
     [OutputType([bool])]
-    param()
+    param(
+        [MaesterParameter(Setting = 'AIGOV.SpendingAlertPercentages')]
+        [string[]] $AlertPercentages = @('50', '80', '100')
+    )
+
+    $Wanted = @(
+        foreach ($Level in $AlertPercentages) {
+            $Number = 0.0
+            if ([double]::TryParse([string]$Level, [System.Globalization.NumberStyles]::Float,
+                    [System.Globalization.CultureInfo]::InvariantCulture, [ref]$Number) -and $Number -gt 0) { $Number }
+        }
+    )
 
     try {
         Write-Verbose 'Reading enabled Copilot spending policies.'
         $Policies = @(
             Invoke-MtGraphRequest -ApiVersion 'beta' -RelativeUri 'copilot/costManagement/spendingPolicies' `
-                -Select @('id', 'displayName', 'status')
+                -Select @('id', 'displayName', 'status', 'periodLimit')
         ) | Where-Object { [string]$_.status -eq 'enabled' }
     } catch {
         $ErrorRecord = $_
@@ -80,7 +97,7 @@ function Test-MPAIGOV1026 {
         }
 
         if (-not $Alert -or -not [bool]$Alert.isEnabled) {
-            $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'Medium'; Target = '-'; Check = 'No email alert'; Fix = 'Turn on an alert at 80% with two owners as recipients.' })
+            $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'Medium'; Target = '-'; Check = 'No email alert'; Fix = 'Turn on an alert at 50%, 80% and 100% with two owners as recipients.' })
             continue
         }
 
@@ -89,7 +106,40 @@ function Test-MPAIGOV1026 {
         $HasThresholdsProperty = if ($Alert -is [System.Collections.IDictionary]) { $Alert.Contains('thresholds') } else { @($Alert.PSObject.Properties.Name) -contains 'thresholds' }
         if (-not $HasThresholdsProperty) { $Unread.Add("$Name (alert thresholds)") }
         if ($HasThresholdsProperty -and @($Alert.thresholds | Where-Object { $null -ne $_ }).Count -eq 0) {
-            $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'Medium'; Target = '-'; Check = 'Email alert has no thresholds'; Fix = 'Add a threshold, for example at 80% of the limit.' })
+            $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'Medium'; Target = '-'; Check = 'Email alert has no thresholds'; Fix = 'Add thresholds at 50%, 80% and 100% of the limit.' })
+        }
+
+        # Warn in steps: every wanted level should have a threshold within one percentage point.
+        $Thresholds = @($Alert.thresholds | Where-Object { $null -ne $_ })
+        if ($HasThresholdsProperty -and $Thresholds.Count -gt 0 -and $Wanted.Count -gt 0) {
+            $Period = Get-AIGovSpendingLimit -Limit $Policy.periodLimit
+            $Levels = [System.Collections.Generic.List[double]]::new()
+            $Unconverted = 0
+            foreach ($Threshold in $Thresholds) {
+                $Value = 0.0
+                if (-not [double]::TryParse([string]$Threshold.value, [System.Globalization.NumberStyles]::Float,
+                        [System.Globalization.CultureInfo]::InvariantCulture, [ref]$Value)) { $Unconverted++; continue }
+                $Kind = [string]$Threshold.'@odata.type'
+                if ($Kind -match '(?i)percentageCostManagementAlertThreshold$') {
+                    $Levels.Add($Value)
+                } elseif ($Kind -match '(?i)absoluteCostManagementAlertThreshold$' -and $Period.Known -and -not $Period.Unlimited -and $Period.Value -gt 0) {
+                    $Levels.Add(100 * $Value / $Period.Value)
+                } else {
+                    $Unconverted++
+                }
+            }
+            $Missing = @($Wanted | Where-Object { $Want = $_; @($Levels | Where-Object { [math]::Abs($_ - $Want) -le 1 }).Count -eq 0 })
+            if ($Missing.Count -gt 0) {
+                $MissingText = ($Missing | ForEach-Object { "$_%" }) -join ', '
+                if ($Unconverted -gt 0) {
+                    $Unread.Add("$Name (alert threshold levels)")
+                } else {
+                    $Findings.Add([pscustomobject]@{
+                        Policy = $Name; Severity = 'Low'; Target = '-'; Check = "Alert thresholds miss $MissingText of the limit"
+                        Fix = "Add thresholds at $(($Wanted | ForEach-Object { "$_%" }) -join ', ') so people are warned before they're blocked."
+                    })
+                }
+            }
         }
 
         try {
