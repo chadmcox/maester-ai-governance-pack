@@ -11,7 +11,7 @@ repo root. [`unit-tests/`](unit-tests/) holds this repo's own Pester unit tests 
 the installed pack -- see the comment in
 [`.github/workflows/test-pack.yml`](.github/workflows/test-pack.yml) for why.
 
-Requires PowerShell 7.4 or later and Maester 3.0 or later. All 82 checks are Preview. After installing and
+Requires PowerShell 7.4 or later and Maester 3.0 or later. All 85 checks are Preview. After installing and
 connecting the services you need, include Preview and long-running checks explicitly:
 
 ```powershell
@@ -35,7 +35,7 @@ $Tests = Invoke-Pester -Path .\unit-tests -PassThru
 if ($Tests.Result -ne 'Passed' -or $Tests.TotalCount -eq 0) { throw 'Repository validation failed.' }
 ```
 
-The suite covers all 82 check functions, shared helpers and all four scripts in `tools/`. It also checks
+The suite covers all 85 check functions, shared helpers and all four scripts in `tools/`. It also checks
 local Markdown links, check-detail anchors, the README check index and manifest settings index. Offline
 coverage does not prove that a live API, tenant permission, license or service connection works. Historical
 tenant results below were not rerun by these tests; remaining live gaps are kept explicit.
@@ -148,6 +148,9 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1085 | Agent identities that fail the lifecycle policy should not stay enabled | Preview | Not yet validated, Graph |
 | MP.AIGOV.1086 | There should be no active Microsoft Entra health alerts for Agent ID sign-in failures | Preview | Not yet validated, Graph |
 | MP.AIGOV.1087 | Copilot agent packages should have an active owner | Preview | Not yet validated, Graph |
+| MP.AIGOV.1088 | Microsoft 365 Copilot licenses should be in use | Preview | Not yet validated, Graph |
+| MP.AIGOV.1089 | Copilot Studio environments should not draw Copilot Credits from the tenant pool without a cap | Preview | Not yet validated, Azure |
+| MP.AIGOV.1090 | Pay-as-you-go Copilot billing should have an Azure budget with alerts | Preview | Not yet validated, Graph and Azure |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review) are listed in [docs/manual-controls.md](docs/manual-controls.md).
 
@@ -157,7 +160,7 @@ packages users can reach: a package that is blocked (`isBlocked`) or allowed for
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 
-**Connections.** 56 tests need only Microsoft Graph. 26 tests reach other services Maester already
+**Connections.** 57 tests need only Microsoft Graph. 28 tests reach other services Maester already
 connects to; they skip when that service isn't connected:
 
 ```powershell
@@ -174,6 +177,8 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 | MP.AIGOV.1056 | Azure | Hosted agent egress rules on the same accounts' RAI policies (api-version `2026-09-01`). Reader is enough |
 | MP.AIGOV.1082–1084 | Azure | Guardrails (RAI policies, api-version `2026-11-15-preview`) and Azure Policy assignments, including inherited ones, on the same accounts' subscriptions. Reader is enough. Both policy sets are preview |
 | MP.AIGOV.1057–1067 | Azure (1061 and 1067 also Microsoft Graph; 1066 also the Power Platform API with the Azure sign-in) | Copilot Studio agents and environments from the `PowerPlatformResources` table in Azure Resource Graph. The Power Platform inventory API refuses service principals, so these tests don't use it. Whether a service principal with Azure read access can see the table is **not yet confirmed**; the tests skip (not pass) when no environment is visible |
+| MP.AIGOV.1089 | Azure (and the Power Platform API with the Azure sign-in) | Environments and agents from the `PowerPlatformResources` table, then Copilot Credit allocations from `licensing/allocationsByEnvironment`. Needs the Power Platform administrator role |
+| MP.AIGOV.1090 | Microsoft Graph + Azure (and the Power Platform API with the Azure sign-in) | Pay-as-you-go billing targets from spending policies and Power Platform billing policies, then `Microsoft.Consumption/budgets`. Reader or Cost Management Reader on the billing subscriptions |
 | MP.AIGOV.1054 | Azure | Microsoft Entra diagnostic settings (`microsoft.aadiam`), read the same way as Maester core's CISA MS.AAD.4.1 |
 | MP.AIGOV.1049–1051 | SharePoint Online | Tenant settings for agents and oversharing controls aren't in Graph. Uses Maester's PnP connection; some settings are preview and newer than older PnP.PowerShell versions |
 
@@ -198,7 +203,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
-**Settings.** 36 tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** 38 tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -237,7 +242,9 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.MinPerUserCredits` | `2000` | MP.AIGOV.1025 |
 | `AIGOV.InactiveMemberDays` | `90` (`0` turns the sign-in check off) | MP.AIGOV.1032 |
 | `AIGOV.LicensedSpendingServices` | `cowork`, `code` | MP.AIGOV.1032 |
-| `AIGOV.CopilotServicePlanIds` | the Microsoft 365 Copilot business chat plan ID | MP.AIGOV.1032 |
+| `AIGOV.CopilotServicePlanIds` | the Microsoft 365 Copilot business chat plan ID | MP.AIGOV.1032, MP.AIGOV.1088 |
+| `AIGOV.UnusedCopilotLicenseDays` | `30` days (7 to 180); licenses assigned more recently aren't judged | MP.AIGOV.1088 |
+| `AIGOV.ApprovedTenantPoolEnvironments` | empty; list environment IDs or names (wildcards allowed) allowed to draw from the tenant pool | MP.AIGOV.1089 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)
