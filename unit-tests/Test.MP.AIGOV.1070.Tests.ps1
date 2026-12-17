@@ -99,7 +99,7 @@ Describe 'Test-MPAIGOV1070' {
     It 'does not require the policy when the tenant has no agent identities (issue #121)' {
         Set-ReviewRoute @(Get-CoveringReview)
         Test-MPAIGOV1070 | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'no agent identities' -and $Result -notmatch 'No access package policy' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '^Well done' -and $Result -match 'The tenant has no agent identities' }
     }
 
     It 'skips as partial when agent identities cannot be read (issue #121)' {
