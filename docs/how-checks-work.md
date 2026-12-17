@@ -521,7 +521,7 @@ classifying anything, so an unexpected or newly introduced value is visible rath
 bucketed.
 
 Classification: `None` is **High**, because the server declares no authentication at all. A missing or empty
-`authorization` object is reported as **Unspecified**: **Medium** on a package Microsoft didn't publish, and not a
+`authorization` object is reported as **Unspecified**: **Low** on a package Microsoft didn't publish, and not a
 finding on a Microsoft-published one. `ApiKeyPluginVault` and `AzureKeyVault` are **Medium**, because both use a
 stored static secret rather than an identity-based token flow. `OAuthPluginVault` and `DynamicClientRegistration`
 pass. Since pack 0.21.0, `ConnectionVault` (developer preview) is listed for information and isn't a finding:
@@ -534,6 +534,12 @@ Dec 14, 2026, issue #64: this page used to say it did). Only the MCP server's sc
 and host are ever reported, never the full `mcpServerUrl`, matching `MP.AIGOV.1008`. Detail-call and
 definition-parse failures are counted the same way as those tests: a partial failure is noted in
 the result, and a total failure skips with `Error` instead of reporting a false pass.
+
+**Changed Dec 17, 2026 (issue #64):** a missing `authorization` object on a custom or external package is now **Low**,
+not Medium. Microsoft documents that a Cowork connector can [omit the authorization configuration](https://learn.microsoft.com/copilot/cowork/cowork-plugin-development#dynamic-client-registration)
+when its MCP server supports Dynamic Client Registration; Cowork then creates the OAuth client itself. A missing block
+is therefore not evidence of an anonymous server, but it still needs a look: omitting it isn't supported in Copilot Chat.
+The documented literal `None` stays High.
 
 > [!NOTE]
 > **Validated** 2026-11-10 against a real Microsoft 365 test tenant (F7-licensed), after fixing a
