@@ -5,7 +5,7 @@ A Microsoft 365 Copilot license costs the same whether or not anyone uses it. Se
 1. Review the users in the result with their managers. Some may need onboarding or training, not removal.
 2. In the Microsoft 365 admin center, go to **Billing** > **Licenses**, open the Microsoft 365 Copilot product, and unassign the seats you don't need. If you assign licenses with groups, remove the users from the licensing group instead.
 3. Reassign the freed seats, or reduce the license count at your next renewal.
-4. If the result says user names are hidden, turn off **Display concealed user, group, and site names in all reports** in **Settings** > **Org settings** > **Reports** so the check can name the users.
+4. If the result says user names are hidden, turn off **Display concealed user, group, and site names in all reports** in **Settings** > **Org settings** > **Reports** so the check can name the users and match them to current licenses. While names are hidden, the result can give only a range of unused seats, because the usage report also keeps users whose license was removed in the last 180 days.
 
 Change how many days count as unused with the `AIGOV.UnusedCopilotLicenseDays` pack setting (default 30).
 
