@@ -3,7 +3,9 @@ A spending policy with no overall ceiling can't stop runaway costs. A misconfigu
 #### Remediation action
 
 Set a numeric `periodLimit` on the policy, sized to the tenant's actual budget for that audience,
-instead of leaving it unlimited.
+instead of leaving it unlimited. Size it to forecast use, not the worst case: start at about twice the
+expected monthly use and adjust it each month. `MP.AIGOV.1095` reports limits far above what a policy's
+groups use.
 
 #### Related links
 

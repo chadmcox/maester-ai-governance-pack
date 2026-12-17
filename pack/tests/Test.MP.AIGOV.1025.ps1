@@ -12,8 +12,10 @@ function Test-MPAIGOV1025 {
       - High:   a group-scoped policy has no group linked.
       - High:   a group linked to the policy no longer exists.
       - Medium: the billing method isn't set (notSpecified or empty).
-      - Medium: the per-user limit is a cap below MinPerUserCredits (default 2,000). An unlimited
-                per-user limit isn't reported here: MP.AIGOV.1013 covers policies with no ceiling.
+      - Medium: the per-user limit is a cap below MinPerUserCredits (default 2,000).
+      - Medium: an enabled group-scoped policy has no per-user limit. A per-user cap should be standard on
+                every tier: it stops one person or agent from using the whole policy limit. (An all-users
+                policy with no per-user limit is High, above.)
     Policies with no overall ceiling (MP.AIGOV.1013), group owners and descriptions (MP.AIGOV.1014) and
     overlapping policies (MP.AIGOV.1015) are covered by those tests, not this one.
     .PARAMETER MinPerUserCredits
@@ -110,6 +112,13 @@ function Test-MPAIGOV1025 {
             $Findings.Add([pscustomobject]@{
                 Policy = $Name; Severity = 'Medium'; Check = "Per-user limit $($PerUser.Text) is below $MinPerUserCredits"
                 Fix = "Raise it to at least $MinPerUserCredits credits, or lower AIGOV.MinPerUserCredits if this cap is intended."
+            })
+        }
+
+        if ($Status -eq 'enabled' -and $Type -match '(?i)selectedGroupsSpendingPolicy$' -and $PerUser.Known -and $PerUser.Unlimited) {
+            $Findings.Add([pscustomobject]@{
+                Policy = $Name; Severity = 'Medium'; Check = 'No per-user limit'
+                Fix = 'Set a per-user limit that fits the tier, for example Light, Standard or Power.'
             })
         }
 

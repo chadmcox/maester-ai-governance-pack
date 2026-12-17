@@ -51,13 +51,24 @@ Describe 'Test-MPAIGOV1025' {
         }
     }
 
-    It 'does not flag an unlimited per-user limit (MP.AIGOV.1013 covers ceilings)' {
+    It 'flags an enabled group-scoped policy with no per-user limit as Medium (per-user caps are standard)' {
         Set-AIGovGraphRoute @(
             , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'p1' -Name 'Open' -PerUser 'unlimited'))
             , @('assignedGroups$', @([pscustomobject]@{ id = 'g1' }))
             , @('^groups/g1$', [pscustomobject]@{ id = 'g1' })
         )
-        Test-MPAIGOV1025 | Should -BeTrue
+        Test-MPAIGOV1025 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Open \| Medium \| No per-user limit' }
+    }
+
+    It 'does not add the per-user finding to a disabled group-scoped policy' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'p1' -Name 'Off' -Status 'disabled' -PerUser 'unlimited'))
+            , @('assignedGroups$', @([pscustomobject]@{ id = 'g1' }))
+            , @('^groups/g1$', [pscustomobject]@{ id = 'g1' })
+        )
+        Test-MPAIGOV1025 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Status is disabled' -and $Result -notmatch 'No per-user limit' }
     }
 
     It 'flags a group policy with no group, and one whose group was deleted' {
