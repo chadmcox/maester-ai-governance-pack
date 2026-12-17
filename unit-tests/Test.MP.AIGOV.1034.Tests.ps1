@@ -14,6 +14,8 @@ BeforeAll {
         }
     }
     $script:AiAdmin = 'd2562ede-74db-457e-a7b6-544e236ebb61'
+    $script:AgentIdAdmin = 'db506228-d27e-4b7d-95e5-295956d6615f'
+    $script:RegistryAdmin = '6b942400-691f-4bf0-9d12-d8a254a2baf5'
 }
 
 Describe 'Test-MPAIGOV1034' {
@@ -25,7 +27,8 @@ Describe 'Test-MPAIGOV1034' {
         Set-AIGovGraphRoute @(
             , @('roleEligibilityScheduleInstances', @())
             , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AiAdmin 'u1' 'a@contoso.com'), $AiAdmin)
-            , @('roleAssignmentScheduleInstances', @())
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AgentIdAdmin 'u2' 'b@contoso.com'), $AgentIdAdmin)
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $RegistryAdmin 'u3' 'c@contoso.com'), $RegistryAdmin)
         )
         Test-MPAIGOV1034 | Should -Be $true
     }
@@ -98,7 +101,8 @@ Describe 'Test-MPAIGOV1034' {
             , @('roleEligibilityScheduleInstances', @())
             , @('roleAssignmentScheduleInstances', 'throw:AadPremiumLicenseRequired')
             , @('roleAssignments', @(New-RoleInstance $AiAdmin 'u1' 'a@contoso.com' -AssignmentType $null -End $null), $AiAdmin)
-            , @('roleAssignments', @())
+            , @('roleAssignments', @(New-RoleInstance $AgentIdAdmin 'u2' 'b@contoso.com' -AssignmentType $null -End $null), $AgentIdAdmin)
+            , @('roleAssignments', @(New-RoleInstance $RegistryAdmin 'u3' 'c@contoso.com' -AssignmentType $null -End $null), $RegistryAdmin)
         )
         Test-MPAIGOV1034 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
@@ -182,11 +186,78 @@ Describe 'Test-MPAIGOV1034' {
     It 'skips as partial when group members cannot be read (issue #117)' {
         Set-AIGovGraphRoute @(
             , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AiAdmin 'grp1' 'AI admins' -Type 'group' -UserType $null), $AiAdmin)
-            , @('roleAssignmentScheduleInstances', @())
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AgentIdAdmin 'u2' 'b@contoso.com'), $AgentIdAdmin)
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $RegistryAdmin 'u3' 'c@contoso.com'), $RegistryAdmin)
             , @('roleEligibilityScheduleInstances', @())
             , @('^groups/grp1/transitiveMembers$', 'throw:403 Forbidden')
         )
         Test-MPAIGOV1034 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'members of group AI admins' }
+    }
+
+    It 'fails Low when a role has no active or eligible holder (issue #122)' {
+        Set-AIGovGraphRoute @(
+            , @('roleEligibilityScheduleInstances', @())
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AiAdmin 'u1' 'a@contoso.com'), $AiAdmin)
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AgentIdAdmin 'u2' 'b@contoso.com'), $AgentIdAdmin)
+            , @('roleAssignmentScheduleInstances', @())
+        )
+        Test-MPAIGOV1034 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -match '1 role\(s\) with no holder' -and
+            $Result -match 'Agent Registry Administrator \| No active or eligible assignment' -and $Result -notmatch '\| AI Administrator \|'
+        }
+    }
+
+    It 'passes for a role whose only holder is eligible (issue #122)' {
+        Set-AIGovGraphRoute @(
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AiAdmin 'u1' 'a@contoso.com'), $AiAdmin)
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AgentIdAdmin 'u2' 'b@contoso.com'), $AgentIdAdmin)
+            , @('roleAssignmentScheduleInstances', @())
+            , @('roleEligibilityScheduleInstances', @(New-RoleInstance $RegistryAdmin 'u3' 'c@contoso.com' -AssignmentType $null), $RegistryAdmin)
+            , @('roleEligibilityScheduleInstances', @())
+        )
+        Test-MPAIGOV1034 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'every role has at least one holder' }
+    }
+
+    It 'fails Low when a role is held only by a group with no members (issue #122)' {
+        Set-AIGovGraphRoute @(
+            , @('roleEligibilityScheduleInstances', @())
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AiAdmin 'u1' 'a@contoso.com'), $AiAdmin)
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AgentIdAdmin 'u2' 'b@contoso.com'), $AgentIdAdmin)
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $RegistryAdmin 'grp1' 'Registry admins' -Type 'group' -UserType $null), $RegistryAdmin)
+            , @('^groups/grp1/transitiveMembers$', @())
+        )
+        Test-MPAIGOV1034 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -match 'Agent Registry Administrator \| Only group\(s\) with no members: Registry admins'
+        }
+    }
+
+    It 'skips as partial when eligibility cannot be read and a role has no active holder (issue #122)' {
+        Set-AIGovGraphRoute @(
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AiAdmin 'u1' 'a@contoso.com'), $AiAdmin)
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AgentIdAdmin 'u2' 'b@contoso.com'), $AgentIdAdmin)
+            , @('roleAssignmentScheduleInstances', @())
+            , @('roleEligibilityScheduleInstances', 'throw:403 Forbidden')
+        )
+        Test-MPAIGOV1034 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and
+            $SkippedCustomReason -match 'No active holder was found for Agent Registry Administrator, and an eligible holder may exist'
+        }
+    }
+
+    It 'reports the highest severity when an empty role and a permanent assignment are both found (issue #122)' {
+        Set-AIGovGraphRoute @(
+            , @('roleEligibilityScheduleInstances', @())
+            , @('roleAssignmentScheduleInstances', @(New-RoleInstance $AiAdmin 'u1' 'a@contoso.com' -AssignmentType 'Assigned' -End $null), $AiAdmin)
+            , @('roleAssignmentScheduleInstances', @())
+        )
+        Test-MPAIGOV1034 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'High' -and $Result -match 'permanent active assignment' -and $Result -match '2 role\(s\) with no holder'
+        }
     }
 }

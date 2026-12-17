@@ -243,7 +243,7 @@ mapped.
 
 | # | Finding | Test | Data source | Framework mapping (Supporting) |
 |---|---|---|---|---|
-| G30 | AI Administrator, Agent ID Administrator or Agent Registry Administrator held permanently, by a guest or app, or by too many people | `MP.AIGOV.1034` | Graph `roleAssignmentScheduleInstances` (fallback `roleAssignments`), `roleEligibilityScheduleInstances`, `groups/{id}/transitiveMembers`, `RoleManagement.Read.Directory`, `GroupMember.Read.All` | cisa-scuba MS.SI.6.4 (draft); nist-800-53-r5:AC-6(5), AC-2(7) |
+| G30 | AI Administrator, Agent ID Administrator or Agent Registry Administrator held permanently, by a guest or app, by too many people, or by no one (added Dec 17, 2026, issue #122) | `MP.AIGOV.1034` | Graph `roleAssignmentScheduleInstances` (fallback `roleAssignments`), `roleEligibilityScheduleInstances`, `groups/{id}/transitiveMembers`, `RoleManagement.Read.Directory`, `GroupMember.Read.All` | cisa-scuba MS.SI.6.4 (draft); nist-800-53-r5:AC-6(5), AC-2(7) |
 | P2 → built | Blueprint authenticates with a client secret | `MP.AIGOV.1035` | Graph `applications/microsoft.graph.agentIdentityBlueprint` | MS.SI.2.1 (draft); IA-5 |
 | G31 | Enabled agent identity with no active sponsor | `MP.AIGOV.1036` | Graph `.../microsoft.graph.agentIdentity/sponsors` | MS.SI.3.1 (draft); AC-2 |
 | G19 → built | Defender-discovered agent with no Entra identity | `MP.AIGOV.1037` | Graph `security/runHuntingQuery` on `AgentsInfo`, `ThreatHunting.Read.All` | CISA agentic (registry reconciliation); CM-8; AI RMF GOVERN 1.6 |

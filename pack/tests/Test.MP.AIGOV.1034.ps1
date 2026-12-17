@@ -1,7 +1,7 @@
 function Test-MPAIGOV1034 {
     <#
     .SYNOPSIS
-    Finds AI administration roles held permanently, by guests or non-human principals, or by too many people.
+    Finds AI administration roles held permanently, by guests or non-human principals, by too many people, or by no one.
     .DESCRIPTION
     Covers three Microsoft Entra built-in roles that control Copilot and agents, all labeled
     privileged in the Entra roles reference:
@@ -24,13 +24,20 @@ function Test-MPAIGOV1034 {
     - Held by a service principal, directly or through a group. MT.1209 already covers agent identities holding
       privileged roles; this catches other apps. (High)
     - More distinct active or eligible holders than MaxHoldersPerRole (default 3). (Medium)
+    - No active or eligible holder at all, so no one is accountable for that role. A group counts only when it has
+      at least one member. Microsoft's Zero Trust assessment checks that every AI admin role has an assigned
+      principal. (Low)
 
-    When eligible assignments or a group's members can't be read and nothing else is found, the test skips.
+    The reported severity is the highest finding. When eligible assignments or a group's members can't be read and
+    nothing else is found, the test skips; a role with no active holder isn't reported as empty when eligible
+    assignments couldn't be read.
     Users who are only eligible for membership of a group through PIM for Groups aren't read.
 
     When the schedule API isn't available (for example no Entra ID P2), the test falls back to
     GET /roleManagement/directory/roleAssignments, can't tell permanent from activated, and says so.
-    AI Reader is not included: it can't change settings.
+    AI Reader is not included: it can't change settings. Only Microsoft Entra directory role assignments are read:
+    workload-native administrators (Microsoft Purview role groups, Microsoft Defender custom roles, Power Platform
+    admins) are outside this check.
     .EXAMPLE
     Test-MPAIGOV1034
     .EXAMPLE
@@ -43,6 +50,8 @@ function Test-MPAIGOV1034 {
     https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0
     .LINK
     https://learn.microsoft.com/graph/api/group-list-transitivemembers?view=graph-rest-1.0
+    .LINK
+    https://learn.microsoft.com/security/zero-trust/assessment/ai-pillar
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1034',
@@ -110,6 +119,7 @@ function Test-MPAIGOV1034 {
 
     $Unread = [System.Collections.Generic.List[string]]::new()
     $Eligible = @()
+    $EligibleRead = $true
     try {
         Write-Verbose 'Reading eligible role assignments for the AI administration roles.'
         $Eligible = @(
@@ -120,6 +130,7 @@ function Test-MPAIGOV1034 {
         )
     } catch {
         Write-Verbose "Couldn't read eligible assignments: $($_.Exception.Message)"
+        $EligibleRead = $false
         $Unread.Add('eligible assignments (Microsoft Entra ID P2 and RoleManagement.Read.Directory are needed)')
     }
 
@@ -187,6 +198,7 @@ function Test-MPAIGOV1034 {
     $Rows = @(
         foreach ($Entry in $Entries) {
             [pscustomobject]@{
+                RoleId        = $Entry.RoleId
                 Role          = $Roles[$Entry.RoleId]
                 PrincipalId   = $Entry.Id
                 Principal     = if ($Entry.Object.userPrincipalName) { [string]$Entry.Object.userPrincipalName } else { [string]$Entry.Object.displayName }
@@ -225,6 +237,28 @@ function Test-MPAIGOV1034 {
         }
     )
 
+    # A role no one holds has no accountable operator. A group whose members couldn't be read still counts
+    # (IsHolder), so it can't be reported as empty; the unread members make the run partial instead.
+    $Empty = [System.Collections.Generic.List[object]]::new()
+    $NoActive = [System.Collections.Generic.List[string]]::new()
+    foreach ($RoleId in $Roles.Keys) {
+        $RoleRows = @($Rows | Where-Object { $_.RoleId -eq $RoleId })
+        if (@($RoleRows | Where-Object IsHolder).Count -gt 0) { continue }
+        if (-not $EligibleRead) {
+            # An eligible holder may exist.
+            $NoActive.Add($Roles[$RoleId])
+            continue
+        }
+        $EmptyGroups = @($RoleRows | Select-Object -ExpandProperty Principal -Unique)
+        $Empty.Add([pscustomobject]@{
+                Role   = $Roles[$RoleId]
+                Detail = if ($EmptyGroups.Count -gt 0) {
+                    "Only group(s) with no members: $($EmptyGroups -join '; ')"
+                } else { 'No active or eligible assignment' }
+            })
+    }
+    $HasFinding = $Findings.Count -gt 0 -or $Crowded.Count -gt 0 -or $Empty.Count -gt 0
+
     $ActiveCount = @($Assignments | Where-Object { $null -ne $_ }).Count
     $EligibleCount = @($Eligible | Where-Object { $null -ne $_ }).Count
     $FallbackNote = if ($UsedFallback) {
@@ -234,46 +268,53 @@ function Test-MPAIGOV1034 {
     $UnreadNote = if ($Unread.Count -gt 0) {
         "`n`nCouldn't read: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; '). These aren't reflected in this result."
     } else { '' }
+    $NoActiveNote = if ($NoActive.Count -gt 0) {
+        " No active holder was found for $($NoActive -join '; '), and an eligible holder may exist."
+    } else { '' }
     $GroupNote = if ($Members.Count -gt 0) {
         "`n`nMembers of role-holding groups were checked. Users who are only eligible for membership through PIM for Groups aren't read."
     } else { '' }
 
-    if ($Findings.Count -eq 0 -and $Crowded.Count -eq 0 -and $UsedFallback -and $ActiveCount -gt 0) {
+    if (-not $HasFinding -and $UsedFallback -and $ActiveCount -gt 0) {
         # Without PIM schedule data every assignment could be permanent, so a pass would claim
         # something this run couldn't measure.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
             "Partial check: PIM schedule data wasn't available (Microsoft Entra ID P2 and RoleManagement.Read.Directory are needed), " +
             "so this run can't tell whether the $ActiveCount active assignment(s) to AI administration roles are permanent. " +
-            'No guest, non-human or over-crowded holder was found. Check the roles in Privileged Identity Management.'
+            "No guest, non-human or over-crowded holder was found.$NoActiveNote Check the roles in Privileged Identity Management."
         )
         return $null
     }
 
-    if ($Findings.Count -eq 0 -and $Crowded.Count -eq 0 -and $Unread.Count -gt 0) {
+    if (-not $HasFinding -and $Unread.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "Partial check: nothing was found in what could be read, but these couldn't be read: $($Unread -join '; ')."
+            "Partial check: nothing was found in what could be read, but these couldn't be read: $($Unread -join '; ').$NoActiveNote"
         )
         return $null
     }
 
-    if ($Findings.Count -eq 0 -and $Crowded.Count -eq 0) {
+    if (-not $HasFinding) {
         Add-MtTestResultDetail -Result (
-            "Well done. $ActiveCount active and $EligibleCount eligible assignment(s) to AI administration roles; none is permanent, " +
-            "held by a guest or a non-human principal, and no role has more than $MaxHoldersPerRole holder(s).$FallbackNote$GroupNote"
+            "Well done. $ActiveCount active and $EligibleCount eligible assignment(s) to AI administration roles; every role has at least one holder, " +
+            "none is permanent or held by a guest or a non-human principal, and no role has more than $MaxHoldersPerRole holder(s).$FallbackNote$GroupNote"
         )
         return $true
     }
 
-    $Severity = if ($Findings.Count -gt 0) { 'High' } else { 'Medium' }
+    $Severity = if ($Findings.Count -gt 0) { 'High' } elseif ($Crowded.Count -gt 0) { 'Medium' } else { 'Low' }
     $Parts = @(
-        "Found $($Findings.Count) risky assignment(s) and $($Crowded.Count) role(s) with more than $MaxHoldersPerRole holder(s)."
+        "Found $($Findings.Count) risky assignment(s), $($Crowded.Count) role(s) with more than $MaxHoldersPerRole holder(s) " +
+        "and $($Empty.Count) role(s) with no holder."
         if ($Findings.Count -gt 0) {
             $Findings | ConvertTo-AIGovMarkdownTable -Property 'Role', 'Principal', 'PrincipalType', 'Assignment', 'Via', 'Reason'
         }
         if ($Crowded.Count -gt 0) {
             $Crowded | ConvertTo-AIGovMarkdownTable -Property 'Role', 'Holders', 'Active', 'Eligible'
         }
+        if ($Empty.Count -gt 0) {
+            $Empty | ConvertTo-AIGovMarkdownTable -Property 'Role', 'Detail'
+        }
     )
-    Add-MtTestResultDetail -Result (($Parts -join "`n`n") + $FallbackNote + $UnreadNote + $GroupNote) -Severity $Severity
+    Add-MtTestResultDetail -Result (($Parts -join "`n`n") + $FallbackNote + $UnreadNote + $NoActiveNote + $GroupNote) -Severity $Severity
     return $false
 }
