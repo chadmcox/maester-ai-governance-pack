@@ -24,7 +24,9 @@ function Test-MPAIGOV1016 {
     distinct value actually seen in the tenant before classifying any of them, so an unexpected
     value is visible rather than silently bucketed. Classification: the documented literal None is
     High (the manifest declares anonymous access); a missing or empty authorization object is
-    Medium for a custom or external package (authentication isn't declared, so it needs a look) and
+    Low for a custom or external package (authentication isn't declared, so it needs a look; Learn lets
+    a Cowork connector omit it when the server supports Dynamic Client Registration, and Cowork then
+    creates the OAuth client itself, so a missing block isn't evidence of an anonymous server) and
     isn't reported for a Microsoft first-party package (Microsoft's own connectors, such as the
     Dynamics 365 ones on agent365.svc.cloud.microsoft, carry no authorization block and are
     authenticated by the platform); ApiKeyPluginVault and AzureKeyVault are
@@ -74,7 +76,7 @@ function Test-MPAIGOV1016 {
     # "None" value so the observed-values summary doesn't conflate the two.
     $WeakAuthTypes = @{
         'None'              = 'High'
-        'Unspecified'       = 'Medium'
+        'Unspecified'       = 'Low'
         'ApiKeyPluginVault' = 'Medium'
         'AzureKeyVault'     = 'Medium'
     }
@@ -241,7 +243,7 @@ function Test-MPAIGOV1016 {
         return $true
     }
 
-    $HighestSeverity = if ($WeakAuth.Severity -contains 'High') { 'High' } else { 'Medium' }
+    $HighestSeverity = if ($WeakAuth.Severity -contains 'High') { 'High' } elseif ($WeakAuth.Severity -contains 'Medium') { 'Medium' } else { 'Low' }
 
     $Result = "Found $($WeakAuth.Count) MCP server(s) using weak or no authentication. $ObservedSummary"
     $Result += $ScopeNote

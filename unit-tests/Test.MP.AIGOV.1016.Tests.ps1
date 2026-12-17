@@ -159,7 +159,7 @@ Describe 'Test-MPAIGOV1016' {
         }
     }
 
-    It 'fails Medium, not High, when the only finding is a custom package with no authorization block' {
+    It 'fails Low when the only finding is a custom package with no authorization block (issue #64)' {
         Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages' } {
             @(
                 [pscustomobject]@{ id = 'pkg-1'; displayName = 'Vendor MCP'; type = 'thirdParty'; elementTypes = @('MCPServers'); availableTo = 'allowedForSome'; deployedTo = 'acquiredForSome' }
@@ -172,7 +172,29 @@ Describe 'Test-MPAIGOV1016' {
         }
 
         Test-MPAIGOV1016 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Unspecified' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Unspecified' }
+    }
+
+    It 'reports Medium, not Low, when a static-key server sits beside a package with no authorization block' {
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages' } {
+            @(
+                [pscustomobject]@{ id = 'pkg-1'; displayName = 'Vendor MCP'; type = 'thirdParty'; elementTypes = @('MCPServers'); availableTo = 'allowedForSome'; deployedTo = 'acquiredForSome' }
+                [pscustomobject]@{ id = 'pkg-2'; displayName = 'Key MCP'; type = 'thirdParty'; elementTypes = @('MCPServers'); availableTo = 'allowedForSome'; deployedTo = 'acquiredForSome' }
+            )
+        }
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages/pkg-1' } {
+            [pscustomobject]@{ elementDetails = @([pscustomobject]@{ elementType = 'AgentConnectors'; elements = @(
+                [pscustomobject]@{ definition = (@{ toolSource = @{ remoteMcpServer = @{ mcpServerUrl = 'https://mcp.vendor.example/mcp' } } } | ConvertTo-Json -Depth 10) }
+            ) }) }
+        }
+        Mock Invoke-MtGraphRequest -ParameterFilter { $RelativeUri -eq 'copilot/admin/catalog/packages/pkg-2' } {
+            [pscustomobject]@{ elementDetails = @([pscustomobject]@{ elementType = 'AgentConnectors'; elements = @(
+                [pscustomobject]@{ definition = (@{ toolSource = @{ remoteMcpServer = @{ mcpServerUrl = 'https://mcp.key.example/mcp'; authorization = @{ type = 'ApiKeyPluginVault'; referenceId = 'x' } } } } | ConvertTo-Json -Depth 10) }
+            ) }) }
+        }
+
+        Test-MPAIGOV1016 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Unspecified' -and $Result -match 'ApiKeyPluginVault' }
     }
 
     It 'passes when a Microsoft first-party package has no authorization block (platform-authenticated)' {
