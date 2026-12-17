@@ -68,7 +68,7 @@ which check covers it. Where the API can't show it, the row is a manual control:
 
 | Practice | Covered by | Notes |
 |---|---|---|
-| Review idle policies monthly; retire them or enable their users | `MP.AIGOV.1095` (no use by the policy's groups in `AIGOV.SpendingUsageDays`) | All-users policies can't be tied to a group's use; review them in the dashboard |
+| Review idle policies monthly; retire them or enable their users | `MP.AIGOV.1095` (no use by the policy's groups in `AIGOV.SpendingUsageDays`) | All-users policies can't be tied to a group's use, and a group missing from the usage report is unknown, not idle; review both in the dashboard |
 | Close pilots on a set end date | `MP.AIGOV.1094` (pilot, trial or POC older than `AIGOV.MaxPilotPolicyDays`) | Only names that say pilot, trial or POC are recognized |
 | Give each policy an owner and keep a change log | `MP.AIGOV.1014` (group owners), `MP.AIGOV.1026` (alert recipients) | Manual: the admin center keeps no audit log of spending policy changes. `lastModifiedBy` and `lastModifiedDateTime` show only the latest change |
 | Review spend against limits monthly by tier and business unit, and resize to the trend | `MP.AIGOV.1095` (one point in time) | Manual: the monthly review itself |
