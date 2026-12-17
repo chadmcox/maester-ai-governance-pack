@@ -16,6 +16,11 @@ function Test-MPAIGOV1095 {
     group's use is never less than the policy's. Both rules are therefore conservative: a policy is reported
     only when even the larger group figure is zero or far below the limit.
 
+    The report lists only groups with represented usage; a group with none has no row (a keyed read returns
+    404 usageDataUnavailable), and Microsoft says that isn't proof of zero use. So a policy is called idle only
+    when every one of its groups has rows and they total zero. A policy with a group that has no row in the
+    window isn't judged by either rule; it's named, and the check is partial when nothing else is found.
+
     All-users policies can't be tied to groups and aren't judged; they are counted. A day the report can't
     return, a policy whose groups can't be read, or a report that returns no rows on any day leaves the check
     partial: it never passes on data it couldn't read.
@@ -110,6 +115,8 @@ function Test-MPAIGOV1095 {
     $Today = [datetime]::UtcNow.Date
     $WindowStart = $Today.AddDays(-$UsageDays)
     $Usage = @{}
+    # Groups with at least one readable row. A group with no row is unknown, not zero.
+    $Represented = [System.Collections.Generic.HashSet[string]]::new()
     $Units = [System.Collections.Generic.HashSet[string]]::new()
     $DaysRead = 0
     $RowsRead = 0
@@ -141,6 +148,7 @@ function Test-MPAIGOV1095 {
             $Quantity = 0.0
             if (-not [double]::TryParse([string]$Row.consumedQuantity, [System.Globalization.NumberStyles]::Float,
                     [System.Globalization.CultureInfo]::InvariantCulture, [ref]$Quantity)) { continue }
+            [void]$Represented.Add($GroupId.ToLowerInvariant())
             if ($Row.unit) { [void]$Units.Add(([string]$Row.unit).ToLowerInvariant()) }
             $Usage[$GroupId.ToLowerInvariant()] = $Quantity + [double]$Usage[$GroupId.ToLowerInvariant()]
         }
@@ -161,6 +169,7 @@ function Test-MPAIGOV1095 {
 
     # 3. Judge each policy against its groups' use.
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
+    $NoRows = [System.Collections.Generic.List[string]]::new()
     $New = 0
     foreach ($Policy in $GroupPolicies) {
         $Id = [string]$Policy.id
@@ -171,6 +180,11 @@ function Test-MPAIGOV1095 {
 
         $Created = ConvertTo-AIGovUtcDate -Value $Policy.createdDateTime
         if ($null -ne $Created -and $Created -gt $WindowStart) { $New++; continue }
+
+        # A group missing from the report has no represented usage, which isn't proof of zero use: its use is
+        # unknown, so the policy is neither idle nor provably oversized.
+        $Missing = @($Groups | Where-Object { -not $Represented.Contains(([string]$_.id).ToLowerInvariant()) })
+        if ($Missing.Count -gt 0) { $NoRows.Add($Name); continue }
 
         $Used = 0.0
         foreach ($Group in $Groups) { $Used += [double]$Usage[([string]$Group.id).ToLowerInvariant()] }
@@ -211,9 +225,16 @@ function Test-MPAIGOV1095 {
     if ($Unread.Count -gt 0) {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
+    if ($NoRows.Count -gt 0) {
+        $Shown = @($NoRows | Sort-Object | Select-Object -First 10 | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ })
+        $More = if ($NoRows.Count -gt $Shown.Count) { " and $($NoRows.Count - $Shown.Count) more" } else { '' }
+        $UnreadText += " $($NoRows.Count) policy(ies) weren't judged because at least one of their groups has no row in the group usage report " +
+            "for the window. The report leaves out groups with no represented usage, and Microsoft says that isn't proof of zero use; " +
+            "check these in the Cost management dashboard: $($Shown -join ', ')$More."
+    }
     $Summary = " $($GroupPolicies.Count) group-scoped policy(ies); $DaysRead of $UsageDays days of group usage read."
 
-    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or $NoRows.Count -gt 0)) {
         # A check never passes on data it couldn't read.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$Summary$Notes$UnreadText"
         return $null

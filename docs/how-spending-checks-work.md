@@ -69,7 +69,7 @@ A policy whose services or creation date can't be read, or that returns no enabl
 ## MP.AIGOV.1095: Spending policies should be in use, with limits sized to actual use
 
 > [!NOTE]
-> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). A live run should confirm that the group usage report lists the groups linked to spending policies, and the `unit` returned on `periodLimit`.
+> **Partly validated** against a live tenant. A live run ([#167](https://github.com/chadmcox/maester-ai-governance-pack/issues/167)) showed that the group usage report lists only groups with represented usage, so a missing group is treated as unknown, not idle. The `unit` returned on `periodLimit` and an explicit zero-use row are still unconfirmed live.
 
 **Reads**
 
@@ -83,12 +83,15 @@ A policy whose services or creation date can't be read, or that returns no enabl
 
 | Severity | Condition |
 | --- | --- |
-| Low | The policy's groups used no Copilot Credits in the window. Policies created during the window aren't judged yet. |
+| Low | Every one of the policy's groups has rows in the report, and they total zero Copilot Credits in the window. Policies created during the window aren't judged yet. |
 | Low | The policy's period limit is more than `AIGOV.MaxLimitToUseRatio` (default 3) times its groups' use, scaled to 30 days. 0 turns this off. |
+| Not judged | At least one of the policy's groups has no row in the report for the window. The policy is named in the result. |
 
 The group report counts all Copilot Credits the group's members used, not only use under this policy, so the group figure is never below the policy's own use. Both rules are therefore conservative. Limits and use are compared only when both are in credits.
 
-Skips as not authorized on a 403, and with an error when no day can be read. Skips as partial when a day or a policy's groups can't be read and nothing else is found, and when the report returns no rows on any day, because no use and missing data can't then be told apart (Microsoft: a `503 sourceUnavailable` must not be read as zero use). All-users policies can't be tied to a group and are counted, not judged.
+The report leaves out groups with no represented usage: a keyed read for such a group returns `404 usageDataUnavailable`, and Microsoft says that isn't proof of zero consumption. A group with no row is therefore unknown, not zero. A policy with such a group is neither called idle nor judged oversized (its unknown use could raise the total); it's named, and the check is partial when nothing else is found. Check those policies in the Cost management dashboard.
+
+Skips as not authorized on a 403, and with an error when no day can be read. Skips as partial when a day or a policy's groups can't be read, or a policy's group has no row in the report, and nothing else is found, and when the report returns no rows on any day, because no use and missing data can't then be told apart (Microsoft: a `503 sourceUnavailable` must not be read as zero use). All-users policies can't be tied to a group and are counted, not judged.
 
 **Why:** idle policies still need review, and a limit far above real use makes budgets hard to read and forecasts meaningless. Start at about twice expected monthly use and adjust monthly (this pack's recommendation from field experience; see [manual controls](manual-controls.md#copilot-spending-policy-practices-rec)).
 

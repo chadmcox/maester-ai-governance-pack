@@ -105,12 +105,14 @@ Describe 'Test-MPAIGOV1095' {
         Should -Invoke Invoke-MtGraphRequest -Times 30 -Exactly -ParameterFilter { [string]$RelativeUri[0] -match 'groupUsageRecords$' }
     }
 
-    It 'flags an idle policy and an oversized limit as Low' {
+    It 'flags an idle policy (explicit zero rows) and an oversized limit as Low' {
         Set-AIGovGraphRoute @(
             , @('^copilot/costManagement/spendingPolicies$', @((New-TierPolicy 'p1' 'Cowork Idle Legal' -PeriodLimit 1000), (New-TierPolicy 'p2' 'Cowork Power 900K Sales' -PeriodLimit 900000)))
             , @('spendingPolicies/p1/.*assignedGroups$', @([pscustomobject]@{ id = 'g-idle'; displayName = 'Legal' }))
             , @('spendingPolicies/p2/.*assignedGroups$', @([pscustomobject]@{ id = 'g-sales'; displayName = 'Sales' }))
-            , @('groupUsageRecords$', @([pscustomobject]@{ groupId = 'G-SALES'; consumedQuantity = 100; unit = 'copilotCredit' }))
+            , @('groupUsageRecords$', @(
+                    [pscustomobject]@{ groupId = 'G-SALES'; consumedQuantity = 100; unit = 'copilotCredit' },
+                    [pscustomobject]@{ groupId = 'g-idle'; consumedQuantity = 0; unit = 'copilotCredit' }))
         )
         Test-MPAIGOV1095 | Should -BeFalse
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
@@ -142,9 +144,50 @@ Describe 'Test-MPAIGOV1095' {
             $script:Calls++
             if ($script:Calls -eq 3) { throw [System.Exception]::new('503 sourceUnavailable') }
             [pscustomobject]@{ groupId = 'other'; consumedQuantity = 5; unit = 'copilotCredit' }
+            [pscustomobject]@{ groupId = 'g-idle'; consumedQuantity = 0; unit = 'copilotCredit' }
         }
         Test-MPAIGOV1095 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match '29 of 30 days' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match '29 of 30 days' -and $SkippedCustomReason -match 'no use on the days read'
+        }
+    }
+
+    It 'does not call a policy idle or oversized when a group has no row in the report (issue #167)' {
+        # The report leaves out groups with no represented usage; a missing row is unknown use, not zero.
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(
+                    (New-TierPolicy 'p1' 'Cowork Standard 20K Legal' -PeriodLimit 20000),
+                    (New-TierPolicy 'p2' 'Cowork Power 900K Sales' -PeriodLimit 900000),
+                    (New-TierPolicy 'p3' 'Cowork Standard 6K Finance' -PeriodLimit 6000)))
+            , @('spendingPolicies/p1/.*assignedGroups$', @([pscustomobject]@{ id = 'g-absent'; displayName = 'Legal' }))
+            , @('spendingPolicies/p2/.*assignedGroups$', @([pscustomobject]@{ id = 'g-sales' }, [pscustomobject]@{ id = 'g-absent2' }))
+            , @('spendingPolicies/p3/.*assignedGroups$', @([pscustomobject]@{ id = 'g-fin' }))
+            , @('groupUsageRecords$', @(
+                    [pscustomobject]@{ groupId = 'g-sales'; consumedQuantity = 100; unit = 'copilotCredit' },
+                    [pscustomobject]@{ groupId = 'g-fin'; consumedQuantity = 100; unit = 'copilotCredit' }))
+        )
+        Test-MPAIGOV1095 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and
+            $SkippedCustomReason -match "2 policy\(ies\) weren't judged because at least one of their groups has no row" -and
+            $SkippedCustomReason -match 'Cowork Power 900K Sales, Cowork Standard 20K Legal' -and
+            $SkippedCustomReason -notmatch 'Finance'
+        }
+        Should -Invoke Add-MtTestResultDetail -Times 0 -ParameterFilter { $Result -match 'Found' }
+    }
+
+    It 'still reports a finding and names policies with missing groups' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-TierPolicy 'p1' 'Cowork Standard 20K Legal' -PeriodLimit 20000), (New-TierPolicy 'p2' 'Cowork Power 900K Sales' -PeriodLimit 900000)))
+            , @('spendingPolicies/p1/.*assignedGroups$', @([pscustomobject]@{ id = 'g-absent' }))
+            , @('spendingPolicies/p2/.*assignedGroups$', @([pscustomobject]@{ id = 'g-sales' }))
+            , @('groupUsageRecords$', @([pscustomobject]@{ groupId = 'g-sales'; consumedQuantity = 100; unit = 'copilotCredit' }))
+        )
+        Test-MPAIGOV1095 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -match 'Found 1' -and $Result -match '300 times' -and
+            $Result -match "1 policy\(ies\) weren't judged.*Cowork Standard 20K Legal" -and $Result -notmatch 'No Copilot Credit use'
+        }
     }
 
     It 'skips when the usage report returns no rows on any day' {

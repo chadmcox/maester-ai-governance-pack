@@ -3,8 +3,9 @@ A spending policy nobody uses still needs review and hides who actually has acce
 #### Remediation action
 
 1. For an idle policy, retire it, or reach out to the assigned users with enablement.
-2. For an oversized limit, set the policy limit to about twice the expected monthly use, then review spend against limits every month and resize to the trend.
-3. Review spend against limits monthly by tier and business unit, in **Copilot > Cost management > Consumption** in the Microsoft 365 admin center.
+2. For a policy listed as not judged, check its groups' use in the Cost management dashboard. The usage report leaves out groups with no represented usage, and a missing row isn't proof of zero use.
+3. For an oversized limit, set the policy limit to about twice the expected monthly use, then review spend against limits every month and resize to the trend.
+4. Review spend against limits monthly by tier and business unit, in **Copilot > Cost management > Consumption** in the Microsoft 365 admin center.
 
 Change the window and the allowed ratio with the `AIGOV.SpendingUsageDays` and `AIGOV.MaxLimitToUseRatio` pack settings.
 
