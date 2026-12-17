@@ -489,7 +489,7 @@ catalog agents for information, and the 1038/1039 skip reasons name the packages
 |---|---|
 | Agent identities covered only by static Conditional Access includes | Already covered: `MP.AIGOV.1017` reports this as Partial (Medium) |
 | Copilot Studio agent traffic not under Global Secure Access web filtering / prompt injection protection | Prompt policy type not documented in Graph; README manual check |
-| Agent identity with Graph app permissions and no expiring access package | Access package assignment target shape for agent identities not verified |
+| Agent identity with Graph app permissions and no expiring access package | Per-identity check not built. Since Dec 17, 2026, `MP.AIGOV.1070` checks that at least one assignment policy targets all agent identities (`allDirectoryAgentIdentities`), and already reported such policies that never expire |
 | Restricted Content Discovery on unreviewed sites | Needs a per-site business decision; README manual check |
 | Retention for Enterprise AI apps / Other AI apps; Communication Compliance for AI | App identifiers and location values not documented; README manual checks |
 | Blocking publication to public channels, knowledge source protection, threat detection error behavior; Power Platform data (DLP) policies and tenant isolation; PAYG billing | README manual checks. No documented read was found for the first four through the connections the pack uses (Azure Resource Graph, `api.powerplatform.com` with the Azure sign-in, Microsoft Graph); Maester's Dataverse reader isn't exported to packs. Covered since: agent authentication, sharing, connections and environments (`MP.AIGOV.1057`–`1060`), published channels (`1062`), public web search (`1065`) and Copilot settings per environment (`1066`) |
@@ -518,7 +518,7 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | IdentityOwnership | Named owners and sponsors | 1004, 1024, 1036, 1061, 1087 | Partial | No record that separates a business owner from an executive sponsor |
 | IdentityOwnership | Agent identities | 1005, 1009, 1035, 1037, 1059, 1067, 1075, 1076 | Covered | |
 | AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069, 1074, 1077, 1078, 1079, 1080, 1084† | Covered | |
-| AccessControl | Periodic access reviews | 1070 | Partial | Reviewers, recurrence and applied decisions aren't judged; MCP and resource-based access isn't covered |
+| AccessControl | Periodic access reviews | 1070 | Partial | Reviewers, recurrence and applied decisions aren't judged; MCP and resource-based access isn't covered; 1070 checks only that an access package policy for all agent identities exists, not what agents hold directly |
 | DataProtection | Data policies and connectors | 1008, 1010, 1011, 1016, 1033, 1039, 1042, 1043, 1046†, 1053, 1056†, 1059, 1065, 1082†, 1083† | Partial | Power Platform data (DLP) policies and tenant isolation aren't read ([design note](design-power-platform-connection.md)) |
 | DataProtection | Labels and oversharing | 1040, 1043, 1049, 1050, 1051 | Partial | Per-site review is manual |
 | Environments | Environment strategy and promotion | 1063, 1064 | Partial | Pipelines and dev/test stages aren't read; 1063 checks only the result in Production |
@@ -570,5 +570,6 @@ borne out for classic data policies: see the [design note](design-power-platform
 | Agent user without an approved need | `MP.AIGOV.1081` | `MT.1201` covers a missing parent only | Built; run live with no agent users; fail not yet validated |
 | Agent running as an ordinary app (known list); missing service record; unapproved foreign blueprint | `MP.AIGOV.1005`, `1023`, `1041` (extended) | as before | Built, not yet validated |
 | Disabled agent keeps memberships; agent access package never expires | `MP.AIGOV.1071`, `1070` (extended) | as before | Built, not yet validated |
+| Agent identities exist but no access package assignment policy targets all agent identities; Agent ID Developer holder with no access review (added Dec 17, 2026, issues #121, #66) | `MP.AIGOV.1070` (extended) | not checked | Built, not yet validated |
 | Agent ID Administrator held permanently | no change: `MP.AIGOV.1034` already fails it | n/a | Already covered |
 | Direct and inherited high-risk Graph permissions on agent identities | no change | `MT.1223` (its list) with `MP.AIGOV.1022` (other broad permissions); both read inherited grants | Already covered |

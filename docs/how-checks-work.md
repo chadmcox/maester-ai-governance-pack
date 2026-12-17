@@ -2131,7 +2131,7 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 
 <a id="mp-aigov-1070"></a>
 
-## MP.AIGOV.1070: AI administration roles and agent access groups should have an active access review
+## MP.AIGOV.1070: AI administration roles and agent access should be governed by access reviews and access packages
 
 > [!NOTE]
 > **Findings validated live 2026-12-04** (one test tenant, delegated sign-in). Failed for 3 directory roles and 23 groups. The tenant had one active review, of access package assignments. One flagged group is granted by that access package (see Limits). The pass path hasn't been run live.
@@ -2145,17 +2145,23 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 | Active and eligible role assignments | `roleManagement/directory/roleAssignmentScheduleInstances`, `roleEligibilityScheduleInstances` (falls back to `roleAssignments` for active) | v1.0 | [List roleEligibilityScheduleInstances](https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0) |
 | Agent and tool assignment groups | package `allowedUsersAndGroups`, `acquireUsersAndGroups`, `sharedWithUsersAndGroups` | v1.0 | [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) (needs Microsoft Agent 365, global cloud) |
 | Spending policy groups | `copilot/costManagement/spendingPolicies/{id}/.../assignedGroups` | **beta** | [List assigned groups](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/selectedgroupsspendingpolicy-list-assignedgroups) |
+| Access package assignment policies, `allowedTargetScope`, `expiration` | `GET identityGovernance/entitlementManagement/assignmentPolicies?$expand=accessPackage` | v1.0 | [accessPackageAssignmentPolicy](https://learn.microsoft.com/graph/api/resources/accesspackageassignmentpolicy?view=graph-rest-1.0) |
+| Whether any agent identity exists (one item, read only when no policy targets all agent identities) | `GET servicePrincipals/microsoft.graph.agentIdentity?$select=id&$top=1` | v1.0 | [List agentIdentity objects](https://learn.microsoft.com/graph/api/agentidentity-list?view=graph-rest-1.0) |
 | License | Maester's `Get-MtLicenseInformation EntraID` | | [Access review licensing](https://learn.microsoft.com/entra/id-governance/access-reviews-overview#license-requirements) |
 
 **Rules**
 
-- A role needs a review only when it has at least one active or eligible assignment.
+- Roles: AI Administrator, Agent ID Administrator, Agent ID Developer and Agent Registry Administrator. A role needs a review only when it has at least one active or eligible assignment.
 - A role is covered when a counted review's query names `roleManagement` and the role's template ID. A group is covered when a query names `groups/{id}`.
 - A review counts when its `status` is `Initializing`, `NotStarted`, `Starting`, `InProgress`, `Completing` or `AutoReviewing`. Reviews of guests only or inactive users only don't count.
 - Only groups on agents and tools users can reach are checked. A deleted group is left to `MP.AIGOV.1021`.
-- Fails (Medium) for each uncovered role or group. Skips without Entra ID P2 or ID Governance, without permission to read reviews, or when nothing is uncovered but a source couldn't be read.
+- An access package assignment policy with `allowedTargetScope` `allDirectoryAgentIdentities` and `expiration.type` `noExpiration` is a finding.
+- When the tenant has at least one agent identity, at least one policy must have `allowedTargetScope` `allDirectoryAgentIdentities`; if none does, `All agent identities` is a finding. Policies that do are listed in the result. With no agent identities, this rule isn't evaluated. A policy with `allDirectoryServicePrincipals` doesn't count (see Why).
+- Fails (Medium) for each finding. Skips without Entra ID P2 or ID Governance, without permission to read reviews, or when nothing is found but a source couldn't be read (for example a 403 on assignment policies or agent identities).
 
-**Permissions** (all needed): `AccessReview.Read.All`, `RoleManagement.Read.Directory`, `Organization.Read.All`, `CopilotPackages.Read.All`, `CopilotCostManagement-Policy.Read.All`, `CopilotCostManagement-Assignment.Read.All`, `Group.Read.All` (group names only). With a delegated sign-in, role reviews are returned only to Security Reader, Identity Governance Administrator, Privileged Role Administrator or Security Administrator.
+**Why** (all-agents policy): the [Zero Trust Assessment AI pillar](https://learn.microsoft.com/security/zero-trust/assessment/ai-pillar) check for agent sponsor governance also verifies that at least one assignment policy targets all directory agent identities. Without such an access package, agent permissions are granted directly, with no expiry, approver or review. [Access packages for agent identities](https://learn.microsoft.com/entra/agent-id/agent-access-packages) sets this up with **Who can get access** > **All agents**, and says to also create an **All Service principals** policy only if agents use service principals rather than agent identities. So a service principal policy is a separate choice and doesn't satisfy this rule, which is only evaluated when agent identities exist. A result that has a finding also says how many all-service-principal policies were found.
+
+**Permissions** (all needed): `AccessReview.Read.All`, `RoleManagement.Read.Directory`, `Organization.Read.All`, `CopilotPackages.Read.All`, `CopilotCostManagement-Policy.Read.All`, `CopilotCostManagement-Assignment.Read.All`, `Group.Read.All` (group names only), `EntitlementManagement.Read.All`, `AgentIdentity.Read.All`. With a delegated sign-in, role reviews are returned only to Security Reader, Identity Governance Administrator, Privileged Role Administrator or Security Administrator.
 
 **Limits**
 
@@ -2164,10 +2170,13 @@ Same catalog read. Fails for each app whose published definition lists a resourc
 - What the API returns to a signed-in user without a supported role (an error or a shorter list) isn't confirmed.
 - Reviews created through PIM for Groups or access packages aren't matched. Seen live: a group granted by a reviewed access package was still flagged. That review doesn't cover members added to the group directly.
 - Maester core has no test for access reviews of these roles or groups.
+- The all-agents rule only asks that one such policy exists. It doesn't check that the policy's access package holds the resources agents use, that it requires approval, or that agents hold no direct grants.
 
 **Licensing note:** Microsoft says access reviews need Entra ID Governance or Entra Suite, and some capabilities work with Entra ID P2.
 
 **Added Dec 8, 2026 (not yet validated live):** also reports access package assignment policies for all agent identities that never expire. Needs `EntitlementManagement.Read.All`.
+
+**Changed Dec 17, 2026 (issues #121, #66):** not yet validated live. When the tenant has agent identities, the check now fails if no access package assignment policy targets all agent identities, and lists the policies that do (issue #121). It reads one agent identity to tell, which needs `AgentIdentity.Read.All`. Agent ID Developer is added to the role list: the role creates agent identity blueprints and makes the creator an owner ([Agent ID Developer](https://learn.microsoft.com/entra/identity/role-based-access-control/permissions-reference#agent-id-developer), template ID `adb2368d-a9be-41b5-8667-d96778e081b0`) (issue #66, idea 10). The title changed from "AI administration roles and agent access groups should have an active access review". Existing rules are unchanged; tenants with agent identities and no such policy, or with an Agent ID Developer holder that no review covers, see a new finding.
 
 <a id="mp-aigov-1071"></a>
 

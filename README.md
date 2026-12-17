@@ -130,7 +130,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1067 | Published Copilot Studio agents should have an active Microsoft Entra agent identity | Preview | Pass branch validated (live), Azure + Graph |
 | MP.AIGOV.1068 | Teams apps with a bot in the organization catalog should be reviewed | Preview | Pass branch validated (live), Graph |
 | MP.AIGOV.1069 | Teams apps in the organization catalog should not request application resource-specific permissions | Preview | Pass branch validated (live), Graph |
-| MP.AIGOV.1070 | AI administration roles and agent access groups should have an active access review | Preview | Findings validated live, Graph |
+| MP.AIGOV.1070 | AI administration roles and agent access should be governed by access reviews and access packages | Preview | Findings validated live, Graph |
 | MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Blocked-package branch validated, Graph |
 | MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Only the skip path run live, Graph |
 | MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Only the skip path run live, Graph |
