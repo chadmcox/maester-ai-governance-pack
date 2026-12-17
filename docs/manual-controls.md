@@ -81,6 +81,16 @@ which check covers it. Where the API can't show it, the row is a manual control:
 | Scaling | Pilots consolidated into standard tiers, plus an exception process | `1094`, `1015`, `1095` |
 | Mature | Chargeback by cost center, monthly forecast-versus-actual reviews, quarterly resizing of tiers | `1095` plus the manual rows above |
 
+## Agent runtime, connector and platform controls (MS)
+
+No documented read API was found for these settings, so they are checked by hand. Record who checked and when.
+
+| Practice | Why it isn't a test | Where to check |
+|---|---|---|
+| **Before Dec 23, 2026:** if Microsoft Defender real-time protection for Copilot Studio was set up through the old onboarding, disable that onboarding and re-create and enable your blocking rules. Blocking settings don't migrate, and after the old experience retires, agents without an enabled blocking rule run in audit mode (alerts, no blocking). After the date, check quarterly that at least one enabled custom blocking rule covers the Copilot Studio agents in scope. Copilot Studio protection is preview and covers standard-harness agents only | No documented read API for real-time protection rules. Audited and blocked events land in the `BehaviorInfo` advanced hunting table, which shows activity, not rule configuration | Defender portal > **Settings > Security for AI > Policies & rules > Real-time protection** ([Protect AI agents in real time](https://learn.microsoft.com/defender-xdr/security-for-ai/ai-agent-real-time-protection)) |
+| Quarterly: review enabled federated (MCP-based) Copilot connectors. Each has an owner's approval and a scoped staged rollout, and a connector whose tools can create, update or delete data isn't open to all users without a recorded decision. Write, update and delete tools are part of the connector and aren't enabled separately, and users can choose **Always allow** per tool | No documented read API for federated connectors. `MP.AIGOV.1033` reads synced connectors (`externalConnections`) only | Microsoft 365 admin center > **Copilot connectors > Your connections** (staged rollout and the connector's Tools section), **Agents > Settings > Agent and plugin access** and **User access**, and **Agents > Tools** ([Federated connectors overview](https://learn.microsoft.com/microsoft-365/copilot/connectors/federated-connectors-overview)) |
+| Monthly, when Agent 365 connected platforms are used (preview): every connection shows **Healthy** with a recent last sync; it uses workload identity federation (secretless) where the platform supports it, otherwise a stored credential with a rotation date; agents from removed connections are deleted from the registry, because Agent 365 doesn't mark them as orphaned. Not applicable when there are no connections | No documented read API for connections, sync status or credential age | Microsoft 365 admin center > **Agents > All agents > Manage connected platforms** ([Manage connected platform connections](https://learn.microsoft.com/microsoft-agent-365/admin/manage-platform-connections)) |
+
 ## Kill switch and incident response (Industry)
 
 NIST, CISA and NSA published ten voluntary practices for rogue-agent incidents on Oct 16, 2026, and the six-agency

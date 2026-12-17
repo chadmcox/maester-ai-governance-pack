@@ -154,7 +154,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1094 | Spending policies should be a small set of named tiers that keep agent services separate | Preview | Not yet validated, Graph only |
 | MP.AIGOV.1095 | Spending policies should be in use, with limits sized to actual use | Preview | Not yet validated, Graph only |
 
-**Manual controls.** Practices Maester can't measure (data policies, network isolation, kill-switch drills, ASI06–ASI08 design review, and the spending policy practices with no API, such as chargeback and change logs) are listed in [docs/manual-controls.md](docs/manual-controls.md). Its [spending policy section](docs/manual-controls.md#copilot-spending-policy-practices-rec) maps each FinOps practice to the check or manual control that covers it.
+**Manual controls.** Practices Maester can't measure (data policies, network isolation, Defender real-time protection rules for Copilot Studio, federated connectors that can write, Agent 365 connected platforms, kill-switch drills, ASI06–ASI08 design review, and the spending policy practices with no API, such as chargeback and change logs) are listed in [docs/manual-controls.md](docs/manual-controls.md). Its [spending policy section](docs/manual-controls.md#copilot-spending-policy-practices-rec) maps each FinOps practice to the check or manual control that covers it.
 
 **Scope of the connector checks.** MP.AIGOV.1003, 1007, 1008, 1010, 1011, 1012, 1016, 1021, 1038, 1039 and 1087 only report on catalog
 packages users can reach: a package that is blocked (`isBlocked`) or allowed for no one
