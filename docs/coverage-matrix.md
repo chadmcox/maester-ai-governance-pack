@@ -480,7 +480,7 @@ catalog agents for information, and the 1038/1039 skip reasons name the packages
 | C32 | Sensitivity labels published for files used by Copilot | MT.1173 | |
 | C33 | Insider Risk policy for risky AI usage on | MT.1174 | MS.SI.12.3 (draft) |
 | C34 | Enabled, non-simulation DLP policy for the Copilot location | MT.1175, CIS.M365.3.2.3 | `MP.AIGOV.1043` checks which protections its rules turn on |
-| C35 | Retention policy for the Microsoft Copilot location | MT.1176 | Other AI app locations stay manual |
+| C35 | Retention policy for the Microsoft Copilot location | MT.1176 | Other AI app locations stay manual. MT.1176 passes on a legacy 'Teams chats and Copilot interactions' policy, which Microsoft Purview treats as Teams-only from Jan 15, 2027; [`MP.AIGOV.1091`](how-checks-work.md#mp-aigov-1091) fails that legacy-only case (added Dec 17, 2026, issue #134) |
 | C36 | Risky AI agents blocked by Conditional Access | MT.1181 | Equals CISA SCuBA MS.AAD.9.1 (released) |
 
 ### Reviewed and not built
@@ -517,13 +517,13 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 |---|---|---|---|---|
 | IdentityOwnership | Named owners and sponsors | 1004, 1024, 1036, 1061, 1087 | Partial | No record that separates a business owner from an executive sponsor |
 | IdentityOwnership | Agent identities | 1005, 1009, 1035, 1037, 1059, 1067, 1075, 1076 | Covered | |
-| AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069, 1074, 1077, 1078, 1079, 1080, 1084† | Covered | |
+| AccessControl | Conditional Access and least privilege | 1003, 1007, 1017, 1019, 1021, 1022, 1034, 1045, 1055, 1057, 1058, 1069, 1074, 1077, 1078, 1079, 1080, 1084†, 1097 | Covered | |
 | AccessControl | Periodic access reviews | 1070 | Partial | Reviewers, recurrence and applied decisions aren't judged; MCP and resource-based access isn't covered |
 | DataProtection | Data policies and connectors | 1008, 1010, 1011, 1016, 1033, 1039, 1042, 1043, 1046†, 1053, 1056†, 1059, 1065, 1082†, 1083† | Partial | Power Platform data (DLP) policies and tenant isolation aren't read ([design note](design-power-platform-connection.md)) |
 | DataProtection | Labels and oversharing | 1040, 1043, 1049, 1050, 1051 | Partial | Per-site review is manual |
 | Environments | Environment strategy and promotion | 1063, 1064 | Partial | Pipelines and dev/test stages aren't read; 1063 checks only the result in Production |
 | Environments | Managed environments and maker access | 1060, 1064, 1066 | Partial | Who can make agents in each environment, and sharing limits, aren't read |
-| Lifecycle | Intake, approval and go-live | 1002, 1006†, 1012, 1023†, 1041†, 1048, 1062, 1068, 1072 | Partial | Go-live approval is a process; the age of agent package requests isn't checked |
+| Lifecycle | Intake, approval and go-live | 1002, 1006†, 1012, 1023†, 1041†, 1048, 1062, 1068, 1072, 1096 | Partial | Go-live approval is a process; the age of agent package requests isn't checked |
 | Lifecycle | Change and version control | 1038, 1048, 1063, 1066, 1073 | Partial | Agent instructions, knowledge sources and actions aren't compared |
 | Lifecycle | Retirement | 1020, 1024, 1071, 1081, 1085 | Partial | Azure roles of retired agents are checked only for broad roles (1080) |
 | ComplianceAudit | Responsible AI review | none | Gap | Process control |
@@ -550,6 +550,8 @@ none. The ratings are this repo's judgment. † marks a test that supports the t
 | Microsoft 365 Copilot license with no Copilot activity for 30 days, or with Copilot turned off, added Dec 16, 2026 | `MP.AIGOV.1088` | Graph `subscribedSkus`; beta Copilot usage report; v1.0 licensed users | none found | Built, not yet validated |
 | Environment with Copilot Studio agents that draws Copilot Credits from the tenant pool (no allocation, or TenantPool on), added Dec 16, 2026 | `MP.AIGOV.1089` | Power Platform inventory (Resource Graph); Power Platform API `licensing/allocationsByEnvironment` | none found | Built, not yet validated |
 | Pay-as-you-go Copilot or Power Platform billing with no Azure budget that alerts, added Dec 16, 2026 | `MP.AIGOV.1090` | Graph beta spending policies `billingInstrument`; Power Platform API `licensing/billingPolicies`; ARM `Microsoft.Consumption/budgets` | none found | Built, not yet validated |
+| Enabled agent identity backed by a Client ID Metadata Document (CIMD) whose URL isn't on the approved list, added Dec 17, 2026 (issue #123; listed as an idea, "CIMD-backed agent identities", in #102) | `MP.AIGOV.1096` | Graph beta `agentIdentity` (`hasClientIdMetadataDocument`, `clientIdMetadataDocumentUrl`; preview) | none found (searched for issue #123) | Built, not yet validated |
+| Enabled agent identity with no custom security attribute for Conditional Access to filter on (Zero Trust Assessment check), added Dec 17, 2026 | `MP.AIGOV.1097` | Graph v1.0 `agentIdentity` `customSecurityAttributes` | none found (issue #120 search) | Built, not yet validated |
 | Suggested risk tier per agent, for manual classification | `tools/Get-AgentRiskTier.ps1` (information only) | Package catalog; Power Platform inventory; Defender local agents | none found | Built; run live Dec 4, 2026 (some signals not seen) |
 | Usage per tenant-built agent alongside spending policies | `tools/Get-AgentUsageReport.ps1` (information only; per-agent caps not checked) | Package detail; beta spending policies | none found | Built; run live Dec 4, 2026 |
 

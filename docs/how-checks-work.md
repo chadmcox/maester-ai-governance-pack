@@ -52,6 +52,7 @@ Learn gives `cowork` and `workIQ` as examples of a spending policy `serviceId` (
 |---|---|---|
 | 1043 | View-Only DLP Compliance Management (Purview role) | [Purview role that views DLP policies](https://learn.microsoft.com/defender-office-365/scc-permissions#roles-in-microsoft-defender-for-office-365-and-microsoft-purview) |
 | 1044 | Organization Configuration (Purview role) | [Learn names it for creating and changing retention policies](https://learn.microsoft.com/purview/audit-log-retention-policies#before-you-create-an-audit-log-retention-policy) and names no read-only role |
+| 1091 | View-Only Retention Management (Purview role) | [Learn names it as the read-only role for retention policies](https://learn.microsoft.com/purview/get-started-with-data-lifecycle-management#permissions-for-retention-policies-and-retention-labels) |
 | 1045–1048, 1056 | Reader on subscriptions | What the checks' skip messages ask for |
 | 1049–1051 | SharePoint Administrator | [Get-SPOTenant](https://learn.microsoft.com/powershell/module/microsoft.online.sharepoint.powershell/get-spotenant?view=sharepoint-ps) requires it |
 | 1054 | Security Reader or Global Reader | What the check's skip message asks for. A service principal needs Reader on `/providers/Microsoft.aadiam`, as in [Maester's setup](https://maester.dev/docs/sections/create-entra-app#optional-grant-permissions-to-azure) |
@@ -68,6 +69,7 @@ Learn gives `cowork` and `workIQ` as examples of a spending policy `serviceId` (
 | [List blueprints](https://learn.microsoft.com/graph/api/agentidentityblueprint-list?view=graph-rest-1.0) | `AgentIdentityBlueprint.Read.All` |
 | [List blueprint principals](https://learn.microsoft.com/graph/api/agentidentityblueprintprincipal-list?view=graph-rest-1.0) | `AgentIdentityBlueprintPrincipal.Read.All` |
 | [List agent identity sponsors](https://learn.microsoft.com/graph/api/agentidentity-list-sponsors?view=graph-rest-1.0) | `AgentIdentity.ReadWrite.All` (a write permission) |
+| [Custom security attributes on agent identities](https://learn.microsoft.com/graph/api/serviceprincipal-get?view=graph-rest-1.0#permissions-for-specific-scenarios) (`MP.AIGOV.1097`) | `CustomSecAttributeAssignment.Read.All`; a signed-in user also needs an attribute assignment role |
 
 > [!IMPORTANT]
 > Learn lists no read-only permission for agent identity sponsors, and lists delegated access as not supported. The pack doesn't request `AgentIdentity.ReadWrite.All`: it isn't in the manifest or `catalog.csv`. Grant it to the app only if you accept a write permission for `MP.AIGOV.1004` and `1036`. Without it, when the sponsor read is denied, `1004` still checks blueprints and blueprint principals and skips as partial if it finds nothing, and `1036` skips.
@@ -2574,6 +2576,112 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - The amount of a budget isn't judged, only that one exists and alerts someone.
 - **Maester core overlap:** none (see the search under `MP.AIGOV.1088`).
 
+<a id="mp-aigov-1091"></a>
+
+## MP.AIGOV.1091: Copilot retention should not depend on a legacy 'Teams chats and Copilot interactions' policy
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). A live run should confirm how
+> `Get-AppRetentionCompliancePolicy` returns `Applications` (one string or one value per app), and which properties a
+> legacy 'Teams chats and Copilot interactions' policy returns through `Get-RetentionCompliancePolicy` without
+> `-DistributionDetail` (`TeamsChatLocation`, `MicrosoftCopilotLocation`, `Workload`, `Applications`).
+
+Added Dec 17, 2026 (issue #134).
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| App retention policies (newer locations, including **Microsoft Copilot experiences**) | `Get-MtExo -Request AppRetentionCompliancePolicy` (`Get-AppRetentionCompliancePolicy`): `Name`, `Enabled`, `Applications` | [Retention cmdlets for newer locations](https://learn.microsoft.com/purview/retention-cmdlets#retention-cmdlets-for-newer-locations), [New-AppRetentionCompliancePolicy `-Applications`](https://learn.microsoft.com/powershell/module/exchangepowershell/new-appretentioncompliancepolicy) |
+| Legacy retention policies (older locations, including **Teams chats and Copilot interactions**), only when no app policy passes | `Get-MtExo -Request RetentionCompliancePolicy` (`Get-RetentionCompliancePolicy`): `Name`, `Enabled`, `TeamsChatLocation`, `MicrosoftCopilotLocation`, `Workload`, `Applications` | [Retention cmdlets for older locations](https://learn.microsoft.com/purview/retention-cmdlets#retention-cmdlets-for-older-locations) |
+
+**Rules**
+
+| Result | When |
+|---|---|
+| Pass | An enabled app retention policy has `M365Copilot` in `Applications` (for example `User:M365Copilot`). The legacy policies aren't read. |
+| Fail (Medium) | No enabled app policy does, and an enabled legacy policy covers Copilot: it has a `TeamsChatLocation`, a `MicrosoftCopilotLocation` or a `Workload` that names Copilot, and its `Applications` don't include `TeamsChatUserInteractions`. The result lists the legacy policies, names any app policy for Copilot that is turned off, and says the change starts Jan 15, 2027. |
+| Skip (custom) | Neither surface has an enabled policy that covers Copilot. `MT.1176` reports that finding. |
+| Skip (custom) | `Get-AppRetentionCompliancePolicy` isn't recognized while `Get-RetentionCompliancePolicy` is, so the module or session doesn't offer the newer cmdlet. |
+| Skip (not connected) | `Get-RetentionCompliancePolicy` isn't recognized: Security & Compliance isn't connected. |
+| Skip (not authorized / error) | Either read is denied (403, forbidden, access denied, not authorized) or fails. |
+
+The test never passes on the legacy result, and never fails without reading the app policies.
+
+**Why (Microsoft docs):** beginning Jan 15, 2027, Microsoft Purview treats 'Teams chats and Copilot interactions'
+policies as **Teams-only policies**. Microsoft 365 Copilot interactions "will no longer be retained or deleted" through
+them, and that includes interactions already retained. A Get command on these policies still shows them covering Teams
+and Copilot (`MicrosoftTeams`, not `TeamsChatUserInteractions`), so the cmdlet output doesn't reveal the change
+([Separate an existing 'Teams chats and Copilot interactions' policy](https://learn.microsoft.com/purview/create-retention-policies)).
+The fix Learn gives is a new policy for the **Microsoft Copilot experiences** location, or adding `User:M365Copilot` to
+an existing app retention policy. Learn's `-Applications` reference says the Copilot experiences values must be set
+together, `User:M365Copilot` among them, so the test looks for `M365Copilot` only.
+
+`MT.1176` passes when either surface targets Copilot, so a tenant whose only Copilot policy is the legacy one still
+passes it after Jan 15, 2027. This check covers that gap. `MP.AIGOV.1044` is about audit log retention, not content.
+
+**Permissions:** View-Only Retention Management (Purview role), the read-only role Learn names for retention policies
+([Permissions for retention policies](https://learn.microsoft.com/purview/get-started-with-data-lifecycle-management#permissions-for-retention-policies-and-retention-labels)).
+Not tested as least privilege in a live tenant.
+
+**License:** Learn lists Microsoft 365 E3 or E5 with Microsoft 365 Copilot (or E3 with Microsoft Purview Suite or E5
+Information Protection and Governance, plus Microsoft 365 Copilot) for retention policies that apply to Copilot
+interactions
+([Purview service description](https://learn.microsoft.com/office365/servicedescriptions/microsoft-365-service-descriptions/microsoft-365-tenantlevel-services-licensing-guidance/microsoft-purview-service-description#microsoft-purview-data-lifecycle--records-management)).
+Creating a policy for **Microsoft Copilot experiences** also needs pay-as-you-go billing set up, with no charge for
+Microsoft 365 Copilot interactions
+([Licensing and billing requirements](https://learn.microsoft.com/purview/get-started-with-data-lifecycle-management#licensing-and-billing-requirements)).
+
+**Limits**
+
+- Learn says `Get-RetentionCompliancePolicy` shows accurate `*Location` values only with `-DistributionDetail`, which
+  `Get-MtExo` doesn't pass. If `TeamsChatLocation` comes back empty, a legacy-only tenant skips (pointing to `MT.1176`)
+  instead of failing. It doesn't pass.
+- Who the app policy applies to (all users, some users, adaptive scopes) and its retention rule
+  (`Get-AppRetentionComplianceRule`) aren't read. A policy with no rule, or for some users only, passes.
+- Other Copilot experiences (Security Copilot, Copilot Studio, Copilot in Fabric), Enterprise AI apps and Other AI
+  apps aren't judged.
+- **Maester core overlap:** `MT.1176` (any Copilot retention policy on either surface). Read in Maester core main,
+  Dec 17, 2026. Both read through `Get-MtExo`, which caches, so the policies are read once per run.
+
+<a id="mp-aigov-1096"></a>
+
+## MP.AIGOV.1096: Enabled CIMD-backed agent identities should be on your approved client list
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Client ID Metadata Document (CIMD) support in Microsoft Entra ID is in public preview and the properties are Microsoft Graph beta only. A live run should confirm that the filter works with app-only access, and the shape of a 400 in a tenant or cloud without CIMD support. Proposed in issue #123 as `MP.AIGOV.1090`; that ID went to the Azure budget check, so this check is `1096`.
+
+**Reads** (`beta`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Agent identities backed by a CIMD, with `id`, `displayName`, `accountEnabled`, `clientIdMetadataDocumentUrl` and `createdDateTime` | `GET /beta/servicePrincipals/microsoft.graph.agentIdentity?$filter=hasClientIdMetadataDocument eq true&$count=true&$select=...` with `ConsistencyLevel: eventual`, following `@odata.nextLink` | [Manage CIMD clients](https://learn.microsoft.com/entra/agent-id/manage-client-id-metadata-document-clients#list-via-microsoft-graph), [List agentIdentity objects](https://learn.microsoft.com/graph/api/agentidentity-list?view=graph-rest-beta), [agentIdentity](https://learn.microsoft.com/graph/api/resources/agentidentity?view=graph-rest-beta) |
+
+Learn says this filter needs `$count=true` and the `ConsistencyLevel: eventual` header. The check sends the header with `Invoke-MgGraphRequest`, as `MP.AIGOV.1086` does for its `Prefer` header, because the Maester command's header support wasn't confirmed.
+
+**Rules**
+
+- An identity is enabled when `accountEnabled` isn't `false`.
+- **Medium:** an enabled CIMD-backed agent identity whose `clientIdMetadataDocumentUrl` isn't in `AIGOV.ApprovedCimdClientUrls`. The result lists the name, URL, creation date and object ID. The URL is the public address of the client's metadata document, so it is shown (escaped like other tenant text).
+- `AIGOV.ApprovedCimdClientUrls` (default empty) holds exact canonical URLs. Before comparing, the check trims spaces and a trailing slash from both sides and ignores case. Wildcards aren't supported. Copy each URL from the result or the admin center: Entra stores the canonical form, and URLs that differ only by an explicit port are different clients.
+- Disabled CIMD-backed identities are listed for information only. They don't fail the check or stop it from passing.
+- Pass: no enabled CIMD-backed agent identity, or every enabled one is on the list.
+- Skips (`Custom`) when the list is empty and enabled CIMD-backed identities exist. The reason lists them, because the check can't judge them without a list.
+- Skips as not authorized on a 403. Skips with an error and a reason when Graph rejects the query with a 400 or says it's unsupported (for example, the filter isn't available in the tenant or cloud yet), and with the error on any other failure.
+- Reads at most 500 pages (100 identities each). If more remain, findings are still reported, and a clean result skips as a partial check.
+
+**Why (Microsoft docs):** under the default consent policy, users can sign in to any CIMD client and create an agent identity in the tenant ([Manage CIMD clients](https://learn.microsoft.com/entra/agent-id/manage-client-id-metadata-document-clients#understand-the-default-posture)). Microsoft warns that "anyone can publish a CIMD document" and that unrestricted consent exposes the tenant to consent phishing. CIMD clients can't be publisher verified, and Entra has no tenant-managed allowlist or blocklist for CIMD URLs ([Client ID Metadata Documents](https://learn.microsoft.com/entra/agent-id/client-id-metadata-documents#governance-considerations)). This check is that list, kept in your Maester config. NIST 800-53 AC-2 is mapped because an agent identity is an account, and AC-2 expects account creation to be approved.
+
+**Permissions:** `AgentIdentity.Read.All`, the least privileged permission on [List agentIdentity objects](https://learn.microsoft.com/graph/api/agentidentity-list?view=graph-rest-beta). A signed-in user who doesn't own the agents also needs a role such as Agent ID Administrator. `Application.Read.All` is declared too, like the other agent identity checks: Learn doesn't list it for this call, but no app-only live run has shown it can be dropped (see [Permissions for Agent ID reads](#agent-id-permissions)).
+
+**Limits**
+
+- Beta API and preview feature, subject to change.
+- The check doesn't read the tenant consent posture (strict, default or open). Blocking user consent to unverified apps stops new CIMD clients, but doesn't remove existing identities or grants. Measuring the posture is a separate control.
+- The check doesn't read what an approved client was granted, who uses it, or whether the metadata document changed. The client owner controls the document and can change it.
+- Agent identities created from a blueprint aren't CIMD-backed and aren't read here. `MP.AIGOV.1041` judges blueprints from other organizations by publisher; CIMD identities have no blueprint principal and can't be publisher verified, so `1041` doesn't cover them.
+- **Maester core overlap:** none found. A search of Maester core for `hasClientIdMetadataDocument` and `clientIdMetadataDocument` was reported in issue #123 (Dec 10, 2026) with no match; it wasn't repeated for this change.
+
 ## Information-only reports
 
 | Field | Source | Status |
@@ -2773,3 +2881,41 @@ Permissions: `User.Read.All`.
 
 > [!NOTE]
 > Run live Dec 8, 2026 by calling the test directly (not through Invoke-Maester). The tenant had no agent users, so findings have unit tests only.
+
+<a id="mp-aigov-1097"></a>
+
+## MP.AIGOV.1097: Enabled agent identities should carry a custom security attribute
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Validate on a tenant with an attribute set assigned to some agent identities, once with the Attribute Assignment Reader role and once without it, to confirm the empty-attribute behavior described below. Added Dec 17, 2026 (issue #120). The issue proposed the ID `MP.AIGOV.1087`, which was taken by the agent package owner check before this was built.
+
+**Why:** the Zero Trust Assessment check [Custom security attributes for agent identities are present](https://learn.microsoft.com/security/zero-trust/assessment/ai-pillar) calls custom security attributes the primary way for Conditional Access to tell agent identities apart at scale. Without them, a policy can target only all agent identities, single agents by object ID, or blueprints, so a new or rogue agent identity gets the same controls as a vetted one. Microsoft's [policy for autonomous agents](https://learn.microsoft.com/entra/identity/conditional-access/policy-autonomous-agents#allow-only-specific-agents-to-access-resources) uses an attribute such as `AgentApprovalStatus` to block every agent that isn't approved.
+
+**Reads** (`v1.0`, as the other agent identity list checks)
+
+| What | Call | Documentation |
+|---|---|---|
+| Agent identities with `accountEnabled` and `customSecurityAttributes` (`$select` is required to return the attributes) | `GET servicePrincipals/microsoft.graph.agentIdentity` | [List agentIdentity objects](https://learn.microsoft.com/graph/api/agentidentity-list?view=graph-rest-1.0), [agentIdentity](https://learn.microsoft.com/graph/api/resources/agentidentity?view=graph-rest-1.0) |
+
+`customSecurityAttributes` holds one entry per attribute set, and each set holds its attributes and `@odata.type` annotations ([examples](https://learn.microsoft.com/graph/custom-security-attributes-examples)). An identity counts as classified when a set holds at least one attribute.
+
+**Setting:** `AIGOV.AgentAttributeSet` (default empty). Empty counts an attribute in any set. Set it to one attribute set name (for example `AgentAttributes`) to count only that set; the name is matched without regard to case. The default is empty because many tenants have no attribute taxonomy yet, and any classification already gives Conditional Access something to filter on.
+
+**Rules**
+
+- **Low:** an enabled agent identity (`accountEnabled` isn't `false`) with no counted attribute. The result lists the first 50, sorted by name, and gives the total. With `AIGOV.AgentAttributeSet` set, it also shows the other sets each listed identity has.
+- **Pass:** every enabled agent identity has a counted attribute. The result lists the attribute sets in use and how many identities carry each, to help you choose a value for the setting.
+- **Skip (Custom), no agent identity returns a counted attribute.** Microsoft Learn's example for a user says `customSecurityAttributes` comes back `null` both when nothing is assigned and when the caller doesn't have access ([List custom security attribute assignments](https://learn.microsoft.com/graph/custom-security-attributes-examples)). Service principals, and so agent identities, use the same property. So a tenant with no classification and a run without the role look the same. The test needs at least one agent identity, enabled or disabled, with a counted attribute before it fails any. With the setting configured, the reason names the sets it did see, which also catches a misspelled set name.
+- **Skip (Custom):** no agent identities, or none enabled.
+- **Skip (NotAuthorized):** a 403 on the list call. The reason names `AgentIdentity.Read.All`, `CustomSecAttributeAssignment.Read.All` and the Attribute Assignment Reader role. Other errors skip with an error.
+- The check makes one list call (Maester follows the next links), so the read succeeds or fails as a whole. There is no partial state to report.
+
+**Permissions:** `Application.Read.All`, `AgentIdentity.Read.All` (see [Permissions for Agent ID reads](#agent-id-permissions)) and `CustomSecAttributeAssignment.Read.All`. In a delegated run the signed-in user also needs the Attribute Assignment Reader or Attribute Assignment Administrator role ([examples](https://learn.microsoft.com/graph/custom-security-attributes-examples), [Get servicePrincipal](https://learn.microsoft.com/graph/api/serviceprincipal-get?view=graph-rest-1.0#permissions-for-specific-scenarios)). By default, Global Administrator and other admin roles [can't read custom security attributes](https://learn.microsoft.com/entra/identity/role-based-access-control/permissions-reference#attribute-assignment-reader). For app-only use, Learn lists the application permission alone. Custom security attributes [need no extra license](https://learn.microsoft.com/entra/fundamentals/custom-security-attributes-overview#license-requirements).
+
+**Limits**
+
+- The attribute roles can be [assigned at attribute set scope](https://learn.microsoft.com/entra/fundamentals/custom-security-attributes-manage). An attribute in a set the reading account can't read looks the same as no attribute, so an identity tagged only in such a set is reported. Assign the reader role at tenant scope, or set `AIGOV.AgentAttributeSet` to a set the account can read.
+- Attributes on an agent identity blueprint or blueprint principal aren't read. Microsoft's guidance lets you assign attributes to an agent or a blueprint; an agent identity whose classification is only on its blueprint is reported.
+- The test doesn't judge attribute values (for example whether an agent is `New` or approved), and doesn't read whether a Conditional Access policy uses the attributes. `MP.AIGOV.1017` reads Conditional Access coverage of agent identities.
+- Agent users (`agentUser`) can carry attributes too and aren't read.
+- **Maester core overlap:** issue #120 searched Maester core for `customSecurityAttributes` with agent terms on Dec 10, 2026 and found no match. Not searched again for this change.
