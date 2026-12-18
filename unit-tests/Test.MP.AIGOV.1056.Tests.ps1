@@ -139,12 +139,18 @@ Describe 'Test-MPAIGOV1056' {
     It 'skips when no account can be read' {
         Set-AzureRoute @{ '/raiPolicies$' = 'throw' }
         Test-MPAIGOV1056 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '2026-09-01' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the RAI policies of any of the 1 AI account" -and $SkippedCustomReason -match '2026-09-01' }
+    }
+
+    It 'skips when every account answers 403' {
+        Set-AzureRoute @{ '/raiPolicies$' = $null }
+        Test-MPAIGOV1056 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the RAI policies of any of the 1 AI account" }
     }
 
     It 'skips when Resource Graph fails' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
         Test-MPAIGOV1056 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for AI accounts" }
     }
 }

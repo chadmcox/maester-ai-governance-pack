@@ -176,7 +176,9 @@ Describe 'Test-MPAIGOV1015' {
         Set-GraphMock @( (New-Policy 'p-bad' 'Broken' 'groups' 100) ) @{ 'p-bad' = 'throw' }
 
         Test-MPAIGOV1015 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -cmatch "^Couldn't read the services and assigned groups for any of the 1 group-scoped spending policies"
+        }
     }
 
     It 'does not compare policies for different services (issue #83)' {

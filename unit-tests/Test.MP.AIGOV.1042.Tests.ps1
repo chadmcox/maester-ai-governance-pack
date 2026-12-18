@@ -14,18 +14,25 @@ Describe 'Test-MPAIGOV1042' {
         Mock Get-MtTenantContext { [pscustomobject]@{ Cloud = $script:Cloud } }
         Set-AIGovGraphRoute @(, @('allowwebsearch', @{ value = $null; policyId = $null }))
         Test-MPAIGOV1042 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $null -eq $Severity -and $Result -ceq "Well done. No tenant-level policy sets web search, and in $Name it is off by default."
+        }
     }
 
     It 'skips with a custom reason for a group-scoped setting (issue #69)' {
         Set-AIGovGraphRoute @(, @('allowwebsearch', 'throw:422 groupScopedSettingNotSupported'))
         Test-MPAIGOV1042 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'group-level' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'group-level' -and
+            $SkippedCustomReason -cmatch '^The web search setting is scoped to a group-level Copilot policy, which the policy settings API does not return\.'
+        }
     }
 
 
     It 'passes when web search is off (1)' {
         Set-AIGovGraphRoute @(, @('allowwebsearch', @{ id = 'microsoft.copilot.allowwebsearch'; value = '1' }))
         Test-MPAIGOV1042 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. Web search is off for Microsoft 365 Copilot and Copilot Chat.' }
     }
 
     It 'passes with a note when web search is limited to Web mode (2)' {
@@ -60,6 +67,9 @@ Describe 'Test-MPAIGOV1042' {
     It 'skips with a custom reason on tooManyGroupPolicies' {
         Set-AIGovGraphRoute @(, @('allowwebsearch', 'throw:502 Bad Gateway tooManyGroupPolicies'))
         Test-MPAIGOV1042 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and
+            $SkippedCustomReason -cmatch '^The tenant has more group-level Copilot policies than the policy settings API supports\.'
+        }
     }
 }

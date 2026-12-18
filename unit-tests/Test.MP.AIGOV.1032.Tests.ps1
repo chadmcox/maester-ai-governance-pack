@@ -122,7 +122,8 @@ Describe 'Test-MPAIGOV1032' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $SkippedBecause -eq 'Custom' -and
             $SkippedCustomReason -match '^Partial coverage: checked 2 of 3 unique member\(s\) \(66%\)' -and
-            $SkippedCustomReason -match 'AIGOV\.MaxSpendingPolicyMembers \(2\)'
+            $SkippedCustomReason -match 'AIGOV\.MaxSpendingPolicyMembers \(2\)' -and
+            $SkippedCustomReason -cmatch 'No problems were found among the members that were checked\.'
         }
     }
 
@@ -147,7 +148,22 @@ Describe 'Test-MPAIGOV1032' {
         $Routes[4] = @('^groups/g1/transitiveMembers/microsoft\.graph\.user$', 'throw:Service unavailable')
         Set-AIGovGraphRoute $Routes
         Test-MPAIGOV1032 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read the members of any spending-policy group (1 item(s) failed)."
+        }
+    }
+
+    It 'passes when the groups behind the policies have no user members' {
+        Set-AIGovGraphRoute (Get-Routes @())
+        Test-MPAIGOV1032 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. The groups behind enabled spending policies have no user members.' }
+    }
+
+    It 'passes without reading members when no enabled policy is group-scoped' {
+        Set-AIGovGraphRoute @(, @('^copilot/costManagement/spendingPolicies$', @((New-AIGovPolicy -Id 'all' -Name 'Everyone' -Kind 'all'), (New-AIGovPolicy -Id 'off' -Name 'Off' -Status 'disabled'))))
+        Test-MPAIGOV1032 | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No enabled, group-scoped Copilot spending policies were found in the tenant.' }
     }
 
     It 'skips with NotAuthorized on a 403' {

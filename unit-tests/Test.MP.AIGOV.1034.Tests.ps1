@@ -125,7 +125,37 @@ Describe 'Test-MPAIGOV1034' {
     It 'skips NotAuthorized on 403' {
         Set-AIGovGraphRoute @(, @('roleAssignmentScheduleInstances', 'throw:403 Forbidden'))
         Test-MPAIGOV1034 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read role assignments \(403\)\. Confirm the RoleManagement\.Read\.Directory permission"
+        }
+    }
+
+    It 'skips with Error when both the schedule instances and the roleAssignments fallback fail' {
+        Set-AIGovGraphRoute @(
+            , @('roleAssignmentScheduleInstances', 'throw:AadPremiumLicenseRequired')
+            , @('roleAssignments', 'throw:503 Service unavailable')
+        )
+        Test-MPAIGOV1034 | Should -BeNullOrEmpty
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -Exactly -ParameterFilter { $RelativeUri -eq 'roleManagement/directory/roleEligibilityScheduleInstances' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -cmatch '503 Service unavailable'
+        }
+    }
+
+    It 'skips <Reason> when the explicit userType read fails with <Message>' -ForEach @(
+        @{ Message = '403 Forbidden'; Reason = 'NotAuthorized' }
+        @{ Message = '503 Service unavailable'; Reason = 'Error' }
+    ) {
+        $NoType = New-RoleInstance $AiAdmin 'u1' 'user@contoso.com'
+        $NoType.principal.Remove('userType')
+        Set-AIGovGraphRoute @(
+            , @('roleEligibilityScheduleInstances', @())
+            , @('roleAssignmentScheduleInstances', @($NoType), $AiAdmin)
+            , @('roleAssignmentScheduleInstances', @())
+            , @('^users/u1$', "throw:$Message")
+        )
+        Test-MPAIGOV1034 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { [string]$SkippedBecause -eq $Reason -and $null -eq $Result }
     }
 
     It 'fails Medium for no active and five eligible holders (issue #117)' {
@@ -180,7 +210,10 @@ Describe 'Test-MPAIGOV1034' {
             , @('roleEligibilityScheduleInstances', 'throw:403 Forbidden')
         )
         Test-MPAIGOV1034 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'eligible assignments' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'eligible assignments' -and
+            $SkippedCustomReason -cmatch "^Partial check: nothing was found in what could be read, but these couldn't be read: eligible assignments"
+        }
     }
 
     It 'skips as partial when group members cannot be read (issue #117)' {

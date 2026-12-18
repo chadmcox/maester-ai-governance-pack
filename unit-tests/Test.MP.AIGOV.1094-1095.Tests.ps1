@@ -7,6 +7,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovUtcDate.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovUnclearName.ps1"
+    . "$PSScriptRoot/../pack/helpers/Test-AIGovApproved.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1094.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1095.ps1"
 
@@ -67,6 +68,37 @@ Describe 'Test-MPAIGOV1094' {
         Test-MPAIGOV1094 -MaxPilotDays 0 | Should -BeTrue
     }
 
+    It 'flags a service that is not on the approved list as Medium (issue #66)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p1' 'Cowork Standard 20K Finance'))
+            , @('serviceSettings$', @((New-Service 'cowork'), (New-Service 'newAgentService'), (New-Service 'otherService' 'disabled')))
+        )
+        Test-MPAIGOV1094 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -match 'not on the approved list: newAgentService' -and $Result -notmatch 'otherService' -and
+            $Result -match 'AIGOV.ApprovedSpendingServices'
+        }
+    }
+
+    It 'accepts wildcards in the approved list and checks it without a separate-services list (issue #66)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p1' 'Cowork Standard 20K Finance'))
+            , @('serviceSettings$', @((New-Service 'cowork'), (New-Service 'newAgentService')))
+        )
+        Test-MPAIGOV1094 -SeparateServices @() -ApprovedServices 'cowork', 'new*' | Should -BeTrue
+        Test-MPAIGOV1094 -SeparateServices @() -ApprovedServices 'cowork' | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'not on the approved list: newAgentService' }
+    }
+
+    It 'does not read services when both service lists are empty (issue #66)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p1' 'Cowork Standard 20K Finance'))
+            , @('serviceSettings$', 'throw:should not be read')
+        )
+        Test-MPAIGOV1094 -SeparateServices @() -ApprovedServices @() | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'serviceSettings' }
+    }
+
     It 'skips as partial when a policy''s services cannot be read' {
         Set-AIGovGraphRoute @(
             , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p1' 'Cowork Standard 20K Finance'))
@@ -79,15 +111,51 @@ Describe 'Test-MPAIGOV1094' {
     It 'skips with NotAuthorized on a 403 and with Error on another failure' {
         Mock Invoke-MtGraphRequest { throw [System.Exception]::new('403 Forbidden') }
         Test-MPAIGOV1094 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read Copilot cost-management data \(403\)" }
         Mock Invoke-MtGraphRequest { throw [System.Exception]::new('503 Service unavailable') }
         Test-MPAIGOV1094 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -ceq '503 Service unavailable' }
     }
 
     It 'passes when there are no policies' {
         Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @()))
         Test-MPAIGOV1094 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. No Copilot spending policies were found in the tenant.' }
+    }
+
+    It 'does not read services when AIGOV.SeparateSpendingServices is empty, or for a disabled policy' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-TierPolicy 'p1' 'Cowork Standard 20K Finance'), (New-TierPolicy 'p2' 'Code Power 50K Engineering' -Status 'disabled')))
+            , @('serviceSettings$', 'throw:should not be read')
+        )
+        Test-MPAIGOV1094 -SeparateServices @() | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. ' -and $Result -cmatch '2 policy\(ies\), 1 enabled; limit 15\.$' }
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'serviceSettings$' }
+    }
+
+    It 'skips as partial when a pilot has no created date or a policy returns no enabled service' {
+        $Undated = New-TierPolicy 'p1' 'Cowork Pilot Marketing'
+        $Undated.createdDateTime = $null
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @($Undated))
+            , @('serviceSettings$', @(New-Service 'cowork' 'disabled'))
+        )
+        Test-MPAIGOV1094 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' -and
+            $SkippedCustomReason -cmatch "2 item\(s\) couldn't be read and aren't reflected in this result: Cowork Pilot Marketing \(created date\), Cowork Pilot Marketing \(services\)\.$"
+        }
+    }
+
+    It 'still fails when services cannot be read, and names them' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'g' 'Test policy'))
+            , @('serviceSettings$', 'throw:503 Service unavailable')
+        )
+        Test-MPAIGOV1094 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch '^Found 1 spending policy structure problem' -and $Result -cmatch "1 item\(s\) couldn't be read and aren't reflected in this result: Test policy \(services\)\."
+        }
     }
 }
 
@@ -103,6 +171,55 @@ Describe 'Test-MPAIGOV1095' {
         )
         Test-MPAIGOV1095 | Should -BeTrue
         Should -Invoke Invoke-MtGraphRequest -Times 30 -Exactly -ParameterFilter { [string]$RelativeUri[0] -match 'groupUsageRecords$' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq "Well done. Every judged spending policy is in use, and no period limit is more than 3 times its groups' use. 1 group-scoped policy(ies); 30 of 30 days of group usage read." }
+    }
+
+    It 'passes when no spending policy is enabled' {
+        Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p1' 'Cowork Standard 6K Finance' -Status 'disabled')))
+        Test-MPAIGOV1095 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. No enabled Copilot spending policies were found in the tenant.' }
+    }
+
+    It 'skips with an error when the policies fail for another reason' {
+        Mock Invoke-MtGraphRequest { throw [System.Exception]::new('503 Service unavailable') }
+        Test-MPAIGOV1095 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -ceq '503 Service unavailable' }
+    }
+
+    It 'skips with an error when no day of group usage can be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p1' 'Cowork Standard 6K Finance' -PeriodLimit 6000))
+            , @('assignedGroups$', @([pscustomobject]@{ id = 'g1' }))
+            , @('groupUsageRecords$', 'throw:503 sourceUnavailable')
+        )
+        Test-MPAIGOV1095 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read the Copilot Credit group usage report for any of the last 30 days." }
+    }
+
+    It 'skips as partial when the groups of a policy cannot be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p1' 'Cowork Standard 6K Finance' -PeriodLimit 6000))
+            , @('assignedGroups$', 'throw:503 Service unavailable')
+            , @('groupUsageRecords$', @([pscustomobject]@{ groupId = 'g1'; consumedQuantity = 100; unit = 'copilotCredit' }))
+        )
+        Test-MPAIGOV1095 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' -and $SkippedCustomReason -cmatch 'Cowork Standard 6K Finance \(groups\)'
+        }
+    }
+
+    It 'skips as partial, not sizing it, when the limit is in another unit' {
+        $Policy = New-TierPolicy 'p1' 'Cowork Standard 6K Finance'
+        $Policy.periodLimit = New-AIGovLimit 6000 'usd'
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @($Policy, (New-AIGovPolicy -Id 'p9' -Name 'Default' -Kind 'all' -PerUser 5000)))
+            , @('assignedGroups$', @([pscustomobject]@{ id = 'g1' }))
+            , @('groupUsageRecords$', @([pscustomobject]@{ groupId = 'g1'; consumedQuantity = 1; unit = 'copilotCredit' }))
+        )
+        Test-MPAIGOV1095 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch 'Cowork Standard 6K Finance \(limit unit usd\)' -and $SkippedCustomReason -cmatch "1 all-users policy\(ies\) can't be tied to a group and weren't judged"
+        }
     }
 
     It 'flags an idle policy (explicit zero rows) and an oversized limit as Low' {
@@ -197,7 +314,7 @@ Describe 'Test-MPAIGOV1095' {
             , @('groupUsageRecords$', @())
         )
         Test-MPAIGOV1095 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'returned no rows' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^The Copilot Credit group usage report returned no rows for the last 30 days' }
     }
 
     It 'skips with NotAuthorized when the usage report returns 403' {
@@ -213,12 +330,12 @@ Describe 'Test-MPAIGOV1095' {
     It 'skips when only all-users policies are enabled' {
         Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'p1' -Name 'Default' -Kind 'all' -PerUser 5000)))
         Test-MPAIGOV1095 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'all-users policy' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^No enabled group-scoped spending policy to judge\. 1 all-users policy' }
     }
 
     It 'skips with NotAuthorized when the policies return 403' {
         Mock Invoke-MtGraphRequest { throw [System.Exception]::new('403 Forbidden') }
         Test-MPAIGOV1095 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read Copilot cost-management data \(403\)" }
     }
 }

@@ -83,4 +83,28 @@ Describe 'Test-MPAIGOV1008' {
         )
         Test-MPAIGOV1008 | Should -BeTrue
     }
+
+    It 'fails High on a plain HTTP URL and names only the scheme and host' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @($script:Mcp))
+            , @('^copilot/admin/catalog/packages/p1$', (New-Url 'http://mcp.example.com/tenant/secret?key=1'))
+        )
+        Test-MPAIGOV1008 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'High' -and $Result -cmatch '^Found 1 MCP server endpoint' -and
+            $Result -cmatch '\| p1 \| Vendor MCP \| http://mcp\.example\.com \|' -and $Result -cnotmatch 'secret'
+        }
+    }
+
+    It 'skips when a package lists an MCP server but its definition has no URL (the shape may have changed)' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @($script:Mcp))
+            , @('^copilot/admin/catalog/packages/p1$', (New-Definition @{ toolSource = @{ remoteMcpServer = @{ name = 'vendor' } } }))
+        )
+        Test-MPAIGOV1008 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^1 package\(s\) list an MCP server, but no MCP server URL could be read' -and
+            $SkippedCustomReason -cnotmatch 'Not evaluated'
+        }
+    }
 }

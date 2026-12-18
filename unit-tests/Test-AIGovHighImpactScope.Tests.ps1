@@ -22,4 +22,29 @@ Describe 'Test-AIGovHighImpactScope' {
     ) {
         Test-AIGovHighImpactScope -Name $Name | Should -Be $true
     }
+
+    It 'treats <Name> as high impact (issue #60)' -ForEach @(
+        @{ Name = 'Mail.ReadWrite' }
+        @{ Name = 'Sites.FullControl.All' }
+        @{ Name = 'Directory.AccessAsUser.All' }
+        @{ Name = 'full_access_as_app' }
+        @{ Name = 'Tasks.ReadWrite.All' }
+        @{ Name = 'Organization.ReadWrite.All' }
+        @{ Name = 'AppRoleAssignment.ReadWrite.All' }
+        @{ Name = 'RoleEligibilitySchedule.ReadWrite.Directory' }
+        @{ Name = 'PrivilegedAccess.ReadWrite.AzureADGroup' }
+        @{ Name = 'mail.send' }
+    ) {
+        Test-AIGovHighImpactScope -Name $Name | Should -Be $true
+    }
+
+    It 'treats <Name> as low impact (issue #60)' -ForEach @(
+        @{ Name = 'Tasks.ReadWrite' }
+        @{ Name = 'Calendars.ReadWrite' }
+        @{ Name = 'Mail.Send.Shared' }
+        @{ Name = 'Mail.ReadBasic' }
+        @{ Name = 'Sites.Read.All' }
+    ) {
+        Test-AIGovHighImpactScope -Name $Name | Should -Be $false
+    }
 }

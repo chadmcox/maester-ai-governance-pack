@@ -138,6 +138,7 @@ Describe 'Test-MPAIGOV1009' {
         }
         Test-MPAIGOV1009 | Should -BeFalse
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and
             $Result -match 'Found 2 Agent Identity' -and $Result -match 'Secret' -and $Result -match 'Certificate' -and
             $Result -notmatch '\| expired \|' -and $Result -notmatch '\| later \|'
         }
@@ -146,6 +147,15 @@ Describe 'Test-MPAIGOV1009' {
     It 'honors a shorter warning window' {
         Mock Invoke-MtGraphRequest { @{ id = 'b'; passwordCredentials = @(@{ endDateTime = '2026-12-18T12:00:00Z' }) } }
         Test-MPAIGOV1009 -WarningDays 7 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq 'Well done. No Agent Identity Blueprint client secret or certificate is nearing expiration (within 7 days).'
+        }
+    }
+
+    It 'passes when there are no blueprints' {
+        Mock Invoke-MtGraphRequest { @() }
+        Test-MPAIGOV1009 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No Agent Identity Blueprints were found in the tenant.' }
     }
 }
 
@@ -177,6 +187,18 @@ Describe 'Test-MPAIGOV1013' {
     It 'passes when there are no policies' {
         Mock Invoke-MtGraphRequest { @() }
         Test-MPAIGOV1013 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No Copilot spending policies were found in the tenant.' }
+    }
+
+    It 'passes when every enabled policy has a credit ceiling' {
+        Mock Invoke-MtGraphRequest {
+            $Limited = New-AIGovPolicy 'limited' 'Capped'
+            $Limited.periodLimit = New-AIGovLimit 100
+            $Limited
+            New-AIGovPolicy 'disabled' 'Disabled' -Status disabled
+        }
+        Test-MPAIGOV1013 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. Every enabled Copilot spending policy has a credit ceiling.' }
     }
 }
 
@@ -191,7 +213,7 @@ Describe 'Test-MPAIGOV1014' {
         )
         Test-MPAIGOV1014 | Should -BeFalse
         Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter { [string]$RelativeUri[0] -eq 'groups/g/owners' }
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 group' -and $Result -match 'One, Two|Two, One' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -match 'Found 1 group' -and $Result -match 'One, Two|Two, One' }
     }
 
     It 'honors the requested owner minimum for a described group' {
@@ -202,6 +224,43 @@ Describe 'Test-MPAIGOV1014' {
         )
         Test-MPAIGOV1014 -MinOwnerCount 1 | Should -BeTrue
         Test-MPAIGOV1014 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq 'Well done. Every group backing a spending policy has at least 1 owner(s) and a description.'
+        }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch '^Found 1 group\(s\) backing a spending policy with fewer than 2 owner\(s\) or no description\.' -and
+            $Result -cmatch '\| g \| \(unnamed\) \| 1 \| True \| One \|'
+        }
+    }
+
+    It 'passes when no enabled policy is group-scoped' {
+        Mock Invoke-MtGraphRequest {
+            New-AIGovPolicy 'all' 'Everyone' -Kind all
+            New-AIGovPolicy 'off' 'Disabled group policy' -Status disabled
+        }
+        Test-MPAIGOV1014 | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No group-scoped Copilot spending policies were found in the tenant.' }
+    }
+
+    It 'skips NotAuthorized with the cost-management message when the policy list is denied' {
+        Mock Invoke-MtGraphRequest { throw '403 Forbidden' }
+        Test-MPAIGOV1014 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read Copilot cost-management data \(403\)"
+        }
+    }
+
+    It 'skips with Error, not a pass, when reading group owners fails for another reason' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-AIGovPolicy 'p1' 'One')))
+            , @('/assignedGroups$', @(@{ id = 'g'; displayName = 'Audience'; description = 'Approved spending audience' }))
+            , @('^groups/g/owners$', 'throw:503 Service unavailable')
+        )
+        Test-MPAIGOV1014 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -cmatch '503 Service unavailable'
+        }
     }
 }
 

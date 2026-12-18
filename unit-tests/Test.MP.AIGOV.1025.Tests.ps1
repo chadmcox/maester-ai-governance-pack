@@ -19,7 +19,16 @@ Describe 'Test-MPAIGOV1025' {
             , @('^groups/g1$', [pscustomobject]@{ id = 'g1' })
         )
         Test-MPAIGOV1025 | Should -BeTrue
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -match 'Well done' -and
+            $Result -ceq 'Well done. All 1 spending policy(ies) are enabled and fully configured, and group-scoped ones point at existing groups.'
+        }
+    }
+
+    It 'passes when there are no spending policies' {
+        Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @()))
+        Test-MPAIGOV1025 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No Copilot spending policies were found in the tenant.' }
     }
 
     It 'does not flag an all-users policy that has a per-user limit (issue #64)' {

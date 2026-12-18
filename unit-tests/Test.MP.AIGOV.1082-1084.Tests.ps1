@@ -107,13 +107,25 @@ Describe 'Test-MPAIGOV1082' {
     It 'skips when no account can be read' {
         Set-AzureRoute @{ '/raiPolicies$' = 'throw' }
         Test-MPAIGOV1082 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '2026-11-15-preview' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the RAI policies of any of the 1 AI account" -and $SkippedCustomReason -match '2026-11-15-preview' }
+    }
+
+    It 'skips as partial when the readable guardrails are complete but another account could not be read' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1'), (New-Account 'a2')) }
+        Set-AzureRoute @{
+            'accounts/a1/raiPolicies$' = @{ value = @((New-AcsPolicy 'Complete' @('pre_tool_call', 'post_tool_call'))) }
+            'accounts/a2/raiPolicies$' = $null
+        }
+        Test-MPAIGOV1082 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' -and $SkippedCustomReason -cmatch "Couldn't read the RAI policies of 1 account\(s\): a2"
+        }
     }
 
     It 'skips when Resource Graph fails' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
         Test-MPAIGOV1082 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for AI accounts" }
     }
 }
 
@@ -162,7 +174,49 @@ Describe 'Test-MPAIGOV1083' {
             'accounts/a2/raiPolicies$' = $null
         }
         Test-MPAIGOV1083 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: no ACS guardrail was found' -and $SkippedCustomReason -cmatch 'a2' }
+    }
+
+    It 'skips as partial when the ACS accounts are covered but another account could not be read' {
+        Set-AzureRoute @{
+            'accounts/a1/raiPolicies$' = @{ value = @((New-AcsPolicy 'Acs1' @('pre_tool_call'))) }
+            'accounts/a2/raiPolicies$' = $null
+            '/subscriptions/s1/providers/Microsoft.Authorization/policyAssignments$' = @{ value = @((New-Assignment 'ACS baseline' $AcsBaseline)) }
+        }
+        Test-MPAIGOV1083 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: nothing was found in what could be read' -and $SkippedCustomReason -cmatch "Couldn't read the RAI policies of 1 account\(s\): a2"
+        }
+    }
+
+    It 'skips as partial when the policy assignments of one ACS account cannot be read and the other is covered' {
+        Set-AzureRoute @{
+            '/raiPolicies$' = @{ value = @((New-AcsPolicy 'Acs1' @('pre_tool_call'))) }
+            '/subscriptions/s1/providers/Microsoft.Authorization/policyAssignments$' = @{ value = @((New-Assignment 'ACS baseline' $AcsBaseline)) }
+            '/subscriptions/s2/providers/Microsoft.Authorization/policyAssignments$' = $null
+        }
+        Test-MPAIGOV1083 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: nothing was found' -and $SkippedCustomReason -cmatch "Couldn't evaluate the Azure Policy assignments of 1 account\(s\): a2 \(no access\)"
+        }
+    }
+
+    It 'still fails Low when the policy assignments of another ACS account cannot be read, and names it' {
+        Set-AzureRoute @{
+            '/raiPolicies$' = @{ value = @((New-AcsPolicy 'Acs1' @('pre_tool_call'))) }
+            '/subscriptions/s1/providers/Microsoft.Authorization/policyAssignments$' = @{ value = @() }
+            '/subscriptions/s2/providers/Microsoft.Authorization/policyAssignments$' = $null
+        }
+        Test-MPAIGOV1083 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch '^Found 1 of 1 account\(s\)' -and $Result -cmatch "Couldn't evaluate the Azure Policy assignments of 1 account\(s\): a2 \(no access\)"
+        }
+    }
+
+    It 'skips when Resource Graph fails' {
+        Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
+        Test-MPAIGOV1083 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for AI accounts" }
     }
 
     It 'skips when the policy assignments can''t be read' {
@@ -172,13 +226,13 @@ Describe 'Test-MPAIGOV1083' {
             '/policyAssignments$'      = $null
         }
         Test-MPAIGOV1083 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'policy assignments' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't evaluate the Azure Policy assignments for any of the 1 account\(s\) with ACS guardrails \(no access\)" }
     }
 
     It 'skips when no RAI policy can be read' {
         Set-AzureRoute @{ '/raiPolicies$' = 'throw' }
         Test-MPAIGOV1083 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '2026-11-15-preview' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the RAI policies of any of the 2 AI account" -and $SkippedCustomReason -match '2026-11-15-preview' }
     }
 }
 
@@ -191,6 +245,7 @@ Describe 'Test-MPAIGOV1084' {
     It 'passes when there are no Foundry accounts, ignoring plain Azure OpenAI accounts' {
         Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'oai1' 's2' 'OpenAI')) }
         Test-MPAIGOV1084 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'No Microsoft Foundry (Azure AI Services) accounts were found in the subscriptions Maester can read.' }
     }
     It 'skips, not passes, when no AI account is visible' {
         Mock Invoke-MtAzureResourceGraphRequest { @() }
@@ -208,6 +263,31 @@ Describe 'Test-MPAIGOV1084' {
     It 'fails Low for an empty denied agent kinds list (issue #51)' {
         Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Denied kinds' 'b6ca2367-8597-4a3f-ab19-48f58d6d9278')) } }
         Test-MPAIGOV1084 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -cmatch '^Found 1 of 1 Foundry account' }
+    }
+
+    It 'skips as partial when one Foundry account is covered and another cannot be evaluated' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1' 's1'), (New-Account 'a3' 's3')) }
+        Set-AzureRoute @{
+            '/subscriptions/s1/providers/Microsoft.Authorization/policyAssignments$' = @{ value = @((New-Assignment 'Allowed kinds' $AllowedKinds)) }
+            '/subscriptions/s3/providers/Microsoft.Authorization/policyAssignments$' = $null
+        }
+        Test-MPAIGOV1084 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' -and $SkippedCustomReason -cmatch "Couldn't evaluate the Azure Policy assignments of 1 account\(s\): a3 \(no access\)"
+        }
+    }
+
+    It 'still fails Low when another Foundry account cannot be evaluated, and names it' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1' 's1'), (New-Account 'a3' 's3')) }
+        Set-AzureRoute @{
+            '/subscriptions/s1/providers/Microsoft.Authorization/policyAssignments$' = @{ value = @() }
+            '/subscriptions/s3/providers/Microsoft.Authorization/policyAssignments$' = $null
+        }
+        Test-MPAIGOV1084 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch '^Found 1 of 1 Foundry account' -and $Result -cmatch "Couldn't evaluate the Azure Policy assignments of 1 account\(s\): a3 \(no access\)"
+        }
     }
 
     It 'fails Low when none is assigned' {
@@ -221,18 +301,18 @@ Describe 'Test-MPAIGOV1084' {
         $Limited.properties.resourceSelectors = @(@{ name = 'e'; selectors = @(@{ kind = 'resourceLocation'; in = @('eastus') }) })
         Set-AzureRoute @{ '/policyAssignments$' = @{ value = @($Limited) } }
         Test-MPAIGOV1084 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'resource selectors' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't evaluate the Azure Policy assignments for any of the 1 Foundry account" -and $SkippedCustomReason -match 'resource selectors' }
     }
 
     It 'skips when the policy assignments can''t be read' {
         Set-AzureRoute @{ '/policyAssignments$' = 'throw' }
         Test-MPAIGOV1084 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't evaluate the Azure Policy assignments for any of the 1 Foundry account\(s\) \(boom\)" }
     }
 
     It 'skips when Resource Graph fails' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
         Test-MPAIGOV1084 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for AI accounts" }
     }
 }

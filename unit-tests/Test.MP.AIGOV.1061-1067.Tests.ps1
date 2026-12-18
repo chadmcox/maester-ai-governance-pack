@@ -69,6 +69,7 @@ Describe 'Test-MPAIGOV1061' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { @{ id = 'o1'; accountEnabled = $true } }
         Test-MPAIGOV1061 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. All 1 published Copilot Studio agent\(s\) checked have an active owner' }
     }
     It 'skips as partial when one owner cannot be read and the rest are active (issue #78)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Owner 'o1'), (New-Agent 'b' -Owner 'o2'))
@@ -82,7 +83,7 @@ Describe 'Test-MPAIGOV1061' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { @{ id = 'o1'; accountEnabled = $false } }
         Test-MPAIGOV1061 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Disabled' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '^Found 1 of 1 published' -and $Result -cmatch '\| Disabled \|' }
     }
     It 'fails for a deleted owner (404)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
@@ -100,11 +101,12 @@ Describe 'Test-MPAIGOV1061' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { throw 'Forbidden 403' }
         Test-MPAIGOV1061 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read any agent owner in Microsoft Graph" }
     }
     It 'passes when there are no published agents' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '')
         Test-MPAIGOV1061 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'No published Copilot Studio agents were found.' }
     }
 }
 
@@ -126,11 +128,13 @@ Describe 'Test-MPAIGOV1062' {
     It 'skips with an empty approved list' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Test-MPAIGOV1062 -ApprovedChannels @() | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Set AIGOV\.ApprovedAgentChannels' }
+        Should -Invoke Invoke-MtAzureResourceGraphRequest -Times 0
     }
     It 'ignores draft agents' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'draft' -Published '' -Channels @('Facebook')), (New-Agent 'a'))
         Test-MPAIGOV1062 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. All 1 published Copilot Studio agent\(s\) only use approved channels' }
     }
     It 'skips as partial when a published agent has <Case> channels' -ForEach @{ Case = 'null'; Value = $null }, @{ Case = 'empty'; Value = @() } {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'none' -Channels $Value)
@@ -196,11 +200,12 @@ Describe 'Test-MPAIGOV1064' {
     It 'fails for an environment with published agents and no group' {
         Set-Inventory -Environments @(New-Env 'e1' -Group '') -Agents @(New-Agent 'a')
         Test-MPAIGOV1064 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Env e1' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -cmatch '^Found 1 environment\(s\)' -and $Result -match 'Env e1' }
     }
     It 'passes when the environment is in a group' {
         Set-Inventory -Environments @(New-Env 'e1' -Group 'g1') -Agents @(New-Agent 'a')
         Test-MPAIGOV1064 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. Every environment that hosts a published Copilot Studio agent \(1 agent' }
     }
     It 'ignores an ungrouped environment with no published agents' {
         Set-Inventory -Environments @(New-Env 'e1' -Group '') -Agents @(New-Agent 'draft' -Published '')
@@ -227,6 +232,12 @@ Describe 'Test-MPAIGOV1065' {
     It 'ignores a draft with web search' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -WebSearch $true)
         Test-MPAIGOV1065 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. None of the 0 published' }
+    }
+    It 'passes when no published agent uses web search' {
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a'), (New-Agent 'b'))
+        Test-MPAIGOV1065 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. None of the 2 published Copilot Studio agent\(s\) checked use public web search' }
     }
     It 'passes when every web search agent is approved, ignoring case and spaces' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'web' -WebSearch $true)
@@ -241,7 +252,7 @@ Describe 'Test-MPAIGOV1065' {
     It 'skips when no environment is visible' {
         Set-Inventory -Environments @() -Agents @()
         Test-MPAIGOV1065 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't see the Power Platform inventory" }
     }
 }
 
@@ -253,6 +264,7 @@ Describe 'Test-MPAIGOV1066' {
     It 'passes when settings match the baseline' {
         Mock Get-AIGovCopilotSetting { @(@{ settingName = 'CopilotStudio_CUAEnabled'; displayName = 'Computer use'; value = $false }, @{ settingName = '__CrossGeoDataMovement__'; displayName = 'Geo'; value = $false }) }
         Test-MPAIGOV1066 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. All 2 baseline setting\(s\) match in 2 environment\(s\)\.' }
     }
     It 'fails for a setting that differs, naming the environment' {
         Mock Get-AIGovCopilotSetting { @(@{ settingName = 'CopilotStudio_CUAEnabled'; displayName = 'Computer use'; value = $true }, @{ settingName = '__CrossGeoDataMovement__'; displayName = 'Geo'; value = $false }) }
@@ -284,12 +296,22 @@ Describe 'Test-MPAIGOV1066' {
     }
     It 'skips with an empty baseline' {
         Test-MPAIGOV1066 -Baseline @() | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Set AIGOV\.CopilotSettingBaseline' }
+    }
+    It 'treats baseline entries without a value as unset' {
+        Test-MPAIGOV1066 -Baseline @('CopilotStudio_CUAEnabled', ' ') | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Set AIGOV\.CopilotSettingBaseline' }
+        Should -Invoke Invoke-MtAzureResourceGraphRequest -Times 0
     }
     It 'skips when no environment can be read' {
         Mock Get-AIGovCopilotSetting { $null }
         Test-MPAIGOV1066 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the Copilot governance settings of any environment" }
+    }
+    It 'treats a settings read that throws as unread' {
+        Mock Get-AIGovCopilotSetting { throw '500 Internal Server Error' }
+        Test-MPAIGOV1066 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the Copilot governance settings of any environment" }
     }
 }
 
@@ -299,6 +321,7 @@ Describe 'Test-MPAIGOV1067' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $true } }
         Test-MPAIGOV1067 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. All 1 published Copilot Studio agent\(s\) checked have an active Microsoft Entra agent identity\.$' }
     }
     It 'skips as partial when one identity cannot be read and the rest are active (issue #78)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @((New-Agent 'a' -Identity 'i1'), (New-Agent 'b' -Identity 'i2'))
@@ -318,18 +341,21 @@ Describe 'Test-MPAIGOV1067' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { @{ id = 'i1'; accountEnabled = $false } }
         Test-MPAIGOV1067 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -cmatch '\| Disabled \|' }
         Mock Invoke-MtGraphRequest { throw 'Request_ResourceNotFound: 404' }
         Test-MPAIGOV1067 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Low' -and $Result -cmatch '\| Missing \|' }
     }
     It 'skips when no identity can be read' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')
         Mock Invoke-MtGraphRequest { throw 'Forbidden 403' }
         Test-MPAIGOV1067 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read any agent identity in Microsoft Graph" }
     }
     It 'ignores drafts' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'draft' -Published '' -Identity '')
         Test-MPAIGOV1067 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'No published Copilot Studio agents were found.' }
     }
 }
 
@@ -395,7 +421,7 @@ Describe 'Test-MPAIGOV1067 legacy and Agent Builder agents (issue #89)' {
         $Built.createdIn = 'Microsoft Copilot Agent Builder'
         Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built)
         Test-MPAIGOV1067 | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match "weren't judged" }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^No published Copilot Studio agents with identity properties to check\.' -and $Result -match "weren't judged" }
     }
     It 'does not pass with only Agent Builder agents where the inventory has gaps (issue #116)' {
         $Built = New-Agent 'builder' -Identity ''
@@ -403,5 +429,33 @@ Describe 'Test-MPAIGOV1067 legacy and Agent Builder agents (issue #89)' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @($Built) -Cloud 'GCCHigh'
         Test-MPAIGOV1067 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'builder' }
+    }
+}
+
+Describe 'Shared skip behavior (1061-1067)' {
+    BeforeEach { Mock Add-MtTestResultDetail {} }
+
+    It 'skips <Name> when the inventory is not visible' -ForEach @(
+        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } }, @{ Name = '1062'; Run = { Test-MPAIGOV1062 } },
+        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } }, @{ Name = '1064'; Run = { Test-MPAIGOV1064 } },
+        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } }, @{ Name = '1066'; Run = { Test-MPAIGOV1066 } },
+        @{ Name = '1067'; Run = { Test-MPAIGOV1067 } }
+    ) {
+        Set-Inventory -Environments @() -Agents @()
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't see the Power Platform inventory" }
+    }
+
+    It 'skips <Name> when Resource Graph fails' -ForEach @(
+        @{ Name = '1061'; Run = { Test-MPAIGOV1061 } }, @{ Name = '1062'; Run = { Test-MPAIGOV1062 } },
+        @{ Name = '1063'; Run = { Test-MPAIGOV1063 } }, @{ Name = '1064'; Run = { Test-MPAIGOV1064 } },
+        @{ Name = '1065'; Run = { Test-MPAIGOV1065 } }, @{ Name = '1066'; Run = { Test-MPAIGOV1066 } },
+        @{ Name = '1067'; Run = { Test-MPAIGOV1067 } }
+    ) {
+        Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
+        & $Run | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for the Power Platform inventory" -and $null -ne $SkippedError
+        }
     }
 }

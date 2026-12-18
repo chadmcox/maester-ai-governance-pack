@@ -133,4 +133,18 @@ Describe 'Test-MPAIGOV1043' {
             $Result -match 'Block labeled files and email \| Missing'
         }
     }
+
+    It 'skips <Reason> when the DLP read fails with <Message>' -ForEach @(
+        @{ Message = '403 Forbidden'; Reason = 'NotAuthorized' }
+        @{ Message = 'Access denied'; Reason = 'NotAuthorized' }
+        @{ Message = '503 Service unavailable'; Reason = 'Error' }
+    ) {
+        $script:Message = $Message
+        Mock Get-MtExo { throw $script:Message }
+        Test-MPAIGOV1043 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { [string]$SkippedBecause -eq $Reason }
+        if ($Reason -eq 'Error') {
+            Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $SkippedError.Exception.Message -cmatch '503 Service unavailable' }
+        }
+    }
 }

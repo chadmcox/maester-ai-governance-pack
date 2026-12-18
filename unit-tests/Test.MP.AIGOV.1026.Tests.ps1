@@ -38,6 +38,7 @@ Describe 'Test-MPAIGOV1026' {
             , @('^users/u2$', $script:Bob)
         )
         Test-MPAIGOV1026 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. All 1 enabled spending policy(ies) alert at least two active recipients.' }
     }
 
     It 'flags thresholds that miss the 50, 80 and 100 percent levels as Low' {
@@ -133,6 +134,7 @@ Describe 'Test-MPAIGOV1026' {
     It 'ignores disabled policies' {
         Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'p1' -Name 'Off' -Status 'disabled')))
         Test-MPAIGOV1026 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No enabled Copilot spending policies were found in the tenant.' }
     }
 
     It 'skips with Error when no alert settings can be read' {
@@ -141,7 +143,9 @@ Describe 'Test-MPAIGOV1026' {
             , @('emailThresholdSettings$', 'throw:Service unavailable')
         )
         Test-MPAIGOV1026 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read alert settings for any enabled spending policy. 1 item(s) couldn't be read and aren't reflected in this result: Pilot."
+        }
     }
 
     It 'skips with NotAuthorized on a 403' {

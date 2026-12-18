@@ -38,6 +38,9 @@ Describe 'Test-MPAIGOV1022' {
     It 'passes with read-only permissions' {
         Set-AIGovGraphRoute (Get-Routes -AgentAssignments @(New-Assignment 'r-read'))
         Test-MPAIGOV1022 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq "Well done. None of the 2 agent identities or blueprint principals holds a broad Graph write permission outside MT.1223's list."
+        }
     }
 
     It 'flags High for high-privilege application and admin-consented delegated permissions' {
@@ -90,5 +93,38 @@ Describe 'Test-MPAIGOV1022' {
     It 'does not flag the delegated self-profile scope User.ReadWrite (issue #119)' {
         Set-AIGovGraphRoute (Get-Routes -AgentGrants @([pscustomobject]@{ resourceId = 'graph-sp'; scope = 'User.ReadWrite'; consentType = 'AllPrincipals' }))
         Test-MPAIGOV1022 | Should -BeTrue
+    }
+
+    It 'passes when there are no agent identities or blueprint principals' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity(BlueprintPrincipal)?$', @())
+            , @('^servicePrincipals$', @($script:GraphSp), '00000003-0000-0000-c000-000000000000')
+        )
+        Test-MPAIGOV1022 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. There are no agent identities or blueprint principals in the tenant.' }
+    }
+
+    It 'skips with Error when the permissions of no principal can be read' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @([pscustomobject]@{ id = 'a1'; displayName = 'Expense Agent'; appId = 'app-a1' }))
+            , @('^servicePrincipals/microsoft\.graph\.agentIdentityBlueprintPrincipal$', @([pscustomobject]@{ id = 'b1'; displayName = 'Expense Blueprint'; appId = 'app-b1' }))
+            , @('^servicePrincipals$', @($script:GraphSp), '00000003-0000-0000-c000-000000000000')
+            , @('^servicePrincipals/', 'throw:503 Service unavailable')
+        )
+        Test-MPAIGOV1022 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read permissions for any of the 2 agent identities or blueprint principals."
+        }
+    }
+
+    It 'skips as partial when one principal cannot be read and the rest are clean' {
+        $Routes = @(, @('^servicePrincipals/a1/', 'throw:503 Service unavailable')) + @(Get-Routes)
+        Set-AIGovGraphRoute $Routes
+        Test-MPAIGOV1022 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and
+            $SkippedCustomReason -cmatch '^Partial check: nothing was found in what could be read, but not everything could be read\. 1 principal\(s\) couldn''t be read' -and
+            $SkippedCustomReason -cmatch 'Expense Agent \(a1\)'
+        }
     }
 }

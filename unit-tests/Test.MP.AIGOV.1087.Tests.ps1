@@ -64,7 +64,33 @@ Describe 'Test-MPAIGOV1087' {
     It 'skips as not authorized on a 403 from the catalog' {
         Set-AIGovGraphRoute @(, @('^copilot/admin/catalog/packages$', 'throw:403 Forbidden'))
         Test-MPAIGOV1087 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read the Copilot package catalog \(403\)" }
+    }
+
+    It 'skips with an error when the catalog fails for another reason' {
+        Set-AIGovGraphRoute @(, @('^copilot/admin/catalog/packages$', 'throw:500 Internal Server Error'))
+        Test-MPAIGOV1087 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+    }
+
+    It 'passes when no tenant-built package is in reach' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @(), 'elementTypes')
+            , @('^copilot/admin/catalog/packages$', @($Vendor, $Blocked))
+        )
+        Test-MPAIGOV1087 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. All 0 tenant-built package\(s\)' -and $Result -cmatch '1 tenant-built package\(s\) that are blocked' }
+    }
+
+    It 'treats an owner of an unknown type as unread' {
+        Set-OwnerRoute @(
+            , @('^copilot/admin/catalog/packages/p1$', @{ id = 'p1'; owners = @((New-Owner 'sp1' 'servicePrincipal')) })
+            , @('^copilot/admin/catalog/packages/p2$', @{ id = 'p2'; owners = @((New-Owner 'u1')) })
+            , @('^users/u1$', @{ id = 'u1'; accountEnabled = $true })
+        )
+        Test-MPAIGOV1087 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: .*1 of 2 package\(s\)' }
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'sp1' }
     }
 
     It 'skips as partial when an owner read fails and nothing else is found' {
@@ -75,7 +101,7 @@ Describe 'Test-MPAIGOV1087' {
             , @('^users/u2$', 'throw:500 Internal Server Error')
         )
         Test-MPAIGOV1087 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: every package that could be read has an active owner, but 1 of 2 package' }
     }
 
     It 'treats a detail without the owners property as unread, not as no owner' {
@@ -85,13 +111,13 @@ Describe 'Test-MPAIGOV1087' {
             , @('^users/u1$', @{ id = 'u1'; accountEnabled = $true })
         )
         Test-MPAIGOV1087 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' }
     }
 
     It 'skips with an error when no package detail can be read' {
         Set-OwnerRoute @(, @('^copilot/admin/catalog/packages/p\d$', 'throw:500 Internal Server Error'))
         Test-MPAIGOV1087 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read the owners of any of the 2 tenant-built package(s) users can reach." }
     }
 
     It 'still fails on a finding when another package read fails, and says so' {

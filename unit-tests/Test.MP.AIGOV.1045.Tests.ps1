@@ -60,6 +60,9 @@ Describe 'Test-MPAIGOV1045' {
     It 'skips when Resource Graph fails' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
         Test-MPAIGOV1045 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -ceq "Couldn't query Azure Resource Graph for AI accounts." -and
+            $SkippedError.Exception.Message -cmatch 'not connected'
+        }
     }
 }

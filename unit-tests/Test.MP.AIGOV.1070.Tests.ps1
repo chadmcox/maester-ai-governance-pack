@@ -50,6 +50,7 @@ Describe 'Test-MPAIGOV1070' {
     It 'passes when an active review covers the role and both groups' {
         Set-ReviewRoute @(Get-CoveringReview)
         Test-MPAIGOV1070 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. 1 AI administration role\(s\) with assignments and 2 agent-related group\(s\) are covered' }
     }
 
     It 'fails and lists the role and groups when there are no reviews' {
@@ -148,7 +149,73 @@ Describe 'Test-MPAIGOV1070' {
     It 'skips NotAuthorized when reviews cannot be read' {
         Set-AIGovGraphRoute @(, @('accessReviews', 'throw:403 Forbidden'))
         Test-MPAIGOV1070 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch 'AccessReview\.Read\.All' }
+    }
+
+    It 'skips with an error when reviews fail for another reason' {
+        Set-AIGovGraphRoute @(, @('accessReviews', 'throw:500 Internal Server Error'))
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+    }
+
+    It 'skips with an error when the license cannot be read' {
+        Mock Get-MtLicenseInformation { throw 'Could not read subscribed SKUs' }
+        Set-AIGovGraphRoute @()
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+        Should -Invoke Invoke-MtGraphRequest -Times 0
+    }
+
+    It 'still fails when a source cannot be read, and names it' {
+        Set-ReviewRoute @() -Extra @(, @('spendingPolicies', 'throw:403 Forbidden'))
+        Test-MPAIGOV1070 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -cmatch 'AI Administrator \| Directory role' -and $Result -cmatch "Couldn't read: spending policy groups\. These aren't reflected in this result\.$"
+        }
+    }
+
+    It 'does not ask for a review of a deleted assignment group' {
+        Set-ReviewRoute @(
+            New-Review "/roleManagement/directory/roleDefinitions/$AiAdmin"
+            @{ status = 'InProgress'; scope = @{ resourceScopes = @(@{ query = "/groups/$PolicyGroup" }) } }
+        ) -Extra @(, @('^groups/', 'throw:Request_ResourceNotFound: 404'))
+        Test-MPAIGOV1070 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\.' }
+    }
+
+    It 'falls back to roleAssignments when role assignment schedules cannot be read' {
+        Set-ReviewRoute @(
+            New-Review "/groups/$AgentGroup/transitiveMembers"
+            @{ status = 'InProgress'; scope = @{ resourceScopes = @(@{ query = "/groups/$PolicyGroup" }) } }
+        ) -Extra @(
+            , @('roleAssignmentScheduleInstances$', 'throw:PIM is not available')
+            , @('roleAssignments$', @(@{ id = 'a1' }), $AiAdmin)
+            , @('roleAssignments$', @())
+        )
+        Test-MPAIGOV1070 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '\| AI Administrator \| Directory role \|' -and $Result -cnotmatch "Couldn't read" }
+        Should -Invoke Invoke-MtGraphRequest -Times 4 -Exactly -ParameterFilter { [string]$RelativeUri[0] -eq 'roleManagement/directory/roleAssignments' }
+    }
+
+    It 'skips as partial when eligible role assignments cannot be read' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(, @('roleEligibilityScheduleInstances$', 'throw:503 Service Unavailable'))
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' -and
+            $SkippedCustomReason -cmatch 'eligible assignments of AI Administrator' -and $SkippedCustomReason -cmatch '; assignments of Agent ID Administrator'
+        }
+    }
+
+    It 'skips as partial when a package cannot be read' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(, @('^copilot/admin/catalog/packages/p1$', 'throw:503 Service Unavailable'))
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: .*1 agent or tool package\(s\)' }
+    }
+
+    It 'skips as partial when the package catalog cannot be read' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(, @('^copilot/admin/catalog/packages$', 'throw:403 Forbidden'))
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: .*agent and tool assignment groups \(package catalog\)' }
     }
 
     It 'skips as partial, not pass, when a source cannot be read' {

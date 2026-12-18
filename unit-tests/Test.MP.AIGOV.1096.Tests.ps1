@@ -32,7 +32,7 @@ Describe 'Test-MPAIGOV1096' {
     It 'passes when every enabled CIMD client is approved, ignoring case and a trailing slash' {
         Mock Invoke-MgGraphRequest { @{ value = @((New-CimdIdentity 'Claude Code' 'https://claude.ai/oauth/claude-code-client-metadata')) } }
         Test-MPAIGOV1096 -ApprovedClientUrls @(' HTTPS://Claude.ai/oauth/claude-code-client-metadata/ ') | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'All 1 enabled CIMD-backed agent identit' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. All 1 enabled CIMD-backed agent identit\(ies\) are on the approved list\.$' }
     }
 
     It 'fails Medium for an enabled CIMD client whose URL is not approved, and escapes the name' {
@@ -92,6 +92,31 @@ Describe 'Test-MPAIGOV1096' {
         Should -Invoke Invoke-MgGraphRequest -Times 2 -Exactly -ParameterFilter { $Headers.ConsistencyLevel -eq 'eventual' }
         Should -Invoke Invoke-MgGraphRequest -Times 1 -Exactly -ParameterFilter { $Uri -match 'skiptoken=x' }
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 enabled' -and $Result -match 'https://b\.example/cimd\.json' }
+    }
+
+    It 'skips as partial, not pass, when it stops after 500 pages with no enabled CIMD client' {
+        Mock Invoke-MgGraphRequest { @{ value = @(); '@odata.nextLink' = 'https://graph.microsoft.com/beta/servicePrincipals/microsoft.graph.agentIdentity?$skiptoken=more' } }
+        Test-MPAIGOV1096 | Should -BeNullOrEmpty
+        Should -Invoke Invoke-MgGraphRequest -Times 500 -Exactly
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -ceq "Partial check: no enabled CIMD-backed agent identity was found in the first 500 pages, but the rest weren't read."
+        }
+    }
+
+    It 'skips as partial, not pass, when it stops after 500 pages and every client read is approved' {
+        Mock Invoke-MgGraphRequest { @{ value = @((New-CimdIdentity 'A' 'https://a.example/cimd.json')); '@odata.nextLink' = 'https://graph.microsoft.com/beta/servicePrincipals/microsoft.graph.agentIdentity?$skiptoken=more' } }
+        Test-MPAIGOV1096 -ApprovedClientUrls 'https://a.example/cimd.json' | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -ceq 'Partial check: all 500 enabled CIMD-backed agent identit(ies) read are approved, but only the first 500 pages were read.'
+        }
+    }
+
+    It 'still fails after 500 pages, and says the rest were not read' {
+        Mock Invoke-MgGraphRequest { @{ value = @((New-CimdIdentity 'B' 'https://b.example/cimd.json')); '@odata.nextLink' = 'https://graph.microsoft.com/beta/servicePrincipals/microsoft.graph.agentIdentity?$skiptoken=more' } }
+        Test-MPAIGOV1096 -ApprovedClientUrls 'https://a.example/cimd.json' | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -cmatch '^Found 500 enabled CIMD-backed' -and $Result -cmatch "Stopped after 500 pages of agent identities; the rest weren't read and aren't reflected in this result\.$"
+        }
     }
 
     It 'skips as not authorized on a 403' {

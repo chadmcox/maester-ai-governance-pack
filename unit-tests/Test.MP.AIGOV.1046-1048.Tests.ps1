@@ -196,13 +196,36 @@ Describe 'Test-MPAIGOV1046' {
             '/raiPolicies$' = $null
         }
         Test-MPAIGOV1046 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the content filters of any of the 1 text model deployment" }
     }
 
     It 'skips when Resource Graph fails' {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
         Test-MPAIGOV1046 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for AI accounts" }
+    }
+
+    It 'skips when the deployments of every account could not be read' {
+        Set-AzureRoute @{ '/deployments$' = $null }
+        Test-MPAIGOV1046 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the model deployments of 1 AI account" }
+    }
+
+    It 'skips when a named content filter is missing from the account list, rather than passing' {
+        Set-AzureRoute @{
+            '/deployments$' = @{ value = @((New-Deployment 'd1' 'gpt-4.1' '1' 'Strict'), (New-Deployment 'd2' 'gpt-4o' '1' 'Gone')) }
+            '/raiPolicies$' = @{ value = @(@{ name = 'Strict'; properties = @{ contentFilters = @((New-Filter 'Jailbreak')) } }) }
+        }
+        Test-MPAIGOV1046 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' -and $SkippedCustomReason -cmatch 'content filter of 1 deployment\(s\): a1/d2'
+        }
+    }
+
+    It 'passes with a note when an account has no text model deployments' {
+        Set-AzureRoute @{ '/deployments$' = @{ value = @() } }
+        Test-MPAIGOV1046 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^No text model deployments were found in 1 AI account' -and $Result -cnotmatch 'Well done' }
     }
 }
 
@@ -256,7 +279,31 @@ Describe 'Test-MPAIGOV1047' {
     It 'skips when no diagnostic settings can be read' {
         Set-AzureRoute @{ 'diagnosticSettings$' = $null }
         Test-MPAIGOV1047 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the diagnostic settings of any of the 1 AI account" }
+    }
+
+    It 'skips when Resource Graph fails' {
+        Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
+        Test-MPAIGOV1047 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for AI accounts" }
+    }
+
+    It 'skips when the diagnostic settings call throws for every account' {
+        Set-AzureRoute @{ 'diagnosticSettings$' = 'throw' }
+        Test-MPAIGOV1047 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the diagnostic settings of any" }
+    }
+
+    It 'fails and still names the account it could not read' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1'), (New-Account 'a2')) }
+        Set-AzureRoute @{
+            'accounts/a1/.*diagnosticSettings$' = @{ value = @() }
+            'accounts/a2/.*diagnosticSettings$' = $null
+        }
+        Test-MPAIGOV1047 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -cmatch 'Found 1 of 2 AI account' -and $Result -cmatch "Couldn't read the diagnostic settings of 1 account\(s\): a2"
+        }
     }
 }
 
@@ -303,7 +350,36 @@ Describe 'Test-MPAIGOV1048' {
     It 'skips when no deployments can be read' {
         Set-AzureRoute @{ '/deployments$' = $null }
         Test-MPAIGOV1048 -ApprovedModels 'gpt-4.1' | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the model deployments of 1 AI account" }
+    }
+
+    It 'skips when Resource Graph fails' {
+        Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
+        Test-MPAIGOV1048 -ApprovedModels 'gpt-4.1' | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for AI accounts" }
+    }
+
+    It 'treats a blank AIGOV.ApprovedModels entry as unset' {
+        Test-MPAIGOV1048 -ApprovedModels '', ' ' | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Set AIGOV\.ApprovedModels' }
+    }
+
+    It 'passes with a note when the accounts have no model deployments' {
+        Set-AzureRoute @{ '/deployments$' = @{ value = @() } }
+        Test-MPAIGOV1048 -ApprovedModels 'gpt-4.1' | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^No model deployments were found in 1 AI account' }
+    }
+
+    It 'fails and still names the account it could not read' {
+        Mock Invoke-MtAzureResourceGraphRequest { @((New-Account 'a1'), (New-Account 'a2')) }
+        Set-AzureRoute @{
+            'accounts/a1/deployments$' = @{ value = @((New-Deployment 'd9' 'phi-4' '1')) }
+            'accounts/a2/deployments$' = $null
+        }
+        Test-MPAIGOV1048 -ApprovedModels 'gpt-4.1' | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -cmatch 'Found 1 of 1 model deployment' -and $Result -cmatch "Couldn't read the deployments of 1 account\(s\): a2"
+        }
     }
 
     It 'does not pass on approved models from only the first page when the next page is denied' {

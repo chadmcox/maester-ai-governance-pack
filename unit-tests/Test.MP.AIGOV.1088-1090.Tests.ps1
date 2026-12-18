@@ -80,11 +80,29 @@ Describe 'Test-MPAIGOV1088' {
     It 'passes when no Copilot licenses are assigned' {
         Set-Graph1088 -Skus @(New-Sku -Consumed 0) -Rows @() -Users @()
         Test-MPAIGOV1088 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. No Microsoft 365 Copilot licenses are assigned in this tenant, so none are unused.' }
         Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'getMicrosoft365' }
     }
     It 'passes when every seat was used recently' {
         Set-Graph1088 -Skus @(New-Sku) -Rows @((New-Row 'a@x.com' (Day 3)), (New-Row 'b@x.com' (Day 10))) -Users @((New-LicensedUser 'a@x.com'), (New-LicensedUser 'b@x.com'))
         Test-MPAIGOV1088 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. Every checked Copilot license was used in the last 30 days\. Report refreshed .*; 2 seat\(s\) checked; 0 assigned less than 30 days ago' }
+    }
+    It 'reports a seat whose license assignment is in error' {
+        $Broken = New-LicensedUser 'err@x.com'
+        $Broken.licenseAssignmentStates[0].state = 'Error'
+        Set-Graph1088 -Skus @(New-Sku) -Rows @(New-Row 'err@x.com' (Day 1)) -Users @($Broken)
+        Test-MPAIGOV1088 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '\| err@x\.com \| Enabled \| .* \| The Copilot license assignment has an error, but the seat is still assigned \|' }
+    }
+    It 'lists at most 100 seats and counts the rest' {
+        $Users = @(1..105 | ForEach-Object { New-LicensedUser ('u{0:D3}@x.com' -f $_) })
+        $Rows = @(1..105 | ForEach-Object { New-Row ('u{0:D3}@x.com' -f $_) '' })
+        Set-Graph1088 -Skus @(New-Sku -Consumed 105) -Rows $Rows -Users $Users
+        Test-MPAIGOV1088 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -cmatch '^Found 105 of 105 Copilot seat\(s\) \(100%\)' -and $Result -cmatch '\| u100@x\.com \|' -and $Result -cnotmatch '\| u101@x\.com \|' -and $Result -cmatch '\.\.\.and 5 more\.$'
+        }
     }
     It 'fails for a stale seat and a never-used seat, naming them' {
         Set-Graph1088 -Skus @(New-Sku) -Rows @((New-Row 'a@x.com' (Day 60)), (New-Row 'b@x.com' ''), (New-Row 'c@x.com' (Day 1))) `
@@ -102,7 +120,7 @@ Describe 'Test-MPAIGOV1088' {
     It 'reports a seat whose Copilot plan is turned off' {
         Set-Graph1088 -Skus @(New-Sku) -Rows @(New-Row 'off@x.com' (Day 1)) -Users @(New-LicensedUser 'off@x.com' -TurnedOff)
         Test-MPAIGOV1088 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'turned off in the license' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'turned off in the license' }
     }
     It 'honors UnusedDays' {
         Set-Graph1088 -Skus @(New-Sku) -Rows @(New-Row 'a@x.com' (Day 45)) -Users @(New-LicensedUser 'a@x.com')
@@ -127,17 +145,29 @@ Describe 'Test-MPAIGOV1088' {
     It 'skips when the report is empty but licenses are assigned' {
         Set-Graph1088 -Skus @(New-Sku) -Rows @() -Users @()
         Test-MPAIGOV1088 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'returned no users' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^2 Copilot license\(s\) are assigned, but the Copilot usage report returned no users' }
     }
     It 'skips when the report is stale' {
         Set-Graph1088 -Skus @(New-Sku) -Rows @(New-Row 'a@x.com' (Day 40) -Refresh (Day 30)) -Users @(New-LicensedUser 'a@x.com')
         Test-MPAIGOV1088 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match "hasn't refreshed" }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^The Copilot usage report hasn't refreshed in the last 14 days \(refresh date: \d{4}-\d{2}-\d{2}\)" }
+    }
+    It 'skips when the report has no refresh date' {
+        Set-Graph1088 -Skus @(New-Sku) -Rows @(New-Row 'a@x.com' (Day 1) -Refresh '') -Users @(New-LicensedUser 'a@x.com')
+        Test-MPAIGOV1088 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '\(refresh date: unknown\)' }
+    }
+    It 'skips with an error when the report fails for another reason' {
+        Set-Graph1088 -Skus @(New-Sku) -Rows 'throw:500 Internal Server Error' -Users @()
+        Test-MPAIGOV1088 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -eq 'users' }
     }
     It 'skips with an error when subscribedSkus fails' {
         Set-Graph1088 -Skus 'throw:503' -Rows @() -Users @()
         Test-MPAIGOV1088 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'getMicrosoft365' }
     }
 }
 
@@ -168,6 +198,37 @@ Describe 'Test-MPAIGOV1089' {
         Mock Invoke-AIGovPowerPlatformGet { , @(New-Alloc 'e1' 5000 $false) }
         Test-MPAIGOV1089 | Should -Be $true
         Should -Invoke Invoke-AIGovPowerPlatformGet -Times 1 -ParameterFilter { $Path -eq 'licensing/allocationsByEnvironment?api-version=2024-10-01' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. Every environment with Copilot Studio agents is capped at its Copilot Credit allocation. 1 environment(s) hold Copilot Studio agents.' }
+    }
+    It 'shows pay-as-you-go and an explicit tenant draw for an allocation that is not a cap' {
+        Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1')
+        Mock Invoke-AIGovPowerPlatformGet {
+            , @([pscustomobject]@{ environmentId = 'E1'; currencyAllocations = @([pscustomobject]@{ currencyType = 'MCSMessages'; allocated = 250
+                            enforcementRules = @([pscustomobject]@{ ruleType = 'TenantPool'; enabled = $true }, [pscustomobject]@{ ruleType = 'PayGo'; enabled = $true }) }) })
+        }
+        Test-MPAIGOV1089 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -cmatch '\| Env e1 \| Production \| 1 \| 250 \| On \| On \| Its allocation is not a cap: it draws from the tenant pool when the allocation runs out \|'
+        }
+    }
+    It 'skips with an error when the allocations cannot be read' {
+        Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1')
+        Mock Invoke-AIGovPowerPlatformGet { throw 'Power Platform API returned a repeated nextLink: x' }
+        Test-MPAIGOV1089 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+    }
+    It 'skips when Resource Graph fails' {
+        Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
+        Test-MPAIGOV1089 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for the Power Platform inventory" -and $null -ne $SkippedError }
+    }
+    It 'names at most 10 unresolved environment IDs' {
+        Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(1..12 | ForEach-Object { New-Bot1089 "b$_" ('x{0:D2}' -f $_) })
+        Mock Invoke-AIGovPowerPlatformGet { throw 'should not be called' }
+        Test-MPAIGOV1089 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '12 unresolved environment ID\(s\): x01, .*x10, and 2 more' -and $SkippedCustomReason -cnotmatch 'x11'
+        }
     }
     It 'fails for no allocation (draw on by default) and for an allocation with the draw on' {
         Set-Inventory1089 -Environments @((New-Env1089 'e1'), (New-Env1089 'e2'), (New-Env1089 'e3')) -Agents @((New-Bot1089 'a' 'e1'), (New-Bot1089 'b' 'e2'), (New-Bot1089 'c' 'e3'))
@@ -187,23 +248,24 @@ Describe 'Test-MPAIGOV1089' {
         Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @()
         Mock Invoke-AIGovPowerPlatformGet { throw 'should not be called' }
         Test-MPAIGOV1089 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. No environment holds Copilot Studio agents, so none can draw Copilot Credits for them.' }
     }
     It 'skips as not authorized when the allocations return 401 or 403' {
         Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1')
         Mock Invoke-AIGovPowerPlatformGet { $null }
         Test-MPAIGOV1089 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch '\(401 or 403\)' }
     }
     It 'skips when the inventory is not visible' {
         Set-Inventory1089 -Environments @() -Agents @()
         Test-MPAIGOV1089 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't see the Power Platform inventory" }
     }
     It 'skips as partial in GCC when nothing is found' {
         Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1') -Cloud 'GCC'
         Mock Invoke-AIGovPowerPlatformGet { , @(New-Alloc 'e1' 10 $false) }
         Test-MPAIGOV1089 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: every environment that was checked is capped' -and $SkippedCustomReason -cmatch 'In GCC' }
     }
 }
 
@@ -243,6 +305,24 @@ Describe 'Test-MPAIGOV1090' {
         Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'P1') }
         Set-Azure1090 @{ 'resourceGroups/rg1/providers/Microsoft.Consumption/budgets' = @(New-Budget); 's1/providers/Microsoft.Consumption/budgets' = @() }
         Test-MPAIGOV1090 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. All 1 pay-as-you-go billing target(s) have an Azure budget that sends alerts.' }
+    }
+    It 'still fails when the budgets of another target cannot be read, and names them' {
+        Mock Invoke-MtGraphRequest { @((New-SpendPolicy 'P1'), (New-SpendPolicy 'P2' -Sub 's2' -Rg 'rg2')) }
+        Set-Azure1090 @{ 'resourceGroups/rg1/' = @(); 's1/providers/Microsoft.Consumption/budgets' = @(); 'resourceGroups/rg2/' = 'throw' }
+        Test-MPAIGOV1090 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -cmatch '^Found 1 of 2 pay-as-you-go billing target' -and $Result -cmatch "Couldn't read: budgets for subscription s2, resource group rg2" -and
+            $Result -cmatch '\| s1 \| rg1 \| Spending policy: P1 \| No Azure budget on the resource group or its subscription \|'
+        }
+    }
+    It 'does not count a budget whose only alert is turned off' {
+        $Budget = New-Budget
+        $Budget.properties.notifications.actual80.enabled = $false
+        Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'P1') }
+        Set-Azure1090 @{ 'resourceGroups/rg1/' = @($Budget); 's1/providers/Microsoft.Consumption/budgets' = @() }
+        Test-MPAIGOV1090 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch 'An Azure budget exists, but none sends an alert to anyone' }
     }
     It 'counts an unfiltered subscription budget, not a filtered one' {
         Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'P1') }
@@ -270,12 +350,13 @@ Describe 'Test-MPAIGOV1090' {
     It 'passes when there is no pay-as-you-go billing' {
         Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'Prepaid' -Billing 'prepaidCredits') }
         Test-MPAIGOV1090 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. No enabled pay-as-you-go Copilot or Power Platform billing was found, so no Azure budget is needed.' }
     }
     It 'skips as partial when budgets cannot be read and nothing else is wrong' {
         Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'P1') }
         Set-Azure1090 @{ 'resourceGroups/rg1/' = $null; 's1/providers/Microsoft.Consumption/budgets' = $null }
         Test-MPAIGOV1090 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'Cost Management Reader' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: 0 pay-as-you-go billing target\(s\) have an Azure budget with alerts' -and $SkippedCustomReason -match 'Cost Management Reader' }
     }
     It 'skips as partial when one source cannot be read' {
         Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'P1') }
@@ -288,7 +369,9 @@ Describe 'Test-MPAIGOV1090' {
         Mock Invoke-MtGraphRequest { throw '403 Forbidden' }
         Mock Invoke-AIGovPowerPlatformGet { $null }
         Test-MPAIGOV1090 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read pay-as-you-go billing from either source: " -and $Result -cmatch 'CopilotCostManagement-Policy\.Read\.All' -and $Result -cmatch 'Licensing\.BillingPolicies\.Read'
+        }
     }
     It 'lists a pay-as-you-go policy with no billing target as unread' {
         Mock Invoke-MtGraphRequest { @([pscustomobject]@{ id = 'p'; displayName = 'NoTarget'; status = 'enabled'; billingMethods = 'prepaidCredits,payAsYouGo'; billingInstrument = $null }) }

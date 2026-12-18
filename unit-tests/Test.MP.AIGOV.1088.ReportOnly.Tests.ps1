@@ -71,5 +71,6 @@ Describe 'Test-MPAIGOV1088 report-only counting (issue #159)' {
     It 'passes when every report row is active' {
         Set-RGraph -Skus @(New-RSku 2) -Rows @((New-RHidden 1 (RDay 1)), (New-RHidden 2 (RDay 5))) -Users @()
         Test-MPAIGOV1088 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. Every Copilot user in the usage report was active in the last 30 days\.' -and $Result -cmatch 'hides user names' }
     }
 }

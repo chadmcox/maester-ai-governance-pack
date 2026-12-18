@@ -27,7 +27,16 @@ Describe 'Test-MPAIGOV1027' {
     It 'passes for a populated, assigned security group' {
         Set-AIGovGraphRoute (Get-GroupRoutes ([pscustomobject]@{ id = 'g1'; displayName = 'Pilot'; groupTypes = @(); securityEnabled = $true }))
         Test-MPAIGOV1027 | Should -BeTrue
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -match 'Well done' -and $Result -ceq 'Well done. All 1 group(s) behind enabled spending policies are populated security groups without nesting.'
+        }
+    }
+
+    It 'passes when no enabled policy is group-scoped' {
+        Set-AIGovGraphRoute @(, @('^copilot/costManagement/spendingPolicies$', @((New-AIGovPolicy -Id 'all' -Name 'Everyone' -Kind 'all'), (New-AIGovPolicy -Id 'off' -Name 'Off' -Status 'disabled'))))
+        Test-MPAIGOV1027 | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No enabled, group-scoped Copilot spending policies were found in the tenant.' }
     }
 
     It 'flags a Microsoft 365 group, nesting and an empty group' {
@@ -79,7 +88,9 @@ Describe 'Test-MPAIGOV1027' {
             , @('assignedGroups$', 'throw:Service unavailable')
         )
         Test-MPAIGOV1027 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read the assigned groups for any enabled group-scoped spending policy."
+        }
     }
 
     It 'skips with NotAuthorized on a 403' {

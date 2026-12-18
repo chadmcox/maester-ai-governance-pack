@@ -41,7 +41,7 @@ Describe 'Test-MPAIGOV1011 tool annotations' {
     ) {
         Set-ToolRoute $Annotations
         Test-MPAIGOV1011 | Should -BeFalse
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Found 1 MCP tool' -and $Result -match $RowPattern }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'High' -and $Result -match 'Found 1 MCP tool' -and $Result -match $RowPattern }
     }
 
     It 'skips when the package detail cannot be read' {
@@ -50,6 +50,8 @@ Describe 'Test-MPAIGOV1011 tool annotations' {
             , @('^copilot/admin/catalog/packages/p1$', 'throw:503 Service Unavailable')
         )
         Test-MPAIGOV1011 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -cmatch '^Could not evaluate any of the 1 tenant-wide package\(s\)' -and $Result -cmatch 'detail read failed: 1'
+        }
     }
 }

@@ -25,13 +25,29 @@ Describe 'Test-MPAIGOV1033' {
         )
         Test-MPAIGOV1033 | Should -BeTrue
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $Result -match 'Well done' -and $Result -match 'Conn c1' -and $Result -notmatch 'Conn c2' -and $Result -match '1 draft or obsolete'
+            $Result -match 'Well done' -and $Result -match 'Conn c1' -and $Result -notmatch 'Conn c2' -and $Result -match '1 draft or obsolete' -and
+            $Result -cmatch '^Well done\. 1 Copilot connector\(s\) users can search, none with an issue\. 1 draft or obsolete connection\(s\) skipped\.'
         }
     }
 
     It 'passes when no connection is searchable' {
         Set-AIGovGraphRoute @( , @('^external/connections$', @((New-Connection 'c1' -State 'obsolete'))) )
         Test-MPAIGOV1033 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq 'Well done. No Copilot connector is searchable by users. 1 draft or obsolete connection(s) skipped.'
+        }
+    }
+
+    It 'fails Low when the only issue is a searchable connection with no description' {
+        Set-AIGovGraphRoute @(
+            , @('^external/connections$', @((New-Connection 'c1' -Description ' ')))
+            , @('^organization$', @([pscustomobject]@{ id = $script:TenantId }))
+        )
+        Test-MPAIGOV1033 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch '^Found 1 issue\(s\) across 1 Copilot connector\(s\) users can search\.' -and
+            $Result -cmatch '\| Conn c1 \| Low \| No description \|'
+        }
     }
 
     It 'flags a missing app and an outside app as Medium, and limitExceeded and no description as Low' {

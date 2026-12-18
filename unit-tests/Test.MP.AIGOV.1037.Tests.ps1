@@ -38,6 +38,9 @@ Describe 'Test-MPAIGOV1037' {
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { @(@{ Rows = 3 }) }
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } { @() }
         Test-MPAIGOV1037 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq "Well done. Defender's inventory has no published cloud agents that need a Microsoft Entra agent identity."
+        }
         Should -Invoke Invoke-MtGraphSecurityQuery -Times 1 -ParameterFilter {
             $Query -cmatch 'column_ifexists\("AgentName",\s*column_ifexists\("Name"' -and
             $Query -cmatch 'column_ifexists\("EntraAgentId",\s*column_ifexists\("EntraAgentID"' -and
@@ -119,7 +122,7 @@ Describe 'Test-MPAIGOV1037' {
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { throw 'Query timed out' }
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } { @() }
         Test-MPAIGOV1037 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -cmatch 'Query timed out' }
     }
 
     It 'skips NotAuthorized on 403' {

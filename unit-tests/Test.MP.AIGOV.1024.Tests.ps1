@@ -32,6 +32,7 @@ Describe 'Test-MPAIGOV1024' {
     It 'passes when there are no classic service principals' {
         Set-AIGovGraphRoute (Get-Routes @() @{} @{})
         Test-MPAIGOV1024 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. There are no classic Copilot Studio service principals in the tenant.' }
     }
 
     It 'flags no owner (Medium), stale (Low) and never signed in (Low)' {
@@ -49,6 +50,9 @@ Describe 'Test-MPAIGOV1024' {
         Set-AIGovGraphRoute (Get-Routes @((New-Sp 'off' -Enabled $false), (New-Sp 'new' -CreatedDaysAgo 10)) `
             @{ off = @([pscustomobject]@{ id = 'o' }); new = @([pscustomobject]@{ id = 'o' }) } @{})
         Test-MPAIGOV1024 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq 'Well done. All 2 classic Copilot Studio service principal(s) have an owner and have been used in the last 180 days.'
+        }
     }
 
     It 'skips as partial instead of saying agents were used when the sign-in report is forbidden (issue #78)' {
@@ -58,6 +62,15 @@ Describe 'Test-MPAIGOV1024' {
         Test-MPAIGOV1024 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and $SkippedCustomReason -match 'sign-in check was skipped'
+        }
+    }
+
+    It 'fails Low when the only finding is an owned service principal with no recent sign-in' {
+        Set-AIGovGraphRoute (Get-Routes @(New-Sp 's2') @{ s2 = @([pscustomobject]@{ id = 'o' }) } @{ s2 = @(New-Activity 'app-s2' 300) })
+        Test-MPAIGOV1024 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch '^Found 1 of 1 classic Copilot Studio service principal\(s\)' -and
+            $Result -cmatch '\| Classic s2 \(s2\) \| Low \| No sign-in for 180 days \(last '
         }
     }
 

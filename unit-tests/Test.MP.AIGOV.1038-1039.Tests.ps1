@@ -97,7 +97,9 @@ Describe 'Incomplete MCP metadata' {
         $Fingerprint = @{ ToolName = 'search'; ServerUrl = 'https://mcp.vendor.example'; Description = $CleanTool.description; InputSchema = ($CleanTool.inputSchema | ConvertTo-Json -Depth 20 | ConvertFrom-Json); Annotations = ($CleanTool.annotations | ConvertTo-Json | ConvertFrom-Json) } | Get-AIGovMcpToolFingerprint
         Test-MPAIGOV1038 -Baseline @(@{ PackageId = 'p1'; ToolName = 'search'; Fingerprint = $Fingerprint }) | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match '1 reachable package\(s\) list an MCP server but no tool definitions in the catalog \(Blocked MCP\)'
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match '1 reachable package\(s\) list an MCP server but no tool definitions in the catalog \(Blocked MCP\)' -and
+            $SkippedCustomReason -ceq ("Partial check: all 1 MCP tool(s) that could be read match the baseline, but 1 reachable package(s) list an MCP server but no tool " +
+                "definitions in the catalog (Blocked MCP), so their tools can't be compared with a baseline. This check doesn't connect to MCP servers.")
         }
     }
 
@@ -119,7 +121,9 @@ Describe 'Incomplete MCP metadata' {
     It 'does not pass clean descriptions when another reachable package has unavailable tools' {
         Test-MPAIGOV1039 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'tool definitions'
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'tool definitions' -and
+            $SkippedCustomReason -ceq ("Partial check: no findings in the 1 MCP tool(s) that could be read, but 1 reachable package(s) list an MCP server but no tool " +
+                "definitions in the catalog (Blocked MCP), so their descriptions and annotations can't be reviewed. This check doesn't connect to MCP servers.")
         }
     }
 
@@ -153,7 +157,11 @@ Describe 'Test-MPAIGOV1038' {
 
     It 'skips with current fingerprints when no baseline is set' {
         Test-MPAIGOV1038 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $Result -match '"ToolName":\s*"search"' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $Result -match '"ToolName":\s*"search"' -and
+            $SkippedCustomReason -ceq 'No MCP tool baseline is set. Review the tools, then add the approved entries to AIGOV.McpToolBaseline in maester-config.json.' -and
+            $Result -cmatch '^1 MCP tool\(s\) in 1 reachable package\(s\)\. Current fingerprints:'
+        }
     }
 
     It 'passes when the tool matches the baseline' {
@@ -178,7 +186,9 @@ Describe 'Test-MPAIGOV1038' {
         )
         Test-MPAIGOV1038 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'tool definitions'
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'tool definitions' -and
+            $SkippedCustomReason -ceq ("1 reachable package(s) list an MCP server but no tool definitions in the catalog (Vendor MCP), so their tools " +
+                "can't be compared with a baseline. This check doesn't connect to MCP servers.")
         }
     }
 
@@ -219,7 +229,9 @@ Describe 'Test-MPAIGOV1039' {
         )
         Test-MPAIGOV1039 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'tool definitions in the catalog \(Vendor MCP\)'
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'tool definitions in the catalog \(Vendor MCP\)' -and
+            $SkippedCustomReason -ceq ("1 reachable package(s) list an MCP server but no tool definitions in the catalog (Vendor MCP), so their " +
+                "descriptions and annotations can't be reviewed. This check doesn't connect to MCP servers.")
         }
     }
 
@@ -281,5 +293,54 @@ Describe 'Test-MPAIGOV1039' {
             , @('^copilot/admin/catalog/packages/p2$', 'throw:should not be read')
         )
         Test-MPAIGOV1039 | Should -Be $true
+    }
+}
+
+Describe 'MCP tool checks with unreadable packages' {
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        $script:Visible = $Catalog[1].Clone()
+        $script:Visible.isBlocked = $false
+        $script:CleanPrint = @{ ToolName = 'search'; ServerUrl = 'https://mcp.vendor.example'; Description = $CleanTool.description; InputSchema = ($CleanTool.inputSchema | ConvertTo-Json -Depth 20 | ConvertFrom-Json); Annotations = ($CleanTool.annotations | ConvertTo-Json | ConvertFrom-Json) } | Get-AIGovMcpToolFingerprint
+    }
+
+    It '<Fn> skips with Error when no package with an MCP server can be read' -ForEach @(
+        @{ Fn = 'Test-MPAIGOV1038' }
+        @{ Fn = 'Test-MPAIGOV1039' }
+    ) {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', $Catalog)
+            , @('^copilot/admin/catalog/packages/p1$', 'throw:503 Service unavailable')
+        )
+        & $Fn | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read or parse any of the 1 package(s) with an MCP server."
+        }
+    }
+
+    It 'MP.AIGOV.1038 skips as partial when the readable tools match but another package cannot be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @($Catalog[0], $script:Visible))
+            , @('^copilot/admin/catalog/packages/p1$', (New-McpPackageDetail @($CleanTool)))
+            , @('^copilot/admin/catalog/packages/p2$', 'throw:503 Service unavailable')
+        )
+        Test-MPAIGOV1038 -Baseline @(@{ PackageId = 'p1'; ToolName = 'search'; Fingerprint = $script:CleanPrint }) | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and
+            $SkippedCustomReason -ceq "Partial check: all 1 MCP tool(s) that could be read match the baseline, but 1 package(s) couldn't be read or parsed."
+        }
+    }
+
+    It 'MP.AIGOV.1039 skips as partial when the readable tools are clean but another package cannot be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @($Catalog[0], $script:Visible))
+            , @('^copilot/admin/catalog/packages/p1$', (New-McpPackageDetail @($CleanTool)))
+            , @('^copilot/admin/catalog/packages/p2$', 'throw:503 Service unavailable')
+        )
+        Test-MPAIGOV1039 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and
+            $SkippedCustomReason -ceq "Partial check: no findings in the 1 MCP tool(s) that could be read, but 1 package(s) couldn't be read or parsed."
+        }
     }
 }

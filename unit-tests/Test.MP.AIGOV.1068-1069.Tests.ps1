@@ -37,6 +37,7 @@ Describe 'Test-MPAIGOV1068' {
     It 'passes when no app has a bot' {
         Set-Catalog @(@{ id = 'a2'; displayName = 'Plain'; appDefinitions = @(New-Def) })
         Test-MPAIGOV1068 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. None of the 1 published app\(s\) in the organization catalog contain a bot\.' }
     }
     It 'ignores a bot that is not published' {
         Set-Catalog @(@{ id = 'a1'; displayName = 'Botty'; appDefinitions = @(New-Def -State 'rejected' -Bot @{ id = 'b1' }) })
@@ -45,7 +46,7 @@ Describe 'Test-MPAIGOV1068' {
     It 'skips when the catalog cannot be read' {
         Mock Invoke-MtGraphRequest { throw 'Forbidden 403' }
         Test-MPAIGOV1068 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Forbidden 403' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the Teams app catalog, which needs AppCatalog\.Read\.All\. Error: Forbidden 403$" }
     }
 }
 
@@ -63,10 +64,11 @@ Describe 'Test-MPAIGOV1069' {
     It 'passes for an empty catalog' {
         Set-Catalog @()
         Test-MPAIGOV1069 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. None of the 0 published app\(s\) in the organization catalog request application resource-specific permissions\.' }
     }
     It 'skips when the catalog cannot be read' {
         Mock Invoke-MtGraphRequest { throw '{"error":{"code":"BadRequest","message":"Parsing failed."}}' }
         Test-MPAIGOV1069 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Error: Parsing failed\.$' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't read the Teams app catalog" -and $SkippedCustomReason -cmatch 'Error: Parsing failed\.$' }
     }
 }
