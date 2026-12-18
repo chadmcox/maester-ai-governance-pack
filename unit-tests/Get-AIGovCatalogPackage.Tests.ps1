@@ -30,6 +30,28 @@ Describe 'Get-AIGovCatalogPackage' {
         { Get-AIGovCatalogPackage -Select 'id' } | Should -Throw '*403*'
     }
 
+    It 'throws when the main list cannot be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @($ToolOnly), 'AgentConnectors')
+            , @('^copilot/admin/catalog/packages$', 'throw:503 Service unavailable')
+        )
+        { Get-AIGovCatalogPackage -Select 'id' } | Should -Throw -ExpectedMessage '*503*'
+    }
+
+    It 'asks both lists for the same properties and filters the second to tool element types' {
+        Set-CatalogRoute -Tools @()
+        $null = Get-AIGovCatalogPackage -Select 'id', 'displayName'
+        Should -Invoke Invoke-MtGraphRequest -Times 2 -Exactly -ParameterFilter { $ApiVersion -eq 'v1.0' -and ($Select -join ',') -ceq 'id,displayName' }
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter { $Filter -ceq "elementTypes/any(e:e eq 'AgentConnectors' or e eq 'AgentSkills')" }
+    }
+
+    It 'skips null entries and keeps every package that has no id' {
+        Set-CatalogRoute -Tools @($null, @{ displayName = 'No id' })
+        $Packages = @(Get-AIGovCatalogPackage -Select 'id')
+        $Packages.Count | Should -Be 3
+        @($Packages | Where-Object { -not $_.id }).Count | Should -Be 1
+    }
+
     It 'lets MP.AIGOV.1007 flag a tool-only package' {
         Mock Add-MtTestResultDetail {}
         Set-CatalogRoute -Tools @($ToolOnly)

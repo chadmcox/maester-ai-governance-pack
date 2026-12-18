@@ -12,6 +12,30 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovUtcDate.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovPackageUserAccessible.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
+}
+
+Describe 'Get-AIGovSpendingPolicyKind' {
+    It 'recognizes the two documented types' {
+        $All = Get-AIGovSpendingPolicyKind -Policy ([pscustomobject]@{ '@odata.type' = '#microsoft.graph.allUsersSpendingPolicy'; displayName = 'Everyone' })
+        $All.Kind | Should -Be 'AllUsers'
+        $All.Documented | Should -BeTrue
+        $All.Label | Should -BeNullOrEmpty
+        (Get-AIGovSpendingPolicyKind -Policy ([pscustomobject]@{ '@odata.type' = '#microsoft.graph.selectedGroupsSpendingPolicy' })).Kind | Should -Be 'SelectedGroups'
+    }
+    It 'treats any other type as possibly resource-based and says why it is not judged' {
+        $Other = Get-AIGovSpendingPolicyKind -Policy ([pscustomobject]@{ '@odata.type' = '#microsoft.graph.someResourceSpendingPolicy'; id = 'r1'; displayName = 'Studio envs' })
+        $Other.Kind | Should -Be 'Other'
+        $Other.Type | Should -Be 'someResourceSpendingPolicy'
+        $Other.Documented | Should -BeFalse
+        $Other.Label | Should -Be "Studio envs (not judged: policy type someResourceSpendingPolicy isn't documented in the Graph API (possibly a Copilot Studio resource-based policy))"
+    }
+    It 'reports a policy with no @odata.type as untyped, named by its ID when it has no name' {
+        $None = Get-AIGovSpendingPolicyKind -Policy ([pscustomobject]@{ id = 'r2' })
+        $None.Kind | Should -Be 'Untyped'
+        $None.Documented | Should -BeFalse
+        $None.Label | Should -Match '^r2 \(not judged: the policy returned no @odata\.type'
+    }
 }
 
 Describe 'Test-AIGovUnclearName' {

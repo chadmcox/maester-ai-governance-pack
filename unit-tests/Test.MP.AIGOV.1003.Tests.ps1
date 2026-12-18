@@ -100,6 +100,8 @@ Describe 'Test-MPAIGOV1003' {
             , @('^copilot/admin/catalog/packages/p\d$', 'throw:429 Too Many Requests')
         )
         Test-MPAIGOV1003 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read the details of any of the 2 package(s)."
+        }
     }
 }

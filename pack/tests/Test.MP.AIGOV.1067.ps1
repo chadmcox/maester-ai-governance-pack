@@ -28,8 +28,8 @@ function Test-MPAIGOV1067 {
         ResourceType = 'Agent',
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:IA-4',
-        Service      = 'Azure',
-        Permission   = ('Graph:Role:AI Reader | Graph:Role:Global Reader', 'Graph:Scope:Application.Read.All'),
+        Service      = ('Graph', 'Azure'),
+        Permission   = ('Graph:Role:AI Reader | Graph:Role:Global Reader', 'Graph:Scope:Application.Read.All | Graph:Scope:Directory.Read.All'),
         Tag          = 'AIGOV.IdentityOwnership',
         Lifecycle    = 'Preview'
     )]

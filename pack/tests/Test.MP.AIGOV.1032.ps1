@@ -17,6 +17,9 @@ function Test-MPAIGOV1032 {
     All-users policies are out of scope here (MP.AIGOV.1025 reports them). A disabled account that holds a
     Teams Phone Resource Account service plan is a Teams resource account, which must stay disabled for
     sign-in: it isn't reported. A resource account without that license can't be told apart.
+    An enabled policy whose @odata.type the API doesn't document (possibly a Copilot Studio resource-based
+    policy) has no documented groups, isn't judged and is listed; when such policies are the only enabled
+    ones, the check skips as partial instead of passing.
     .PARAMETER InactiveDays
     Days without recorded sign-in activity before a member is reported. Successful activity is preferred;
     otherwise the latest attempt is used. Accounts with no history must also be older than this window.
@@ -71,10 +74,12 @@ function Test-MPAIGOV1032 {
 
     try {
         Write-Verbose 'Reading enabled, group-scoped Copilot spending policies.'
-        $Policies = @(
+        $Enabled = @(@(
             Invoke-MtGraphRequest -ApiVersion 'beta' -RelativeUri 'copilot/costManagement/spendingPolicies' `
                 -Select @('id', 'displayName', 'status')
-        ) | Where-Object { [string]$_.status -eq 'enabled' -and [string]$_.'@odata.type' -match '(?i)selectedGroupsSpendingPolicy$' }
+        ) | Where-Object { $_ -and [string]$_.status -eq 'enabled' })
+        $Policies = @($Enabled | Where-Object { [string]$_.'@odata.type' -match '(?i)selectedGroupsSpendingPolicy$' })
+        $NotJudged = @($Enabled | ForEach-Object { (Get-AIGovSpendingPolicyKind -Policy $_).Label } | Where-Object { $_ })
     } catch {
         $ErrorRecord = $_
     }
@@ -87,12 +92,21 @@ function Test-MPAIGOV1032 {
         return $null
     }
     $Policies = @($Policies)
+    $NotJudgedText = ''
+    if ($NotJudged.Count -gt 0) {
+        $NotJudgedText = "$($NotJudged.Count) enabled spending policy(ies) have no documented groups: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
     if ($Policies.Count -eq 0) {
-        Add-MtTestResultDetail -Result 'Well done. No enabled, group-scoped Copilot spending policies were found in the tenant.'
+        if ($NotJudged.Count -gt 0 -and $NotJudged.Count -eq $Enabled.Count) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no group-scoped spending policy was found, and the only enabled policies weren't judged. $NotJudgedText"
+            return $null
+        }
+        Add-MtTestResultDetail -Result ("Well done. No enabled, group-scoped Copilot spending policies were found in the tenant. $NotJudgedText").TrimEnd()
         return $true
     }
 
     $Notes = [System.Collections.Generic.List[string]]::new()
+    if ($NotJudgedText) { $Notes.Add($NotJudgedText) }
 
     # Copilot SKUs in this tenant.
     $CopilotSkuIds = @()
@@ -171,7 +185,7 @@ function Test-MPAIGOV1032 {
             Add-MtTestResultDetail -SkippedBecause Error -Result "Couldn't read the members of any spending-policy group ($($Unread.Count) item(s) failed)."
             return $null
         }
-        Add-MtTestResultDetail -Result 'Well done. The groups behind enabled spending policies have no user members.'
+        Add-MtTestResultDetail -Result ("Well done. The groups behind enabled spending policies have no user members. $NotJudgedText").TrimEnd()
         return $true
     }
 

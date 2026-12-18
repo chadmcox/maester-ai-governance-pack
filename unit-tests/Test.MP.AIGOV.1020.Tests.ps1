@@ -33,7 +33,10 @@ Describe 'Test-MPAIGOV1020' {
             , @('^copilot/admin/catalog/packages/p1$', [pscustomobject]@{ activeUsers = 0; lastUsedDateTime = $null })
         )
         Test-MPAIGOV1020 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'lastModifiedDateTime' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'lastModifiedDateTime' -and
+            $SkippedCustomReason -cmatch '^Partial check: nothing was found in what could be read, but not everything could be read\. 1 package\(s\) with no recent use returned no lastModifiedDateTime'
+        }
     }
 
 
@@ -54,6 +57,9 @@ Describe 'Test-MPAIGOV1020' {
             , @('^copilot/admin/catalog/packages/c$', (New-Detail -ModifiedDaysAgo 5))
         )
         Test-MPAIGOV1020 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq 'Well done. Every custom agent or tool people can reach (3) was used or changed in the last 180 days.'
+        }
     }
 
     It 'ignores Microsoft, blocked, available-to-no-one and App-kind packages without reading their details' {
@@ -65,6 +71,9 @@ Describe 'Test-MPAIGOV1020' {
         Test-MPAIGOV1020 | Should -BeTrue
         # Two list calls (unfiltered and tool types), no detail reads.
         Should -Invoke Invoke-MtGraphRequest -Times 2 -Exactly
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq 'Well done. There are no custom or external agents or tools that people can reach in the Copilot catalog to check.'
+        }
     }
 
     It 'does not call a package unused when it returns no usage data, and skips as partial' {
@@ -74,7 +83,8 @@ Describe 'Test-MPAIGOV1020' {
         )
         Test-MPAIGOV1020 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
-            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check.*return no usage data.*Agent tool name'
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check.*return no usage data.*Agent tool name' -and
+            $SkippedCustomReason -cmatch '^Partial check: no unused package was found, but not every package could be judged\.'
         }
     }
 
@@ -121,7 +131,7 @@ Describe 'Test-MPAIGOV1020' {
             , @('^copilot/admin/catalog/packages/p2$', 'throw:Service unavailable')
         )
         Test-MPAIGOV1020 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -ParameterFilter { $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read the details of any of the 1 custom package(s)." }
     }
 
     It 'skips with NotAuthorized on a 403' {

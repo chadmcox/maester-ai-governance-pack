@@ -40,8 +40,7 @@ function Test-MPAIGOV1016 {
     because a missing block isn't proof the server is anonymous, and an admin reviewing the observed-values list should be able to tell a deliberately anonymous MCP
     server from one whose manifest is missing or malformed. The result has a Tenant-wide column, using
     the same availableTo/deployedTo signal as MP.AIGOV.1007/1011; it doesn't change a finding's rating. Only the MCP server's scheme and host are ever reported -- never the full
-    mcpServerUrl, matching MP.AIGOV.1008. Reading this endpoint may require a Microsoft Agent 365
-    license depending on tenant.
+    mcpServerUrl, matching MP.AIGOV.1008. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
     .EXAMPLE
     Test-MPAIGOV1016
     .LINK

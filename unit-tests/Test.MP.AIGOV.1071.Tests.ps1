@@ -32,6 +32,7 @@ Describe 'Test-MPAIGOV1071' {
             -Identities @(@{ id = 'i1'; displayName = 'Off'; accountEnabled = $false }, @{ id = 'i2'; displayName = 'On'; accountEnabled = $true }) `
             -Extra @(, @('^servicePrincipals/i2/', @('throw:should not be read')))
         Test-MPAIGOV1071 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. No blocked package or disabled agent object keeps access (1 disabled agent object(s) checked).' }
     }
 
     It 'fails Low for a blocked package that is still available' {
@@ -78,7 +79,50 @@ Describe 'Test-MPAIGOV1071' {
     It 'skips NotAuthorized when nothing can be read' {
         Set-AIGovGraphRoute @(, @('.', 'throw:403 Forbidden'))
         Test-MPAIGOV1071 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read the Copilot package catalog \(403\)" }
+    }
+
+    It 'skips with an error when nothing can be read and a failure is not a 403' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/', 'throw:403 Forbidden')
+            , @('.', 'throw:500 Internal Server Error')
+        )
+        Test-MPAIGOV1071 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+    }
+
+    It 'still fails when one source cannot be read, and names it' {
+        Set-RetiredRoute -Packages @(@{ id = 'p1'; displayName = 'Old agent'; isBlocked = $true; availableTo = 'allowedForSome'; deployedTo = 'acquiredForSome' }) `
+            -Extra @(, @('agentUser', 'throw:403 Forbidden'))
+        Test-MPAIGOV1071 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch 'availableTo allowedForSome, deployedTo acquiredForSome' -and $Result -cmatch "Couldn't read: agent user list\. These aren't reflected in this result\.$"
+        }
+    }
+
+    It 'skips as partial when the access of a disabled identity cannot be read' {
+        Set-RetiredRoute -Identities @(@{ id = 'i1'; displayName = 'Old identity'; accountEnabled = $false }) `
+            -Extra @(, @('^servicePrincipals/i1/appRoleAssignments$', 'throw:503 Service Unavailable'))
+        Test-MPAIGOV1071 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Partial check: .*access of Old identity \(i1\)\.$" }
+    }
+
+    It 'skips as partial when blueprint credentials cannot be read for a disabled blueprint principal' {
+        Set-RetiredRoute -Principals @(@{ id = 'bp1'; displayName = 'Old blueprint'; appId = 'app1'; accountEnabled = $false }) `
+            -Extra @(, @('^applications/microsoft\.graph\.agentIdentityBlueprint$', 'throw:503 Service Unavailable'))
+        Test-MPAIGOV1071 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: .*blueprint credentials' }
+    }
+
+    It 'does not count an expired blueprint secret' {
+        $Past = [datetime]::UtcNow.AddDays(-10).ToString('o')
+        Set-RetiredRoute -Principals @(@{ id = 'bp1'; displayName = 'Old blueprint'; appId = 'app1'; accountEnabled = $false }) `
+            -Extra @(
+                , @('^applications/microsoft\.graph\.agentIdentityBlueprint$', @(@{ id = 'b1'; appId = 'app1'; passwordCredentials = @(@{ endDateTime = $Past }); keyCredentials = @() }))
+                , @('^applications/b1/federatedIdentityCredentials$', @())
+            )
+        Test-MPAIGOV1071 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. .*\(1 disabled agent object\(s\) checked\)' }
     }
 
     It 'skips as partial, not pass, when one source cannot be read' {

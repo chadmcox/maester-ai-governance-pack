@@ -13,6 +13,9 @@ BeforeAll {
     function New-Mcp([string]$Agent, [string]$Published, [string]$Endpoint, [string]$Approval = '') {
         [pscustomobject]@{ AgentId = [guid]::NewGuid().Guid; AgentName = $Agent; Platform = 'Copilot Studio'; PublishedStatus = $Published; McpName = 'server'; McpType = 'http'; Endpoint = $Endpoint; Approval = $Approval }
     }
+    function New-LocalMcp([string]$Agent, [string]$Name, [string]$Command) {
+        [pscustomobject]@{ AgentId = [guid]::NewGuid().Guid; AgentName = $Agent; Platform = 'LocalAgents'; PublishedStatus = ''; Origin = 'Local'; McpName = $Name; McpType = 'stdio'; Endpoint = $Command; Approval = '' }
+    }
 }
 
 Describe 'Test-MPAIGOV1052' {
@@ -52,7 +55,27 @@ Describe 'Test-MPAIGOV1052' {
     It 'skips when AgentsInfo is missing' {
         Mock Invoke-MtGraphSecurityQuery { throw "Failed to resolve table expression named 'AgentsInfo'" }
         Test-MPAIGOV1052 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^The AgentsInfo advanced hunting table isn't available" -and $SkippedCustomReason -cmatch 'Agent 365' }
+    }
+
+    It 'skips as not authorized on a 403' {
+        Mock Invoke-MtGraphSecurityQuery { throw 'Response status code does not indicate success: Forbidden (403)' }
+        Test-MPAIGOV1052 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch 'ThreatHunting\.Read\.All' }
+    }
+
+    It 'skips with Error when the risk query fails, without running the probe' {
+        Mock Invoke-MtGraphSecurityQuery { throw 'Query timed out' }
+        Test-MPAIGOV1052 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+        Should -Invoke Invoke-MtGraphSecurityQuery -Times 1 -Exactly
+    }
+
+    It 'skips when the risk data probe returns no row' {
+        Mock Invoke-MtGraphSecurityQuery { @() }
+        Test-MPAIGOV1052 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't confirm that AgentsInfo has risk indicator data" }
+        Should -Invoke Add-MtTestResultDetail -Times 0 -ParameterFilter { $Result -match 'Well done' }
     }
 
     It 'skips when no agent has risk indicator data, instead of saying Well done (issue #79)' {
@@ -84,6 +107,7 @@ Describe 'Test-MPAIGOV1052' {
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'AgentsWithRiskData' } { @() }
         Test-MPAIGOV1052 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Invoke-MtGraphSecurityQuery -Times 1 -Exactly -ParameterFilter { $Query -match 'AgentsWithRiskData' }
     }
 }
 
@@ -103,6 +127,26 @@ Describe 'Test-MPAIGOV1053' {
                 (New-Mcp 'Entra' 'Draft' '' 'always_allow')
             ) }
         Test-MPAIGOV1053 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. All 3 MCP server\(s\) Defender found' }
+    }
+
+    It 'skips as not authorized on a 403' {
+        Mock Invoke-MtGraphSecurityQuery { throw 'Response status code does not indicate success: Forbidden (403)' }
+        Test-MPAIGOV1053 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch 'ThreatHunting\.Read\.All' }
+    }
+
+    It 'skips when AgentsInfo is missing' {
+        Mock Invoke-MtGraphSecurityQuery { throw "Failed to resolve table expression named 'AgentsInfo'" }
+        Test-MPAIGOV1053 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^The AgentsInfo advanced hunting table isn't available" }
+    }
+
+    It 'skips with Error when the MCP query fails, without running the probe' {
+        Mock Invoke-MtGraphSecurityQuery { throw 'Query timed out' }
+        Test-MPAIGOV1053 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
+        Should -Invoke Invoke-MtGraphSecurityQuery -Times 1 -Exactly
     }
 
     It 'fails for plain HTTP, unlisted hosts and always_allow on a published agent, showing scheme and host only' {
@@ -157,11 +201,56 @@ Describe 'Test-MPAIGOV1053' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match $script:Reason }
     }
 
+    It 'reads local MCP servers from RawAgentInfo in the same query (issue #66)' {
+        Mock Invoke-MtGraphSecurityQuery { @() } -ParameterFilter { $Query -notmatch 'WithColumn' }
+        Mock Invoke-MtGraphSecurityQuery { [pscustomobject]@{ Agents = 1; LocalAgents = 1; WithColumn = 1 } } -ParameterFilter { $Query -match 'WithColumn' }
+        Test-MPAIGOV1053 | Should -Be $true
+        Should -Invoke Invoke-MtGraphSecurityQuery -Times 1 -ParameterFilter {
+            $Query -match 'localAgentMetadata\.localMcps' -and $Query -match 'Origin = "Local"' -and $Query -match 'union Local'
+        }
+    }
+
+    It 'fails Medium for a local MCP server not on the approved list, showing only the program name (issue #66)' {
+        Mock Invoke-MtGraphSecurityQuery { @(
+                (New-LocalMcp 'Claude Code' 'filesystem' 'C:\Tools\node.exe server.js --token=secret'),
+                (New-Mcp 'CLI' '' 'https://learn.microsoft.com/api/mcp')
+            ) }
+        Test-MPAIGOV1053 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -match 'Found 1 of 2' -and $Result -match 'local MCP server not on the approved list' -and
+            $Result -match '\(local\) node\.exe' -and $Result -notmatch 'secret' -and $Result -notmatch 'server\.js' -and
+            $Result -match 'AIGOV.ApprovedLocalMcpServers' -and $Result -notmatch 'no URL scheme'
+        }
+    }
+
+    It 'keeps a quoted program path with spaces whole and shows only its file name (issue #66)' {
+        Mock Invoke-MtGraphSecurityQuery { @((New-LocalMcp 'Copilot CLI' 'git' '"C:\Program Files\nodejs\npx.cmd" -y @scope/server-git')) }
+        Test-MPAIGOV1053 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '\(local\) npx\.cmd' -and $Result -notmatch 'server-git' }
+    }
+
+    It 'passes a local MCP server approved by name or by command, with wildcards (issue #66)' {
+        Mock Invoke-MtGraphSecurityQuery { @(
+                (New-LocalMcp 'Claude Code' 'filesystem' 'npx -y @modelcontextprotocol/server-filesystem'),
+                (New-LocalMcp 'Copilot CLI' 'github' 'docker run ghcr.io/github/github-mcp-server')
+            ) }
+        Test-MPAIGOV1053 | Should -Be $false
+        Test-MPAIGOV1053 -ApprovedLocalMcpServers 'filesystem', '*github-mcp-server*' | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Well done' }
+    }
+
+    It 'does not apply the HTTPS, host or approval rules to a local MCP server (issue #66)' {
+        Mock Invoke-MtGraphSecurityQuery { @((New-LocalMcp 'Claude Code' 'helper' 'python helper.py')) }
+        Test-MPAIGOV1053 -ApprovedLocalMcpServers 'helper' | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 0 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+    }
+
     It 'skips with Error when the MCP probe fails (issue #129)' {
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'WithColumn' } { throw 'Query timed out' }
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'WithColumn' } { @() }
         Test-MPAIGOV1053 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Invoke-MtGraphSecurityQuery -Times 1 -Exactly -ParameterFilter { $Query -match 'WithColumn' }
     }
 }
 
@@ -209,7 +298,42 @@ Describe 'Test-MPAIGOV1054' {
     It 'skips as not authorized on 403' {
         Mock Invoke-MtAzureRequest { $null }
         Test-MPAIGOV1054 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch '\(401 or 403\)' }
+    }
+
+    It 'skips as not authorized when only the diagnostic settings are denied' {
+        Mock Invoke-MtAzureRequest {
+            if ($RelativeUri -match 'Categories') { return $script:Categories }
+            $null
+        }
+        Test-MPAIGOV1054 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+    }
+
+    It 'skips with the error when Azure returns an error instead of a list' {
+        Mock Invoke-MtAzureRequest { @{ error = @{ code = 'InternalServerError'; message = 'Boom' } } }
+        Test-MPAIGOV1054 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -ceq "Couldn't read the Microsoft Entra diagnostic settings." -and $null -ne $SkippedError
+        }
+    }
+
+    It 'passes when allLogs goes to a destination' {
+        Mock Invoke-MtAzureRequest {
+            if ($RelativeUri -match 'Categories') { return $script:Categories }
+            @{ value = @(@{ properties = @{ storageAccountId = 's'; logs = @(@{ categoryGroup = 'allLogs'; enabled = $true }) } }) }
+        }
+        Test-MPAIGOV1054 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\.' -and $Result -cmatch '\| RiskyAgents \| Exported \|' -and $Result -cmatch '\| AgentRiskEvents \| Exported \|' }
+    }
+
+    It 'fails Medium for both categories when the only setting has no destination' {
+        Mock Invoke-MtAzureRequest {
+            if ($RelativeUri -match 'Categories') { return $script:Categories }
+            @{ value = @(@{ properties = @{ logs = @(@{ category = 'RiskyAgents'; enabled = $true }, @{ category = 'AgentRiskEvents'; enabled = $true }) } }) }
+        }
+        Test-MPAIGOV1054 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '^2 agent log categories are not exported' }
     }
 }
 
@@ -259,6 +383,28 @@ Describe 'Test-MPAIGOV1055' {
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -match 'summarize Rows' } { @([pscustomobject]@{ Rows = 2 }) }
         Mock Invoke-MtGraphSecurityQuery -ParameterFilter { $Query -notmatch 'summarize Rows' } { @() }
         Test-MPAIGOV1055 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Defender reports no local AI agents still on devices.' }
+    }
+
+    It 'passes when every local agent asks before acting and runs in a trusted process' {
+        Mock Invoke-MtGraphSecurityQuery { @(
+                [pscustomobject]@{ Agent = 'Copilot CLI'; AutoApprove = 'false'; TrustedProcess = 'true' },
+                [pscustomobject]@{ Agent = 'Claude Code'; AutoApprove = 'false'; TrustedProcess = 'true' }
+            ) }
+        Test-MPAIGOV1055 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. None of the 2 local AI agent\(s\)' -and $Result -cnotmatch "didn't report" }
+    }
+
+    It 'skips as not authorized on a 403' {
+        Mock Invoke-MtGraphSecurityQuery { throw 'Response status code does not indicate success: Forbidden (403)' }
+        Test-MPAIGOV1055 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch 'ThreatHunting\.Read\.All' }
+    }
+
+    It 'skips when AgentsInfo is missing' {
+        Mock Invoke-MtGraphSecurityQuery { throw "Failed to resolve table expression named 'AgentsInfo'" }
+        Test-MPAIGOV1055 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^The AgentsInfo advanced hunting table isn't available" -and $SkippedCustomReason -cmatch 'Plan 2' }
     }
 
     It 'skips when AgentsInfo has no local agent record (issue #129)' {

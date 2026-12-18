@@ -145,6 +145,30 @@ Describe 'Get-AIGovPolicyCoverage' {
         $Row.ReadError | Should -Match "couldn't read initiative.*set1"
     }
 
+    It 'reports a read error when an initiative comes back as an error body' {
+        $Assignment = @{ name = 'Initiative'; properties = @{ policyDefinitionId = '/providers/Microsoft.Authorization/policySetDefinitions/set1'; scope = '/subscriptions/s1'; enforcementMode = 'Default'; notScopes = @() } }
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @($Assignment) }; '/policySetDefinitions/' = @{ error = @{ code = 'AuthorizationFailed' } } }
+        $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+        $Row.Covered | Should -Be $false
+        $Row.ReadError | Should -MatchExactly "^couldn't read initiative\(s\): set1$"
+    }
+
+    It 'ignores an unreadable initiative when a direct assignment covers the account' {
+        $Initiative = @{ name = 'Initiative'; properties = @{ policyDefinitionId = '/providers/Microsoft.Authorization/policySetDefinitions/set1'; scope = '/subscriptions/s1'; enforcementMode = 'Default'; notScopes = @() } }
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @($Initiative, (New-Assignment 'Agent kinds' $Wanted)) }; '/policySetDefinitions/' = 'throw' }
+        $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+        $Row.Covered | Should -Be $true
+        $Row.Assignments | Should -Be 'Agent kinds (default effect)'
+        $Row.ReadError | Should -BeNullOrEmpty
+    }
+
+    It 'shows the effect from an override that has no selectors' {
+        Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Agent kinds' $Wanted @{ parameters = @{ effect = @{ value = 'Deny' } }; overrides = @(@{ kind = 'policyEffect'; value = 'Audit' }) })) } }
+        $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))
+        $Row.Covered | Should -Be $true
+        $Row.Assignments | Should -Be 'Agent kinds (Audit)'
+    }
+
     It 'does not count an assignment whose override disables the effect (issue #132)' {
         Set-AzureRoute @{ '/policyAssignments$' = @{ value = @((New-Assignment 'Off' $Wanted @{ overrides = @(@{ kind = 'policyEffect'; value = 'disabled' }) })) } }
         $Row = Get-AIGovPolicyCoverage -DefinitionId $Wanted -Account @((New-Account 'a1'))

@@ -37,6 +37,7 @@ function Test-MPAIGOV1091 {
         ResourceType = 'Policy',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SI-12',
+        Permission   = 'SecurityCompliance:Role:View-Only Retention Management',
         Service      = 'SecurityCompliance',
         Tag          = 'AIGOV.ComplianceAudit',
         Lifecycle    = 'Preview'

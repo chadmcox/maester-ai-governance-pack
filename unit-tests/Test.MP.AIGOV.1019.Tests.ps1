@@ -14,7 +14,7 @@ Describe 'Test-MPAIGOV1019' {
         $result = Test-MPAIGOV1019
 
         $result | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq $null }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq $null -and $Result -ceq 'Well done. No agent identities were found in the tenant.' }
     }
 
     It 'passes when agent identities exist but none has a user-consented grant' {
@@ -26,6 +26,9 @@ Describe 'Test-MPAIGOV1019' {
         $result = Test-MPAIGOV1019
 
         $result | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq 'Well done. No agent identity has a user-consented (non-admin) delegated permission (1 agent identity(ies) checked).'
+        }
     }
 
     It 'reports Medium when an agent has a user-consented grant with only ordinary scopes' {

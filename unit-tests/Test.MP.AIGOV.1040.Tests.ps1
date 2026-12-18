@@ -16,12 +16,18 @@ Describe 'Test-MPAIGOV1040' {
                     @{ displayName = 'Highly Confidential'; isEnabled = $true; applicableTo = 'email,file'; sublabels = @(@{ displayName = 'All Employees'; isEnabled = $true; applicableTo = 'file' }) }
                 )))
         Test-MPAIGOV1040 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -ceq 'Well done. 1 of 4 enabled label(s) apply to sites or groups, and every label name is unique.'
+        }
     }
 
     It 'fails Medium when no label applies to sites or groups' {
         Set-AIGovGraphRoute @(, @('sensitivityLabels', @(@{ displayName = 'General'; isEnabled = $true; applicableTo = 'email,teamwork,file' })))
         Test-MPAIGOV1040 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'applies to sites or groups' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -match 'applies to sites or groups' -and
+            $Result -cmatch '^None of the 1 enabled label\(s\) applies to sites or groups\.' -and $Result -cmatch 'no label reports isDefault'
+        }
     }
 
     It 'fails Low on a duplicate name only' {

@@ -1,8 +1,13 @@
 # Phase 0 notes — Maester AI-governance pack
 
 Historical research, not the current installation guide. The installable content now lives in `pack/`:
-use `Install-MtPack chadmcox/maester-ai-governance-pack/pack`. See the [README](../README.md) for current
-validation commands and [how checks work](how-checks-work.md) for current behavior.
+see the [README](../README.md) for how to install it, current validation commands, and
+[how checks work](how-checks-work.md) for current behavior.
+
+Later findings replaced some notes below. Microsoft Learn now says the package catalog API requires a Microsoft
+Agent 365 license ([details](how-checks-work.md#copilot-package-catalog-license)). The spending policy reads use the
+`CopilotCostManagement-*` permissions listed in [`catalog.csv`](../catalog.csv), and Learn now lists application
+permissions for them.
 
 All claims below are verified against `maester365/maester` at commit
 `616559854634e5150dbde69850c4224191635bb1` (shallow clone, main branch) unless an

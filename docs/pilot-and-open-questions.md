@@ -4,15 +4,17 @@
 > about it is the original plan.
 
 The pilot and build-order sections are historical decisions, not the current pack scope. The pack now contains
-82 Preview checks, including billing, MCP and non-Graph checks. Use the [README](../README.md) and
+many more Preview checks, including billing, MCP and non-Graph checks; the README lists them. Use the [README](../README.md) and
 [check details](how-checks-work.md) for current behavior; the [open-items table](#open-items-dec-4-2026)
 records remaining live questions. Offline unit tests do not close those questions.
+
+## Original plan (historical, Nov 2026)
 
 Revision 2 — approved for Phase 2 with the fixes below applied. Renumbered to
 `MP.AIGOV.1001`–`1007` (contiguous; nothing has shipped, so no gap-numbering is
 preserved from the prior draft).
 
-## Recommended pilot: 7 Gap findings, Graph-only (no Dataverse/Defender/billing)
+## Recommended pilot (historical): 7 Gap findings, Graph-only (no Dataverse/Defender/billing)
 
 Five of these (`.1001`, `.1002`, `.1003`, `.1006`, `.1007`) read the Package
 Management API (`GET /copilot/admin/catalog/packages`), which is Graph v1.0 and
@@ -50,7 +52,7 @@ pack-local `Get-AIGovSkippedReason` helper, mirroring `Get-MtAIAgentSkippedReaso
 except where `NotAuthorized` is the more precise built-in skip reason (the five
 package-API-dependent items above).
 
-## Phase 2 build order
+## Phase 2 build order (historical)
 
 **Build and validate now** (Graph only, no Agent 365 dependency):
 - `MP.AIGOV.1004` (sponsors/owners — agent identities, blueprints, blueprint principals)
@@ -172,4 +174,4 @@ written (four Covered rows for MT.1208, zero-sponsor-only scope for MT.1205).
 | Usage of tool packages (`MP.AIGOV.1020`) | **Seen live Dec 4, 2026**: 4 of 4 organization-published packages with tools or skills and no agent returned no `activeUsers` or `lastUsedDateTime` | Pack 0.21.0 doesn't judge them. Unknown whether Microsoft reports tool usage anywhere else |
 | Tenant-wide skill exposure (`MP.AIGOV.1012`) | Live Dec 4, 2026: 70 flagged skills came from 10 packages | Closed in pack 0.21.0: one row per package |
 | Package `version` (`MP.AIGOV.1073`) | Microsoft says it's "Not updatable after creation". Unknown whether a published update changes it | Publish an update to a test agent and compare `version` before and after |
-| Package [`owners`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/packageaccessentity) (departed-owner check, not built) | **Partly answered live Dec 4, 2026** (one test tenant): filled on 3 of 3 `shared` packages and empty on 5 of 5 `lob` packages, the same in `v1.0` and `beta` detail. Unknown whether it stays correct after ownership moves | A check is possible for `shared` packages only: fail when no listed owner is an enabled user. It couldn't judge `lob` packages |
+| Package [`owners`](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/packageaccessentity) (departed-owner check, built later as `MP.AIGOV.1087`) | **Partly answered live Dec 4, 2026** (one test tenant): filled on 3 of 3 `shared` packages and empty on 5 of 5 `lob` packages, the same in `v1.0` and `beta` detail. Unknown whether it stays correct after ownership moves | A check is possible for `shared` packages only: fail when no listed owner is an enabled user. It couldn't judge `lob` packages. Built in pack 0.24.0 as [`MP.AIGOV.1087`](how-checks-work.md#mp-aigov-1087). Since Dec 18, 2026 an empty owners list fails only on `custom` and `shared` packages; `lob` packages with no owners listed are named, not judged. Not yet validated live |

@@ -1,8 +1,8 @@
 function Test-MPAIGOV1094 {
     <#
     .SYNOPSIS
-    Finds Copilot spending policies that have sprawled, have generic names, are pilots past their end date, or
-    mix agent and developer services with productivity services.
+    Finds Copilot spending policies that have sprawled, have generic names, are pilots past their end date, mix
+    agent and developer services with productivity services, or govern a service you haven't approved.
     .DESCRIPTION
     Reads every spendingPolicy (beta Cost Management API, displayName, status and createdDateTime) and, for
     enabled policies, its serviceSettings. A small set of standard, well-named tiers is easier to govern,
@@ -10,6 +10,11 @@ function Test-MPAIGOV1094 {
       - Medium: an enabled policy governs a service in SeparateServices (default `code`) together with any
                 other service. Agent and developer services should be in their own policy, so their cost can
                 be tracked and capped on its own.
+      - Medium: an enabled policy governs a service that matches no entry in ApprovedServices (default
+                `cowork`, `workIQ` and `code`; wildcards allowed; empty turns the rule off). With Auto-apply
+                new services on, which is the default, Microsoft adds newly supported services and agents to
+                the policy, so users can reach and spend on them before anyone reviews them. The toggle itself
+                has no read API; this rule finds its effect.
       - Low:    there are more than MaxPolicies policies (default 15). Consolidate them into tiers.
       - Low:    a policy has a generic or placeholder name (the shared unclear-name rule plus
                 AIGOV.PlaceholderNamePatterns), or, when AIGOV.SpendingPolicyNamePatterns is set, a name that
@@ -19,6 +24,14 @@ function Test-MPAIGOV1094 {
     Microsoft allows only letters, digits and spaces in a policy name (10 to 64 characters), so a convention
     such as "Cowork Standard 20K Finance" works and one with dashes doesn't. A policy whose services or
     creation date can't be read leaves the check partial: it never passes on data it couldn't read.
+
+    Every rule applies to any policy type when the property it needs is returned. Copilot Studio isn't
+    governed through a serviceId in an identity-based policy: Microsoft governs it with resource-based
+    policies for environments or agents, which keep it apart from productivity policies by design. A policy
+    whose @odata.type the API doesn't document (possibly such a resource-based policy) and that returns no
+    enabled service, no creation date or no name isn't failed or read as partial for that: the rule is
+    listed as not judged for it. When such policies are the only ones and nothing is found, the check skips
+    as partial.
     .PARAMETER MaxPolicies
     The most spending policies before the tenant is asked to consolidate them.
     .PARAMETER NamePatterns
@@ -29,12 +42,16 @@ function Test-MPAIGOV1094 {
     Days a pilot policy may stay enabled. 0 turns the rule off.
     .PARAMETER SeparateServices
     Spending-policy service IDs that should be governed in a policy of their own.
+    .PARAMETER ApprovedServices
+    Spending-policy service IDs you've reviewed and allow in a policy. Wildcards allowed. Empty turns the rule off.
     .EXAMPLE
     Test-MPAIGOV1094
     .LINK
     https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicy
     .LINK
     https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits
+    .LINK
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicyservicesetting
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1094',
@@ -66,7 +83,10 @@ function Test-MPAIGOV1094 {
         [int] $MaxPilotDays = 90,
 
         [MaesterParameter(Setting = 'AIGOV.SeparateSpendingServices')]
-        [string[]] $SeparateServices = @('code')
+        [string[]] $SeparateServices = @('code'),
+
+        [MaesterParameter(Setting = 'AIGOV.ApprovedSpendingServices')]
+        [string[]] $ApprovedServices = @('cowork', 'workIQ', 'code')
     )
 
     try {
@@ -95,6 +115,7 @@ function Test-MPAIGOV1094 {
     $NamePatterns = @($NamePatterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $PlaceholderPatterns = @($PlaceholderPatterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $SeparateServices = @($SeparateServices | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $ApprovedServices = @($ApprovedServices | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $PilotPattern = '(?i)\b(pilot|trial|poc|proof of concept)\b'
     $PilotCutoff = [datetime]::UtcNow.AddDays(-$MaxPilotDays)
 
@@ -110,11 +131,17 @@ function Test-MPAIGOV1094 {
     }
 
     $Enabled = 0
+    $Documented = 0
+    $NotJudged = [System.Collections.Generic.List[string]]::new()
     foreach ($Policy in $Policies) {
         $Name = [string]$Policy.displayName
         $Shown = if ([string]::IsNullOrWhiteSpace($Name)) { [string]$Policy.id } else { $Name }
+        $Kind = Get-AIGovSpendingPolicyKind -Policy $Policy
+        if ($Kind.Documented) { $Documented++ }
 
-        if ((Test-AIGovUnclearName -Name $Name) -or @($PlaceholderPatterns | Where-Object { $Name -match $_ }).Count -gt 0) {
+        if (-not $Kind.Documented -and [string]::IsNullOrWhiteSpace($Name)) {
+            $NotJudged.Add("$Shown name (not judged: $($Kind.NotJudged))")
+        } elseif ((Test-AIGovUnclearName -Name $Name) -or @($PlaceholderPatterns | Where-Object { $Name -match $_ }).Count -gt 0) {
             $Findings.Add([pscustomobject]@{ Policy = $Shown; Severity = 'Low'; Check = 'Generic or placeholder name'; Fix = $NameFix })
         } elseif ($NamePatterns.Count -gt 0 -and @($NamePatterns | Where-Object { $Name -match $_ }).Count -eq 0) {
             $Findings.Add([pscustomobject]@{ Policy = $Shown; Severity = 'Low'; Check = 'Name does not follow the naming convention in AIGOV.SpendingPolicyNamePatterns'; Fix = $NameFix })
@@ -125,7 +152,9 @@ function Test-MPAIGOV1094 {
 
         if ($MaxPilotDays -gt 0 -and $Name -match $PilotPattern) {
             $Created = ConvertTo-AIGovUtcDate -Value $Policy.createdDateTime
-            if ($null -eq $Created) {
+            if ($null -eq $Created -and -not $Kind.Documented) {
+                $NotJudged.Add("$Shown created date (not judged: $($Kind.NotJudged))")
+            } elseif ($null -eq $Created) {
                 $Unread.Add("$Shown (created date)")
             } elseif ($Created -lt $PilotCutoff) {
                 $Findings.Add([pscustomobject]@{
@@ -135,7 +164,7 @@ function Test-MPAIGOV1094 {
             }
         }
 
-        if ($SeparateServices.Count -eq 0) { continue }
+        if ($SeparateServices.Count -eq 0 -and $ApprovedServices.Count -eq 0) { continue }
         try {
             $Services = @(
                 Invoke-MtGraphRequest -ApiVersion 'beta' -RelativeUri "copilot/costManagement/spendingPolicies/$($Policy.id)/serviceSettings" |
@@ -143,14 +172,25 @@ function Test-MPAIGOV1094 {
             )
         } catch {
             Write-Verbose "Couldn't read serviceSettings for spending policy $($Policy.id): $($_.Exception.Message)"
-            $Unread.Add("$Shown (services)")
+            if ($Kind.Documented) { $Unread.Add("$Shown (services)") } else { $NotJudged.Add("$Shown services (not judged: $($Kind.NotJudged))") }
             continue
         }
         # Learn says at least one service must stay enabled, so none returned means the read was incomplete.
+        # That is documented for the identity-based types only; a resource-based policy may have no services.
         if ($Services.Count -eq 0) {
-            $Unread.Add("$Shown (services)")
+            if ($Kind.Documented) { $Unread.Add("$Shown (services)") } else { $NotJudged.Add("$Shown services (not judged: $($Kind.NotJudged))") }
             continue
         }
+        if ($ApprovedServices.Count -gt 0) {
+            $Unapproved = @($Services | Where-Object { -not (Test-AIGovApproved -Value $_ -Approved $ApprovedServices) } | Sort-Object -Unique)
+            if ($Unapproved.Count -gt 0) {
+                $Findings.Add([pscustomobject]@{
+                        Policy = $Shown; Severity = 'Medium'; Check = "Governs service(s) not on the approved list: $($Unapproved -join ', ')"
+                        Fix    = 'Review each service. Add the ones you approve to AIGOV.ApprovedSpendingServices; turn the rest off in the policy. Turn off Auto-apply new services on policies whose services should be reviewed first.'
+                    })
+            }
+        }
+        if ($SeparateServices.Count -eq 0) { continue }
         $Separate = @($Services | Where-Object { $SeparateServices -contains $_ } | Sort-Object -Unique)
         $Others = @($Services | Where-Object { $SeparateServices -notcontains $_ } | Sort-Object -Unique)
         if ($Separate.Count -gt 0 -and $Others.Count -gt 0) {
@@ -165,16 +205,19 @@ function Test-MPAIGOV1094 {
     if ($Unread.Count -gt 0) {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
+    if ($NotJudged.Count -gt 0) {
+        $UnreadText += " $($NotJudged.Count) rule(s) weren't judged for policies of an undocumented type: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
     $Summary = " $($Policies.Count) policy(ies), $Enabled enabled; limit $MaxPolicies."
 
-    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
-        # A check never passes on data it couldn't read.
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or ($NotJudged.Count -gt 0 -and $Documented -eq 0))) {
+        # A check never passes on data it couldn't read, or on policies it couldn't judge when that's all there is.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$Summary$UnreadText"
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. Spending policies are few, clearly named, have no overdue pilots and keep agent and developer services separate.$Summary"
+        Add-MtTestResultDetail -Result "Well done. Spending policies are few, clearly named, have no overdue pilots, keep agent and developer services separate and govern only approved services.$Summary$UnreadText"
         return $true
     }
 

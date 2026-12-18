@@ -31,7 +31,7 @@ Describe 'Test-MPAIGOV1085' {
     It 'passes when no agent identity exists' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @()))
         Test-MPAIGOV1085 | Should -Be $true
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No agent identities' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'No agent identities were found.' }
     }
 
     It 'fails Medium for a non-compliant identity that is still enabled, and lists only that one' {
@@ -78,12 +78,12 @@ Describe 'Test-MPAIGOV1085' {
     It 'skips as not authorized on a 403' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', 'throw:403 Forbidden'))
         Test-MPAIGOV1085 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch 'AgentIdentity\.Read\.All' }
     }
 
     It 'skips with an error on any other failure' {
         Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', 'throw:500 Internal Server Error'))
         Test-MPAIGOV1085 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $null -ne $SkippedError }
     }
 }

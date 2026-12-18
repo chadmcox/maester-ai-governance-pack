@@ -66,7 +66,9 @@ Describe 'Test-MPAIGOV1021' {
             , @('^copilot/admin/catalog/packages/p1$', [pscustomobject]@{ id = 'p1' })
         )
         Test-MPAIGOV1021 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read the details of any of the 1 agent or tool package(s)."
+        }
     }
 
     It 'does not read blocked packages (issue #94)' {
@@ -90,7 +92,23 @@ Describe 'Test-MPAIGOV1021' {
             , @('^copilot/admin/catalog/packages/p1$', 'throw:Service unavailable')
         )
         Test-MPAIGOV1021 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read the details of any of the 1 agent or tool package(s)."
+        }
+    }
+
+    It 'fails Low when the only problem is a group with no description' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', $script:Catalog)
+            , @('^copilot/admin/catalog/packages/p1$', (New-Audience @('g1')))
+            , @('^groups/g1/owners$', @([pscustomobject]@{ id = 'o1' }, [pscustomobject]@{ id = 'o2' }))
+            , @('^groups/g1$', [pscustomobject]@{ id = 'g1'; displayName = 'Finance'; description = ' ' })
+        )
+        Test-MPAIGOV1021 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch '^Found 1 problem\(s\) with groups' -and
+            $Result -cmatch '\| Finance \(g1\) \| Expense Agent \| Low \| No description \|' -and $Result -cnotmatch 'owner\(s\) \|'
+        }
     }
 
     It 'skips as a partial check when a group read is denied and nothing was found (issue #75)' {

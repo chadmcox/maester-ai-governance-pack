@@ -11,6 +11,10 @@ function Test-MPAIGOV1014 {
     one accountable for its membership, or no recorded reason for its existence, is itself a
     governance gap, independent of the policy's own settings. Live run found all 8 distinct groups
     backing policies in the test tenant had zero owners.
+
+    Only group-scoped policies have groups. An enabled policy whose @odata.type the API doesn't document
+    (possibly a Copilot Studio resource-based policy) isn't judged and is listed; when such policies are the
+    only enabled ones, the check skips as partial instead of passing.
     .EXAMPLE
     Test-MPAIGOV1014
     .EXAMPLE
@@ -42,10 +46,13 @@ function Test-MPAIGOV1014 {
 
     try {
         Write-Verbose 'Reading enabled, group-scoped Copilot spending policies.'
-        $Policies = @(
+        $Enabled = @(@(
             Invoke-MtGraphRequest -ApiVersion 'beta' -RelativeUri 'copilot/costManagement/spendingPolicies' `
                 -Select @('id', 'displayName', 'status')
-        ) | Where-Object { [string]$_.status -eq 'enabled' -and [string]$_.'@odata.type' -match '(?i)selectedGroupsSpendingPolicy$' }
+        ) | Where-Object { $_ -and [string]$_.status -eq 'enabled' })
+        $Policies = @($Enabled | Where-Object { [string]$_.'@odata.type' -match '(?i)selectedGroupsSpendingPolicy$' })
+        $NotJudged = @($Enabled | ForEach-Object { (Get-AIGovSpendingPolicyKind -Policy $_).Label } | Where-Object { $_ })
+        $Documented = $Enabled.Count - $NotJudged.Count
 
         $GroupToPolicies = @{}
         foreach ($Policy in $Policies) {
@@ -81,9 +88,18 @@ function Test-MPAIGOV1014 {
         return $null
     }
 
+    $NotJudgedText = ''
+    if ($NotJudged.Count -gt 0) {
+        $NotJudgedText = " $($NotJudged.Count) enabled spending policy(ies) have no documented groups: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
+
     if ($GroupToPolicies.Count -eq 0) {
+        if ($NotJudged.Count -gt 0 -and $Documented -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no group-scoped spending policy was found, and the only enabled policies weren't judged.$NotJudgedText"
+            return $null
+        }
         Add-MtTestResultDetail -Result (
-            'Well done. No group-scoped Copilot spending policies were found in the tenant.'
+            "Well done. No group-scoped Copilot spending policies were found in the tenant.$NotJudgedText"
         )
         return $true
     }
@@ -121,12 +137,12 @@ function Test-MPAIGOV1014 {
 
     if ($Flagged.Count -eq 0) {
         Add-MtTestResultDetail -Result (
-            "Well done. Every group backing a spending policy has at least $MinOwnerCount owner(s) and a description."
+            "Well done. Every group backing a spending policy has at least $MinOwnerCount owner(s) and a description.$NotJudgedText"
         )
         return $true
     }
 
-    $Result = "Found $($Flagged.Count) group(s) backing a spending policy with fewer than $MinOwnerCount owner(s) or no description."
+    $Result = "Found $($Flagged.Count) group(s) backing a spending policy with fewer than $MinOwnerCount owner(s) or no description.$NotJudgedText"
     $Result += "`n`n| Group ID | Display name | Owner count | Has description | Policies |"
     $Result += "`n| --- | --- | --- | --- | --- |"
     foreach ($Item in $Flagged) {

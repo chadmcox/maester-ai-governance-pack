@@ -11,7 +11,25 @@ repo root. [`unit-tests/`](unit-tests/) holds this repo's own Pester unit tests 
 the installed pack -- see the comment in
 [`.github/workflows/test-pack.yml`](.github/workflows/test-pack.yml) for why.
 
-Requires PowerShell 7.4 or later and Maester 3.0 or later. All 90 checks are Preview. After installing and
+**Getting the current version.** That command installs the newest
+[GitHub release](https://github.com/chadmcox/maester-ai-governance-pack/releases) that is past Maester's cooldown,
+not `main`. The version on `main` is the `Version` in [`pack/maester-pack.json`](pack/maester-pack.json). When the
+newest release has a lower version, no release has been published yet for the current checks and fixes. On
+Dec 18, 2026 the newest release was `v0.23.2`, several versions behind `main` (issue #39). Until a matching release
+is published, install `main` from a local copy. Maester can install a pack from a local folder and treats it like a
+private pack:
+
+```powershell
+git clone https://github.com/chadmcox/maester-ai-governance-pack.git
+Install-MtPack ./maester-ai-governance-pack/pack
+```
+
+After a matching release is published, install from GitHub again with the first command. A release that is newer
+than the cooldown (72 hours by default) needs `-IncludeRecent`.
+
+Requires PowerShell 7.4 or later and Maester 3.0.0 or later. The stable 3.0.0 module exports `Install-MtPack`,
+`Update-MtPack` and `Test-MtPack`; on Dec 18, 2026 the maester.dev page for `Install-MtPack` still said it was only in the
+3.1.0 preview. All 96 checks are Preview. After installing and
 connecting the services you need, include Preview and long-running checks explicitly:
 
 ```powershell
@@ -35,7 +53,7 @@ $Tests = Invoke-Pester -Path .\unit-tests -PassThru
 if ($Tests.Result -ne 'Passed' -or $Tests.TotalCount -eq 0) { throw 'Repository validation failed.' }
 ```
 
-The suite covers all 90 check functions, shared helpers and all four scripts in `tools/`. It also checks
+The suite covers all 96 check functions, shared helpers and all four scripts in `tools/`. It also checks
 local Markdown links, check-detail anchors, the README check index and manifest settings index. Offline
 coverage does not prove that a live API, tenant permission, license or service connection works. Historical
 tenant results below were not rerun by these tests; remaining live gaps are kept explicit.
@@ -60,7 +78,7 @@ cooldown starts when it is published; otherwise it starts when each computer fir
 
 [`catalog.csv`](catalog.csv) lists every test in plain language: severity, area, title, why it matters, action, Microsoft Learn link and permissions.
 
-Twenty checks rate each result by its worst finding, so their catalog severity is the usual rating, not a fixed one. A run that selects tests by severity doesn't pick them; see [Shared rules used by several checks](docs/how-checks-work.md#shared-rules-used-by-several-checks).
+Twenty-two checks rate each result by its worst finding, so their catalog severity is the usual rating, not a fixed one. A run that selects tests by severity doesn't pick them; see [Shared rules used by several checks](docs/how-checks-work.md#shared-rules-used-by-several-checks).
 
 In the Maester report, each test's page says why the check matters and how to fix it. What each check reads,
 its exact pass and fail rules, its settings and the notes from live test runs are in
@@ -105,7 +123,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1040 | Sensitivity labels should include a sites and groups label and use unique names | Preview | Validated, Graph only |
 | MP.AIGOV.1041 | Agent identity blueprints from other organizations should come from a verified publisher | Preview | Not yet validated, Graph only |
 | MP.AIGOV.1042 | Web search in Copilot should be off, or limited to Web mode | Preview | Validated (unconfigured-policy case), Graph (delegated only) |
-| MP.AIGOV.1043 | Copilot DLP policies should block sensitive prompts, labeled content, and web search for sensitive prompts | Preview | Validated (seeded), Security & Compliance |
+| MP.AIGOV.1043 | Copilot DLP policies should block sensitive prompts, labeled content, and web search for sensitive prompts | Preview | Validated (seeded), Exchange Online + Security & Compliance |
 | MP.AIGOV.1044 | Copilot interaction audit records should be retained for at least your required period | Preview | Validated (missing-policy case), Security & Compliance |
 | MP.AIGOV.1045 | Azure OpenAI and AI Services accounts should require Entra auth, restrict network access and be covered by Defender for AI | Preview | Network and Defender branches validated (seeded), Azure |
 | MP.AIGOV.1046 | Azure AI model deployments should use a content filter that blocks prompt attacks | Preview | Validated (seeded), Azure |
@@ -151,23 +169,29 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1086 | There should be no active Microsoft Entra health alerts for Agent ID sign-in failures | Preview | Not yet validated, Graph |
 | MP.AIGOV.1087 | Copilot agent packages should have an active owner | Preview | Not yet validated, Graph |
 | MP.AIGOV.1088 | Microsoft 365 Copilot licenses should be in use | Preview | Not yet validated, Graph |
-| MP.AIGOV.1089 | Copilot Studio environments should not draw Copilot Credits from the tenant pool without a cap | Preview | Not yet validated, Azure |
+| MP.AIGOV.1089 | Copilot Studio environments should not draw Copilot Credits from the tenant pool without a cap | Preview | Not yet validated, Graph and Azure |
 | MP.AIGOV.1090 | Pay-as-you-go Copilot billing should have an Azure budget with alerts | Preview | Not yet validated, Graph and Azure |
 | MP.AIGOV.1091 | Copilot retention should not depend on a legacy 'Teams chats and Copilot interactions' policy | Preview | Not yet validated, Security & Compliance |
 | MP.AIGOV.1094 | Spending policies should be a small set of named tiers that keep agent services separate | Preview | Not yet validated, Graph only |
 | MP.AIGOV.1095 | Spending policies should be in use, with limits sized to actual use | Preview | Not yet validated, Graph only |
 | MP.AIGOV.1096 | Enabled CIMD-backed agent identities should be on your approved client list | Preview | Not yet validated, Graph only |
 | MP.AIGOV.1097 | Enabled agent identities should carry a custom security attribute | Preview | Not yet validated, Graph only |
+| MP.AIGOV.1098 | An enabled agent identity lifecycle policy should cover all agent identities | Preview | Not yet validated, Graph only |
+| MP.AIGOV.1099 | Conditional Access should cover agent user accounts | Preview | Not yet validated, Graph only |
+| MP.AIGOV.1100 | Unmanaged agent packages should not be available or deployed tenant-wide | Preview | Not yet validated, Graph only |
+| MP.AIGOV.1102 | Only approved client apps should call Copilot Studio agents through the MCP or A2A channel | Preview | Not yet validated, Graph only |
+| MP.AIGOV.1103 | Foundry projects should deny tools by default at run time | Preview | Not yet validated, Azure |
+| MP.AIGOV.1104 | Foundry accounts should allow only approved container images for hosted agents with Azure Policy | Preview | Not yet validated, Azure |
 
-**Manual controls.** Practices Maester can't measure (data policies, network isolation, Defender real-time protection rules for Copilot Studio, federated connectors that can write, Agent 365 connected platforms, kill-switch drills, ASI06–ASI08 design review, and the spending policy practices with no API, such as chargeback and change logs) are listed in [docs/manual-controls.md](docs/manual-controls.md). Its [spending policy section](docs/manual-controls.md#copilot-spending-policy-practices-rec) maps each FinOps practice to the check or manual control that covers it.
+**Manual controls.** Practices Maester can't measure (data policies, network isolation, Defender real-time protection rules for Copilot Studio, federated connectors that can write, Agent 365 connected platforms, whether people may sign in to agents, kill-switch drills, ASI06–ASI08 design review, and the spending policy practices with no API, such as chargeback and change logs) are listed in [docs/manual-controls.md](docs/manual-controls.md). Its [spending policy section](docs/manual-controls.md#copilot-spending-policy-practices-rec) maps each FinOps practice to the check or manual control that covers it.
 
-**Scope of the connector checks.** MP.AIGOV.1003, 1007, 1008, 1010, 1011, 1012, 1016, 1021, 1038, 1039 and 1087 only report on catalog
+**Scope of the connector checks.** MP.AIGOV.1003, 1007, 1008, 1010, 1011, 1012, 1016, 1020, 1021, 1038, 1039, 1070, 1073, 1087 and 1100 only report on catalog
 packages users can reach: a package that is blocked (`isBlocked`) or allowed for no one
 (`availableTo = allowedForNone`) is skipped. The connector results say how many were skipped. MP.AIGOV.1033
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 
-**Connections.** 61 tests need only Microsoft Graph. 29 tests reach other services Maester already
+**Connections.** 65 tests need only Microsoft Graph. 31 tests reach other services Maester already
 connects to; they skip when that service isn't connected:
 
 ```powershell
@@ -184,9 +208,11 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 | MP.AIGOV.1080 | Azure + Microsoft Graph | Azure role assignments held by agents, from Resource Graph and management groups. Reader at the scopes to check |
 | MP.AIGOV.1056 | Azure | Hosted agent egress rules on the same accounts' RAI policies (api-version `2026-09-01`). Reader is enough |
 | MP.AIGOV.1082–1084 | Azure | Guardrails (RAI policies, api-version `2026-11-15-preview`) and Azure Policy assignments, including inherited ones, on the same accounts' subscriptions. Reader is enough. Both policy sets are preview |
+| MP.AIGOV.1103 | Azure | Project runtime tool controls (`toolControls`) on the same Foundry accounts' projects (api-version `2026-11-15-preview`; the property is preview only). Reader is enough |
+| MP.AIGOV.1104 | Azure | Azure Policy assignments for the allowed hosted agent container images built-in (preview), including inherited ones, on the same accounts' subscriptions. Reader is enough |
 | MP.AIGOV.1057–1067 | Azure (1061 and 1067 also Microsoft Graph; 1066 also the Power Platform API with the Azure sign-in) | Copilot Studio agents and environments from the `PowerPlatformResources` table in Azure Resource Graph. The Power Platform inventory API refuses service principals, so these tests don't use it. Whether a service principal with Azure read access can see the table is **not yet confirmed**; the tests skip (not pass) when no environment is visible |
-| MP.AIGOV.1089 | Azure (and the Power Platform API with the Azure sign-in) | Environments and agents from the `PowerPlatformResources` table, then Copilot Credit allocations from `licensing/allocationsByEnvironment`. Needs the Power Platform administrator role |
-| MP.AIGOV.1090 | Microsoft Graph + Azure (and the Power Platform API with the Azure sign-in) | Pay-as-you-go billing targets from spending policies and Power Platform billing policies, then `Microsoft.Consumption/budgets`. Reader or Cost Management Reader on the billing subscriptions |
+| MP.AIGOV.1089 | Azure + Microsoft Graph (and the Power Platform API with the Azure sign-in) | Environments and agents from the `PowerPlatformResources` table, then Copilot Credit allocations from `licensing/allocationsByEnvironment`. Needs the Power Platform administrator role. Also reads the spending policy list to spot possible resource-based policies |
+| MP.AIGOV.1090 | Microsoft Graph + Azure (and the Power Platform API with the Azure sign-in) | Pay-as-you-go billing targets from spending policies and Power Platform billing policies (and, when `AIGOV.M365ManagedSpendingEnvironments` is set, their linked environments), then `Microsoft.Consumption/budgets`. Reader or Cost Management Reader on the billing subscriptions |
 | MP.AIGOV.1054 | Azure | Microsoft Entra diagnostic settings (`microsoft.aadiam`), read the same way as Maester core's CISA MS.AAD.4.1 |
 | MP.AIGOV.1049–1051 | SharePoint Online | Tenant settings for agents and oversharing controls aren't in Graph. Uses Maester's PnP connection; some settings are preview and newer than older PnP.PowerShell versions |
 
@@ -199,7 +225,7 @@ set `"Environment": { "Cloud": "GCC" }` in your Maester config for a GCC tenant 
 MP.AIGOV.1042 reads an API that supports delegated permissions only, so it skips in an app-only run.
 MP.AIGOV.1037 needs Microsoft Defender XDR with Microsoft Agent 365 for the `AgentsInfo` table.
 MP.AIGOV.1070 is Graph only and needs Microsoft Entra ID P2 or ID Governance; it skips without one.
-MP.AIGOV.1085 reads Microsoft Graph beta properties added in November 2026 and skips when they aren't returned. MP.AIGOV.1086 reads Microsoft Entra health monitoring alerts (beta), which need a Microsoft Entra ID P1 or P2 license; it skips without one. MP.AIGOV.1096 reads Client ID Metadata Document (CIMD) properties that are Microsoft Graph beta and preview; it skips with an error when Graph rejects the query. MP.AIGOV.1097 reads custom security attributes, which need `CustomSecAttributeAssignment.Read.All` and, for a signed-in user, the Attribute Assignment Reader role (Global Administrator doesn't have it by default). Without them the attributes come back empty, so the test skips when no agent identity returns one.
+MP.AIGOV.1085 reads Microsoft Graph beta properties added in November 2026 and skips when they aren't returned. MP.AIGOV.1086 reads Microsoft Entra health monitoring alerts (beta), which need a Microsoft Entra ID P1 or P2 license; it skips without one. MP.AIGOV.1096 reads Client ID Metadata Document (CIMD) properties that are Microsoft Graph beta and preview; it skips with an error when Graph rejects the query. MP.AIGOV.1097 reads custom security attributes, which need `CustomSecAttributeAssignment.Read.All` and, for a signed-in user, the Attribute Assignment Reader role (Global Administrator doesn't have it by default). Without them the attributes come back empty, so the test skips when no agent identity returns one. MP.AIGOV.1098 reads agent identity lifecycle policies (preview, Microsoft Graph v1.0, global service only) with `LifecyclePolicies-AgentId.Read.All`; it skips as a partial check when an enabled policy's rules aren't returned. MP.AIGOV.1099 reads agent users and Conditional Access policies (beta). MP.AIGOV.1100 reads the package `governanceMetadata` classification and skips when no package returns one. MP.AIGOV.1103 reads `toolControls`, which only preview API versions of Foundry projects return.
 
 **SharePoint on Maester 3.0.** On Nov 19, 2026 (Maester 3.0.0-rc83, PnP.PowerShell 3.5.0, PowerShell 7.7) `Connect-Maester
 -Service SharePointOnline` failed with `Method not found: ...AuthenticationManager.CreateWithInteractiveWebBrowserLogin`:
@@ -211,7 +237,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
-**Settings.** 43 tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** 45 tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -253,6 +279,7 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.CopilotServicePlanIds` | the Microsoft 365 Copilot business chat plan ID | MP.AIGOV.1032, MP.AIGOV.1088 |
 | `AIGOV.UnusedCopilotLicenseDays` | `30` days (7 to 180); licenses assigned more recently aren't judged | MP.AIGOV.1088 |
 | `AIGOV.ApprovedTenantPoolEnvironments` | empty; list environment IDs or names (wildcards allowed) allowed to draw from the tenant pool | MP.AIGOV.1089 |
+| `AIGOV.M365ManagedSpendingEnvironments` | empty; list environment IDs or names (wildcards allowed) whose Copilot Studio spending a Microsoft 365 resource-based spending policy manages, or `*` when an All environments policy exists. Power Platform allocations and billing policies aren't judged for them ([how it works](docs/how-spending-checks-work.md#copilot-studio-spending-resource-based-policies)) | MP.AIGOV.1089, MP.AIGOV.1090 |
 | `AIGOV.SpendingAlertPercentages` | `50`, `80`, `100` percent of the policy limit; empty turns the rule off | MP.AIGOV.1026 |
 | `AIGOV.MaxSpendingPolicies` | `15` | MP.AIGOV.1094 |
 | `AIGOV.SpendingPolicyNamePatterns` | empty (convention rule off); list regular expressions for your naming convention | MP.AIGOV.1094 |
@@ -262,6 +289,9 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.MaxLimitToUseRatio` | `3` (`0` turns the sizing rule off) | MP.AIGOV.1095 |
 | `AIGOV.ApprovedCimdClientUrls` | empty (test skips and lists enabled CIMD clients); exact canonical CIMD URLs, compared without case and without a trailing slash, no wildcards | MP.AIGOV.1096 |
 | `AIGOV.AgentAttributeSet` | empty (an attribute in any set counts); name one attribute set to count only that set | MP.AIGOV.1097 |
+| `AIGOV.ApprovedAgentProtocolClients` | empty (test skips and lists the client apps); app IDs of client apps allowed to call Copilot Studio agents through the MCP or A2A channel, wildcards allowed | MP.AIGOV.1102 |
+| `AIGOV.ApprovedLocalMcpServers` | empty, so every local MCP server Defender finds is listed; server names or commands, wildcards allowed | MP.AIGOV.1053 |
+| `AIGOV.ApprovedSpendingServices` | `cowork`, `workIQ`, `code`; service IDs a spending policy may govern, wildcards allowed; empty turns the rule off | MP.AIGOV.1094 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)
@@ -300,7 +330,9 @@ admin center exposes them with no corresponding Graph API (confirmed 2026-11-06;
 G29). Resource-based spending policies ("Resources" scope → Specific resource/Resource collection,
 in the Cost management dashboard) are a case where the Graph beta `spendingPolicy` type documents
 only `allUsersSpendingPolicy` and `selectedGroupsSpendingPolicy` — review these by hand in the admin
-center until Microsoft exposes a resource-scoped type:
+center until Microsoft exposes a resource-scoped type. List the environments such a policy covers in
+`AIGOV.M365ManagedSpendingEnvironments`, so `MP.AIGOV.1089` and `MP.AIGOV.1090` don't judge them by Power Platform
+settings that no longer apply ([Copilot Studio spending](docs/how-spending-checks-work.md#copilot-studio-spending-resource-based-policies)):
 
 | Check | Why it matters |
 | --- | --- |
@@ -334,5 +366,4 @@ and NIST AI RMF. They are either process controls, or settings with no API that 
 | DSPM for AI is on, its recommendations are completed or dismissed on record, and reports are reviewed on a schedule; AI interactions are findable in eDiscovery | MS.SI.11.1–11.3, 11.6 | No documented API |
 | A data risk assessment was completed before turning on Copilot or agents | MS.SI.9.2; AI RMF MAP 1.1 | Process |
 | Agent package requests in the Microsoft 365 admin center don't wait too long | Pack review | MP.AIGOV.1072 ages admin consent requests only. Microsoft documents a package request time (`requestedDateTime`) in the `beta` Package API, but it hasn't been confirmed on a live tenant |
-| Tenant-built agent packages aren't owned only by people who have left | Pack review | On a test tenant (Dec 4, 2026) `owners` was filled on `shared` packages and empty on `lob` (organization-published) packages. No check is built on it yet. MP.AIGOV.1061 and MT.1122 cover owners of Copilot Studio agents, and MT.1204 covers owners of Entra agent identities and blueprints; neither reads package owners |
 | Agents are red-teamed in a sandbox before production; an incident response plan covers a compromised agent; a named owner decides which actions need human approval | CISA agentic; AI RMF MEASURE 2.7, MANAGE 2.4, GOVERN 2.1 | Process |

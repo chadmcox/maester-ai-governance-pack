@@ -7,6 +7,7 @@ BeforeAll {
     # CI/session level before Invoke-Pester runs -- see unit-tests/Test.MP.AIGOV.1006.Tests.ps1.
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCostManagementSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingLimit.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/../pack/helpers/Add-AIGovSpendingAudiencePolicy.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
@@ -176,7 +177,9 @@ Describe 'Test-MPAIGOV1015' {
         Set-GraphMock @( (New-Policy 'p-bad' 'Broken' 'groups' 100) ) @{ 'p-bad' = 'throw' }
 
         Test-MPAIGOV1015 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -cmatch "^Couldn't read the services and assigned groups for any of the 1 group-scoped spending policies"
+        }
     }
 
     It 'does not compare policies for different services (issue #83)' {
@@ -272,6 +275,36 @@ Describe 'Test-MPAIGOV1015' {
 
             Test-MPAIGOV1015 | Should -BeTrue
             Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'transitiveMembers' }
+        }
+    }
+
+    Context 'policies of an undocumented type' {
+        BeforeAll {
+            function New-OtherPolicy {
+                $Policy = New-Policy 'p-res' 'Studio envs' 'groups' 'unlimited'
+                $Policy.'@odata.type' = '#microsoft.graph.undocumentedSpendingPolicy'
+                $Policy
+            }
+        }
+
+        It 'does not count it as covering anyone, and still passes on the documented policies' {
+            Set-GraphMock @(
+                (New-Policy 'p-tier' 'Power users' 'groups' 1000),
+                (New-OtherPolicy)
+            ) @{ 'p-tier' = @($GroupA) }
+
+            Test-MPAIGOV1015 | Should -BeTrue
+            Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'spendingPolicies/p-res/' }
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $Result -match '^Well done' -and $Result -match '\(1 enabled policy\(ies\)' -and $Result -match 'cover no user here: Studio envs \(not judged: policy type undocumentedSpendingPolicy'
+            }
+        }
+
+        It 'skips as partial, not passing, when it is the only enabled policy' {
+            Set-GraphMock @(New-OtherPolicy) @{}
+
+            Test-MPAIGOV1015 | Should -BeNullOrEmpty
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'Studio envs' }
         }
     }
 

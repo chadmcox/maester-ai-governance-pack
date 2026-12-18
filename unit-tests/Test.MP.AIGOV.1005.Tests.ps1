@@ -41,4 +41,16 @@ Describe 'Test-MPAIGOV1005' {
         )
         Test-MPAIGOV1005 -KnownAgentAppIds $Known | Should -Be $true
     }
+
+    It 'fails Info for a tagged classic agent when no known app ID matches' {
+        Set-AIGovGraphRoute @(
+            , @('^servicePrincipals$', @(@{ id = 'sp2'; appId = 'app2'; displayName = 'Classic agent'; tags = @('AgenticApp') }), '^tags/any')
+            , @('^servicePrincipals', @())
+        )
+        Test-MPAIGOV1005 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Info' -and $Result -cmatch '^Found 1 service principal\(s\)' -and
+            $Result -cmatch '\| sp2 \| app2 \| Classic agent \|' -and $Result -cnotmatch 'are on AIGOV\.KnownAgentAppIds'
+        }
+    }
 }

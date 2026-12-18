@@ -14,6 +14,11 @@ function Test-MPAIGOV1026 {
                 compared directly; a threshold in credits is converted with the policy's period limit, and one
                 that can't be converted leaves the check partial. An empty list turns this rule off.
     Without a working alert, nobody hears about a policy nearing its limit until users are blocked.
+
+    The rules apply to any policy type. For a policy whose @odata.type the API doesn't document (possibly a
+    Copilot Studio resource-based policy), a 404 on emailThresholdSettings isn't read as "no alert": the
+    policy is listed as not judged. When such policies are the only enabled ones and nothing is found, the
+    check skips as partial.
     .PARAMETER AlertPercentages
     Alert levels, in percent of the policy's period limit, that every enabled alert should include.
     .EXAMPLE
@@ -78,10 +83,12 @@ function Test-MPAIGOV1026 {
     $Unread = [System.Collections.Generic.List[string]]::new()
     $UserCache = @{}
     $UnreadAlertCount = 0
+    $NotJudged = [System.Collections.Generic.List[string]]::new()
 
     foreach ($Policy in $Policies) {
         $Name = [string]$Policy.displayName
         $Base = "copilot/costManagement/spendingPolicies/$($Policy.id)/emailThresholdSettings"
+        $Kind = Get-AIGovSpendingPolicyKind -Policy $Policy
 
         $Alert = $null
         try {
@@ -91,6 +98,11 @@ function Test-MPAIGOV1026 {
                 Write-Verbose "Couldn't read alert settings for $($Policy.id): $($_.Exception.Message)"
                 $Unread.Add($Name)
                 $UnreadAlertCount++
+                continue
+            }
+            # The alert endpoint is documented for the identity-based types only.
+            if (-not $Kind.Documented) {
+                $NotJudged.Add($Kind.Label)
                 continue
             }
         }
@@ -184,19 +196,24 @@ function Test-MPAIGOV1026 {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
 
-    if ($UnreadAlertCount -gt 0 -and $UnreadAlertCount -ge $Policies.Count -and $Findings.Count -eq 0) {
+    if ($NotJudged.Count -gt 0) {
+        $UnreadText += " $($NotJudged.Count) enabled policy(ies) returned no alert settings and weren't judged: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
+    $Judged = $Policies.Count - $NotJudged.Count
+
+    if ($UnreadAlertCount -gt 0 -and $UnreadAlertCount -ge $Judged -and $Findings.Count -eq 0) {
         Add-MtTestResultDetail -SkippedBecause Error -Result "Couldn't read alert settings for any enabled spending policy.$UnreadText"
         return $null
     }
 
-    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
-        # A check never passes on data it couldn't read.
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or ($NotJudged.Count -gt 0 -and $Judged -eq 0))) {
+        # A check never passes on data it couldn't read, or on policies it couldn't judge when that's all there is.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no alerting problem was found in what could be read.$UnreadText"
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($Policies.Count) enabled spending policy(ies) alert at least two active recipients.$UnreadText"
+        Add-MtTestResultDetail -Result "Well done. All $Judged enabled spending policy(ies) alert at least two active recipients.$UnreadText"
         return $true
     }
 

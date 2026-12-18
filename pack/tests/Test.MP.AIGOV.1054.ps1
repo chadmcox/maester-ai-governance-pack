@@ -34,6 +34,7 @@ function Test-MPAIGOV1054 {
         ResourceType = 'Tenant',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AU-6',
+        Permission   = 'Graph:Role:Security Reader | Graph:Role:Global Reader | Azure:Role:Reader',
         Service      = 'Azure',
         Tag          = ('AIGOV.ComplianceAudit', 'AIGOV.Monitoring'),
         Lifecycle    = 'Preview'

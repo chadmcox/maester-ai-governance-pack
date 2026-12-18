@@ -35,7 +35,12 @@ function New-AIGovPolicy {
         [string]$Id, [string]$Name, [string]$Kind = 'groups', [string]$Status = 'enabled',
         [object]$PerUser = 'unlimited', [object[]]$Billing = @('prepaidCredits')
     )
-    $Type = if ($Kind -eq 'all') { '#microsoft.graph.allUsersSpendingPolicy' } else { '#microsoft.graph.selectedGroupsSpendingPolicy' }
+    # 'other' is a made-up type standing in for one the Graph API doesn't document (such as a resource-based policy).
+    $Type = switch ($Kind) {
+        'all' { '#microsoft.graph.allUsersSpendingPolicy' }
+        'other' { '#microsoft.graph.undocumentedSpendingPolicy' }
+        default { '#microsoft.graph.selectedGroupsSpendingPolicy' }
+    }
     [pscustomobject]@{
         '@odata.type' = $Type; id = $Id; displayName = $Name; status = $Status
         billingMethods = $Billing; periodLimit = (New-AIGovLimit 'unlimited'); perUserLimit = (New-AIGovLimit $PerUser)

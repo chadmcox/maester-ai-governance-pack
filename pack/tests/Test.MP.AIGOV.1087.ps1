@@ -4,8 +4,9 @@ function Test-MPAIGOV1087 {
     Finds tenant-built Copilot agent and tool packages that have no active owner.
     .DESCRIPTION
     Lists the Copilot package catalog (unfiltered, then filtered to tool element types, so packages that
-    hold only MCP servers or skills are included). Keeps the tenant-built packages (type custom or shared)
-    that users can reach: blocked packages and packages allowed for no one are skipped and counted.
+    hold only MCP servers or skills are included). Keeps the tenant-built packages users can reach (any type
+    other than Microsoft's or a vendor's, Test-AIGovTenantPackage): blocked packages and packages allowed
+    for no one are skipped and counted.
 
     Reads owners from each package's detail call, GET /copilot/admin/catalog/packages/{id}. The owners
     property (packageAccessEntity: resourceId and resourceType user or group) is defined on copilotPackage,
@@ -15,8 +16,14 @@ function Test-MPAIGOV1087 {
     An owner is active when it is a group that still exists, or a user that exists and whose
     accountEnabled isn't false. A user or group that returns 404 counts as deleted.
 
-    - No owner listed: the package has an empty owners collection. (Medium)
-    - Every owner is disabled or deleted. (Medium)
+    - No owner listed: a package of type custom ("Built by your organization") or shared ("Shared in your
+      organization") has an empty owners collection. (Medium)
+    - Every owner is disabled or deleted, for any tenant-built type. (Medium)
+
+    Microsoft documents only microsoft, external, shared and custom as packageType values. Other tenant-built
+    types, such as lob, aren't documented, and on a test tenant every lob package returned an empty owners
+    list. So an empty list on those packages isn't judged: they are counted and named in the result. When no
+    package can be judged at all, the check skips.
 
     A package whose owners couldn't all be read, and that has no active owner among those that could, is
     counted as unread. The check never passes when any package or owner couldn't be read.
@@ -69,6 +76,8 @@ function Test-MPAIGOV1087 {
     # One read per owner, shared across packages. Value: 'active', 'disabled', 'deleted' or 'unread'.
     $OwnerState = @{}
     $FailedReads = [System.Collections.Generic.List[string]]::new()
+    # Empty owners on a type Microsoft doesn't document (lob, for example) isn't evidence of a missing owner.
+    $NotJudged = [System.Collections.Generic.List[string]]::new()
 
     $Findings = @(
         foreach ($Package in $InScope) {
@@ -89,6 +98,10 @@ function Test-MPAIGOV1087 {
             }
 
             $Owners = @($Detail.owners | Where-Object { $null -ne $_ -and $_.resourceId })
+            if ($Owners.Count -eq 0 -and [string]$Package.type -notin @('custom', 'shared')) {
+                $NotJudged.Add([string]$Package.displayName)
+                continue
+            }
             $States = @(
                 foreach ($Owner in $Owners) {
                     $Key = "$($Owner.resourceType)/$($Owner.resourceId)"
@@ -136,6 +149,11 @@ function Test-MPAIGOV1087 {
     $Notes = @()
     if ($Unreachable -gt 0) { $Notes += "$Unreachable tenant-built package(s) that are blocked or allowed for no one were skipped." }
     if ($FailedReads.Count -gt 0) { $Notes += "$($FailedReads.Count) of $($InScope.Count) package(s) or their owners couldn't be read and aren't reflected in this result." }
+    if ($NotJudged.Count -gt 0) {
+        $Names = @($NotJudged | Sort-Object | Select-Object -First 20 | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', '
+        $More = if ($NotJudged.Count -gt 20) { ", and $($NotJudged.Count - 20) more" } else { '' }
+        $Notes += "$($NotJudged.Count) package(s) of a type other than custom or shared (for example lob) list no owners and weren't judged, because Microsoft doesn't document that package type: $Names$More."
+    }
     $NoteText = if ($Notes.Count -gt 0) { "`n`n" + ($Notes -join ' ') } else { '' }
 
     if ($InScope.Count -gt 0 -and $FailedReads.Count -eq $InScope.Count) {
@@ -151,8 +169,17 @@ function Test-MPAIGOV1087 {
         return $null
     }
 
+    $Judged = $InScope.Count - $NotJudged.Count
+    if ($Findings.Count -eq 0 -and $Judged -eq 0 -and $NotJudged.Count -gt 0) {
+        # Nothing was judged, so there is nothing to pass on.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+            "No package could be judged.$NoteText"
+        )
+        return $null
+    }
+
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($InScope.Count) tenant-built package(s) users can reach have an active owner.$NoteText"
+        Add-MtTestResultDetail -Result "Well done. All $Judged tenant-built package(s) users can reach have an active owner.$NoteText"
         return $true
     }
 

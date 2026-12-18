@@ -12,6 +12,8 @@ everyone at once. Make a per-user limit standard on every policy, through a smal
 Light, Standard and Power, each with a set per-user allowance). Handle people who need more through an
 approved exception tier with a request-and-approve process, instead of raising the limit for everyone.
 
+A policy of a type the Graph API doesn't document (possibly a Copilot Studio resource-based policy) is judged only on its status; the group, per-user and billing-method rules don't apply to it.
+
 #### Related links
 
 - [Add an identity-based spending policy](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits#add-identity-based-spending-policy)

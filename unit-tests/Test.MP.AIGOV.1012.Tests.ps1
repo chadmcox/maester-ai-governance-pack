@@ -84,7 +84,25 @@ Describe 'Test-MPAIGOV1012' {
             , @('^copilot/admin/catalog/packages/p1$', $script:Detail)
         )
         Test-MPAIGOV1012 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -cmatch '^Could not evaluate any of the 1 package\(s\) with an agent skill element'
+        }
+    }
+
+    It 'skips as partial when one package is clean and another cannot be read' {
+        $Definition = @{ expose_skill_to_copilot = $false; frontmatter = @{ name = 'summarize'; description = $Clear } } | ConvertTo-Json -Depth 5
+        Set-AIGovGraphRoute @(
+            , @('^copilot/admin/catalog/packages$', @(
+                    [pscustomobject]@{ id = 'p1'; displayName = 'Skills'; type = 'lob'; elementTypes = @('AgentSkills'); availableTo = 'allowedForAll' }
+                    [pscustomobject]@{ id = 'p2'; displayName = 'Other'; type = 'lob'; elementTypes = @('AgentSkills'); availableTo = 'allowedForAll' }
+                ))
+            , @('^copilot/admin/catalog/packages/p1$', [pscustomobject]@{ elementDetails = @([pscustomobject]@{ elementType = 'AgentSkills'; elements = @([pscustomobject]@{ definition = $Definition }) }) })
+            , @('^copilot/admin/catalog/packages/p2$', 'throw:503 Service Unavailable')
+        )
+        Test-MPAIGOV1012 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: nothing was found in what could be read, but 1 package\(s\) could not be evaluated'
+        }
     }
 
     It 'skips with NotAuthorized on a 403' {

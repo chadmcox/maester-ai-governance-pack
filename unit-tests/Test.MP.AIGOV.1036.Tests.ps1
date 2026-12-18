@@ -23,6 +23,15 @@ Describe 'Test-MPAIGOV1036' {
             , @('^servicePrincipals/ai2/', @(@{ '@odata.type' = '#microsoft.graph.group'; id = 'g1' }))
         )
         Test-MPAIGOV1036 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. All 2 enabled agent identit(ies) have an active sponsor.' }
+    }
+
+    It 'skips NotAuthorized and names AgentIdentity.Read.All when the agent identity list is denied' {
+        Set-AIGovGraphRoute @(, @('^servicePrincipals/microsoft\.graph\.agentIdentity$', 'throw:403 Forbidden'))
+        Test-MPAIGOV1036 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read agent identities \(403\)\. Confirm the AgentIdentity\.Read\.All permission"
+        }
     }
 
     It 'fails Medium for no sponsor and for only disabled sponsors, and ignores disabled agents' {
@@ -43,7 +52,9 @@ Describe 'Test-MPAIGOV1036' {
             , @('/sponsors$', 'throw:500 Internal Server Error')
         )
         Test-MPAIGOV1036 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -ceq "Couldn't read sponsors for any of the 2 enabled agent identities."
+        }
     }
 
     It 'skips as partial when one sponsor read fails and nothing else is found (issue #110)' {
@@ -53,7 +64,10 @@ Describe 'Test-MPAIGOV1036' {
             , @('^servicePrincipals/ai2/', 'throw:500 Internal Server Error')
         )
         Test-MPAIGOV1036 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'Partial check' -and
+            $SkippedCustomReason -ceq "Partial check: nothing was found in what could be read, but sponsors couldn't be read for 1 of 2 enabled agent identities."
+        }
     }
 
     It 'still fails on a finding when another sponsor read fails' {
@@ -72,7 +86,10 @@ Describe 'Test-MPAIGOV1036' {
             , @('/sponsors$', 'throw:403 Forbidden')
         )
         Test-MPAIGOV1036 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' -and $Result -match 'AgentIdentity\.ReadWrite\.All' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'NotAuthorized' -and $Result -match 'AgentIdentity\.ReadWrite\.All' -and
+            $Result -cmatch "^Couldn't read sponsors for any of the 2 enabled agent identities\. Reading agent identity sponsors needs"
+        }
     }
 
     It 'skips as partial when the only sponsor comes back without accountEnabled (issue #44)' {
@@ -82,7 +99,10 @@ Describe 'Test-MPAIGOV1036' {
             , @('^servicePrincipals/ai2/', @(@{ '@odata.type' = '#microsoft.graph.group'; id = 'g1' }))
         )
         Test-MPAIGOV1036 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'accountEnabled' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'accountEnabled' -and
+            $SkippedCustomReason -cmatch '^Partial check: nothing was found in what could be read\. 1 agent identit\(ies\) have no sponsor known to be active'
+        }
     }
 
     It 'still fails on a finding when another sponsor state is unknown, and does not list the unknown one (issue #44)' {

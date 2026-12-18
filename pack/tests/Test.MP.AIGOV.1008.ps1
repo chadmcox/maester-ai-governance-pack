@@ -12,7 +12,7 @@ function Test-MPAIGOV1008 {
     correctly reported zero findings there, which is the expected negative case, not evidence the
     check doesn't work. An agent calling an MCP server over plain HTTP sends tool-call arguments and
     results -- which may include sensitive data pulled into the conversation -- without transport
-    encryption. Reading this endpoint may require a Microsoft Agent 365 license depending on tenant.
+    encryption. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
     .EXAMPLE
     Test-MPAIGOV1008
     .LINK

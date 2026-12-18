@@ -18,8 +18,7 @@ function Test-MPAIGOV1011 {
     tool with no annotations is reported for both. Either property, combined with the tool being reachable by everyone in the tenant by
     default, is a materially different risk than the same tool scoped to a reviewed pilot group.
     MP.AIGOV.1007 flags tenant-wide custom packages generally; this test narrows to the subset whose
-    MCP tools themselves carry a documented high-impact annotation. Reading this endpoint may require
-    a Microsoft Agent 365 license depending on tenant.
+    MCP tools themselves carry a documented high-impact annotation. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
     .EXAMPLE
     Test-MPAIGOV1011
     .LINK

@@ -29,7 +29,7 @@ function Test-MPAIGOV1080 {
         ResourceType = 'ServicePrincipal',
         Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6(5)',
-        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:User.Read.All', 'Graph:Scope:AgentIdentity.Read.All'),
+        Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:User.Read.All', 'Graph:Scope:AgentIdentity.Read.All', 'Azure:Role:Reader'),
         Service      = ('Graph', 'Azure'),
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',

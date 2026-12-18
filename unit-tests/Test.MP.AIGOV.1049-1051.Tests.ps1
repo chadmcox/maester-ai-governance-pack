@@ -16,11 +16,13 @@ Describe 'Test-MPAIGOV1049' {
     It 'passes when agents are restricted from external sharing' {
         Mock Get-MtSpo { [pscustomobject]@{ SharingCapability = 'ExternalUserAndGuestSharing'; RestrictExternalSharingForAgents = $true } }
         Test-MPAIGOV1049 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch "^Well done\. Agentic users can't share" -and $Result -cmatch '\| RestrictExternalSharingForAgents \| True \|' }
     }
 
     It 'passes when external sharing is off for the tenant' {
         Mock Get-MtSpo { [pscustomobject]@{ SharingCapability = 'Disabled'; RestrictExternalSharingForAgents = $false } }
         Test-MPAIGOV1049 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. External sharing is off for the whole tenant' }
     }
 
     It 'fails Medium when agents can share externally' {
@@ -38,12 +40,13 @@ Describe 'Test-MPAIGOV1049' {
     It 'passes without the setting when sharing is off' {
         Mock Get-MtSpo { [pscustomobject]@{ SharingCapability = 'Disabled' } }
         Test-MPAIGOV1049 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. External sharing is off' -and $Result -cmatch '\| RestrictExternalSharingForAgents \| Not returned \|' }
     }
 
     It 'skips when SharePoint cannot be read' {
         Mock Get-MtSpo { throw 'not connected' }
         Test-MPAIGOV1049 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -ceq "Couldn't read the SharePoint tenant settings." }
     }
 }
 
@@ -74,13 +77,27 @@ Describe 'Test-MPAIGOV1050' {
     It 'skips as partial when only one setting is returned and it is safe (issue #113)' {
         Mock Get-MtSpo { [pscustomobject]@{ DelegateRestrictedAccessControlManagement = $false } }
         Test-MPAIGOV1050 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $Result -match 'Not returned' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' -and $Result -match 'Not returned' }
+    }
+
+    It 'fails Low when the one setting returned is delegated, even though the other is missing' {
+        Mock Get-MtSpo { [pscustomobject]@{ DelegateRestrictedAccessControlManagement = $true } }
+        Test-MPAIGOV1050 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Low' -and $Result -cmatch 'change 1 restriction' -and $Result -cmatch 'DelegateRestrictedContentDiscoveryConfiguration \| - \| Not returned'
+        }
     }
 
     It 'skips when neither setting is returned' {
         Mock Get-MtSpo { [pscustomobject]@{ SharingCapability = 'Disabled' } }
         Test-MPAIGOV1050 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^SharePoint didn't return the delegation settings" }
+    }
+
+    It 'skips when SharePoint cannot be read' {
+        Mock Get-MtSpo { throw 'not connected' }
+        Test-MPAIGOV1050 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -ceq "Couldn't read the SharePoint tenant settings." }
     }
 }
 
@@ -108,6 +125,6 @@ Describe 'Test-MPAIGOV1051' {
     It 'skips when SharePoint cannot be read' {
         Mock Get-MtSpo { throw 'not connected' }
         Test-MPAIGOV1051 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -ceq "Couldn't read the SharePoint tenant settings." }
     }
 }

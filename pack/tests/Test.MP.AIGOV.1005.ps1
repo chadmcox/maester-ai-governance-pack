@@ -23,7 +23,7 @@ function Test-MPAIGOV1005 {
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1005',
-        Title        = 'Classic Copilot Studio service principal has no corresponding Agent ID registration (Preview)',
+        Title        = 'Classic Copilot Studio service principal has no corresponding Agent ID registration',
         Product      = 'entra',
         Feature      = 'agents-without-agent-id',
         Area         = 'ai',

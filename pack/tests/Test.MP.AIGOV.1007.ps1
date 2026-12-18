@@ -10,9 +10,8 @@ function Test-MPAIGOV1007 {
     ("App"-kind packages, per Get-AIGovPackageKind) are out of scope and excluded
     before the custom/external check runs. Flags any remaining non-Microsoft-published package where
     availableTo indicates allowedForAll or deployedTo indicates acquiredForAll: a custom or external
-    agent or tool should go through deliberate, scoped rollout, not everyone-by-default. Reading this
-    endpoint may require a Microsoft Agent 365 license depending on tenant -- validated 2026-11-05
-    against an F7-licensed test tenant where CopilotPackages.Read.All alone was sufficient.
+    agent or tool should go through deliberate, scoped rollout, not everyone-by-default. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
+    An F7-licensed test tenant read it with CopilotPackages.Read.All on 2026-11-05.
     .EXAMPLE
     Test-MPAIGOV1007
     .LINK

@@ -61,7 +61,7 @@ Describe 'Shared skip behavior (1057-1060)' {
     ) {
         Set-Inventory -Environments @() -Agents @()
         & $Run | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't see the Power Platform inventory" }
     }
 
     It 'skips <Name> when Resource Graph fails' -ForEach @(
@@ -70,7 +70,7 @@ Describe 'Shared skip behavior (1057-1060)' {
     ) {
         Mock Invoke-MtAzureResourceGraphRequest { throw 'not connected' }
         & $Run | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't query Azure Resource Graph for the Power Platform inventory" -and $null -ne $SkippedError }
     }
 
     It 'passes <Name> when there are no agents' -ForEach @(
@@ -79,6 +79,7 @@ Describe 'Shared skip behavior (1057-1060)' {
     ) {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @()
         & $Run | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. (None|All) of the 0 published|^Well done\. All 0 published' }
     }
 }
 
@@ -132,7 +133,7 @@ Describe 'Test-MPAIGOV1059' {
     It 'fails for an enabled operation on a maker connection' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'maker' -Connectors (New-Connector 'Maker'))
         Test-MPAIGOV1059 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'shared_sharepointonline' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '^Found 1 of 1 published' -and $Result -match 'shared_sharepointonline' }
     }
     It 'passes when the end user provides the connection' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'user' -Connectors (New-Connector 'User'))
@@ -145,13 +146,14 @@ Describe 'Test-MPAIGOV1059' {
     It 'fails for a provider value it does not know' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'odd' -Connectors (New-Connector 'Author'))
         Test-MPAIGOV1059 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Author' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '\| Author \|' }
     }
     It 'fails when a maker connection ID is shared, whatever the provider says' {
         $Connectors = @(New-Connector 'User')
         $Connectors[0].operations[0].connectionIdSharedByMaker = '11112222-3333-4444-5555-666677778888'
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'shared' -Connectors $Connectors)
         Test-MPAIGOV1059 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '\| shared \|' -and $Result -cmatch '\| User \|' }
     }
     It 'skips as partial when an enabled operation has no provider' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'blank' -Connectors (New-Connector ''))
@@ -178,6 +180,14 @@ Describe 'Test-MPAIGOV1059' {
     It 'passes for an agent with no connectors' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'none')
         Test-MPAIGOV1059 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. None of the 1 published Copilot Studio agent' }
+    }
+    It 'skips as partial when 200 or more operations are listed and no count is returned' {
+        $Operations = @(1..200 | ForEach-Object { @{ operationId = "op$_"; isEnabled = $true; connectionProvider = 'User'; usedAs = 'Tool' } })
+        $Agent = New-Agent 'many' -Connectors @(@{ connectorId = 'shared_sharepointonline'; operations = $Operations })
+        Set-Inventory -Environments @(New-Env 'e1') -Agents @($Agent)
+        Test-MPAIGOV1059 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -cmatch '^Partial check: ' -and $SkippedCustomReason -cmatch "didn't list every connector operation of 1 published agent\(s\): many" }
     }
 }
 
@@ -186,12 +196,12 @@ Describe 'Test-MPAIGOV1060' {
     It 'fails for the default environment' {
         Set-Inventory -Environments @(New-Env 'd1' -Type 'Default' -Managed $true) -Agents @(New-Agent 'a' -EnvId 'd1')
         Test-MPAIGOV1060 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'default environment' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '^Found 1 of 1 published' -and $Result -match 'default environment' }
     }
     It 'fails for an unmanaged environment' {
         Set-Inventory -Environments @(New-Env 'e1' -Managed $false) -Agents @(New-Agent 'a')
         Test-MPAIGOV1060 | Should -Be $false
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'not managed' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'not managed' }
     }
     It 'passes for a managed non-default environment' {
         Set-Inventory -Environments @(New-Env 'e1') -Agents @(New-Agent 'a')

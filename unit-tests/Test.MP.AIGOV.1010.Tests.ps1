@@ -29,6 +29,7 @@ Describe 'Test-MPAIGOV1010 allowlist' {
     ) {
         Set-UrlRoute $Url
         Test-MPAIGOV1010 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '\| p1 \| Mcp \|' }
     }
 
     It 'passes a Microsoft-run host: <Url>' -ForEach @(
@@ -52,7 +53,9 @@ Describe 'Test-MPAIGOV1010 allowlist' {
             , @('^copilot/admin/catalog/packages/p1$', 'throw:429 Too Many Requests')
         )
         Test-MPAIGOV1010 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Error' -and $Result -cmatch '^Could not evaluate any of the 1 package\(s\)' -and $Result -cmatch 'detail read failed: 1'
+        }
     }
 
     It 'passes a host the tenant allows' {

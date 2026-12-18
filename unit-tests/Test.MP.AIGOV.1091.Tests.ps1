@@ -53,7 +53,7 @@ Describe 'Test-MPAIGOV1091' {
     It 'skips with the error, never failing on the legacy result, when the app policy read fails' {
         Mock Get-MtExo { if ($Request -eq 'AppRetentionCompliancePolicy') { throw 'The service is unavailable.' } else { @($LegacyPolicy) } }
         Test-MPAIGOV1091 | Should -BeNullOrEmpty
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -ceq 'The service is unavailable.' }
     }
 
     It 'skips as not authorized when the app policy read is denied' {
@@ -75,5 +75,37 @@ Describe 'Test-MPAIGOV1091' {
         Mock Get-MtExo { throw [System.Management.Automation.CommandNotFoundException]::new("The term 'Get-$Request' is not recognized") }
         Test-MPAIGOV1091 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotConnectedSecurityCompliance' }
+    }
+
+    It 'skips as not authorized when only the legacy policy read is denied' {
+        Mock Get-MtExo { if ($Request -eq 'AppRetentionCompliancePolicy') { @($TeamsChatAppPolicy) } else { throw '403 Forbidden' } }
+        Test-MPAIGOV1091 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'NotAuthorized' }
+        Should -Invoke Add-MtTestResultDetail -Times 0 -ParameterFilter { $SkippedBecause -eq 'Error' -or $SkippedBecause -eq 'Custom' }
+    }
+
+    It 'skips with the error when the legacy policy read fails for another reason' {
+        Mock Get-MtExo { if ($Request -eq 'AppRetentionCompliancePolicy') { @() } else { throw 'The service is unavailable.' } }
+        Test-MPAIGOV1091 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -ceq 'The service is unavailable.' }
+    }
+
+    It 'skips with an error when Get-MtExo returns text instead of legacy policies' {
+        Mock Get-MtExo { if ($Request -eq 'AppRetentionCompliancePolicy') { @() } else { 'Unknown request RetentionCompliancePolicy' } }
+        Test-MPAIGOV1091 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -cmatch "^Get-MtExo couldn't read retention policies" }
+    }
+
+    It 'skips with an error, never passing or failing, when Get-MtExo returns text instead of app policies' {
+        Mock Get-MtExo { if ($Request -eq 'AppRetentionCompliancePolicy') { 'Unknown request AppRetentionCompliancePolicy' } else { @($LegacyPolicy) } }
+        Test-MPAIGOV1091 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Error' -and $SkippedError.Exception.Message -cmatch "^Get-MtExo couldn't read app retention policies" }
+    }
+
+    It 'fails for a legacy policy that lists the Microsoft Copilot location' {
+        $Legacy = @{ Name = 'Copilot interactions'; Enabled = $true; MicrosoftCopilotLocation = @('All') }
+        Mock Get-MtExo { if ($Request -eq 'AppRetentionCompliancePolicy') { @() } else { @($Legacy) } }
+        Test-MPAIGOV1091 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -cmatch '\| Copilot interactions \| Not listed \|' }
     }
 }

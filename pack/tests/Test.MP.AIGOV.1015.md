@@ -8,6 +8,8 @@ For each finding, decide which limit should apply to that audience. Then either 
 more permissive policy, lower that policy's per-user limit, or delete the policy whose cap has no effect.
 Avoid combining an unlimited all-users policy with capped group policies: the caps won't apply.
 
+Only the two documented identity-based policy types are compared. A policy of a type the Graph API doesn't document (possibly a Copilot Studio resource-based policy) doesn't count as covering anyone; it's listed as not judged. Microsoft says a resource-based policy takes precedence over a user's identity-based policy for the agents and environments it covers.
+
 #### Related links
 
 - [How identity-based spending policies apply to users](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits#understand-how-user-or-identity-based-spending-policies-apply-to-users)
