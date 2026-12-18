@@ -9,7 +9,7 @@ BeforeAll {
 }
 
 Describe 'Get-AIGovAzureAiDeployment' {
-    It 'reads <account id>/deployments and copies the account into each row' {
+    It 'reads the account deployments endpoint and copies the account into each row' {
         Mock Invoke-MtAzureRequest {
             @{ value = @(
                     @{ name = 'd1'; properties = @{ model = @{ name = 'gpt-4.1'; version = '2025-04-14'; format = 'OpenAI'; publisher = 'OpenAI' }; raiPolicyName = 'Strict' } }

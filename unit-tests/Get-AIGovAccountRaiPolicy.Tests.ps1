@@ -10,7 +10,7 @@ BeforeAll {
 }
 
 Describe 'Get-AIGovAccountRaiPolicy' {
-    It 'returns the policies with no ReadError, and calls <account id>/raiPolicies with the given api-version' {
+    It 'returns the policies with no ReadError, and calls the account raiPolicies endpoint with the given api-version' {
         Mock Invoke-MtAzureRequest { @{ value = @([pscustomobject]@{ name = 'Microsoft.Default' }, [pscustomobject]@{ name = 'Strict' }) } }
         $Row = New-Account 'a1' | Get-AIGovAccountRaiPolicy -ApiVersion '2026-11-15-preview'
         Should -Invoke Invoke-MtAzureRequest -Times 1 -Exactly -ParameterFilter {
