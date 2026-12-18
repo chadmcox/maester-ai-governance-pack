@@ -9,6 +9,8 @@ A spending policy nobody uses still needs review and hides who actually has acce
 
 Change the window and the allowed ratio with the `AIGOV.SpendingUsageDays` and `AIGOV.MaxLimitToUseRatio` pack settings.
 
+Only group-scoped policies are judged. A policy of a type the Graph API doesn't document (possibly a Copilot Studio resource-based policy) has no documented groups; it's listed as not judged, and the check doesn't pass when such policies are the only ones.
+
 #### Related links
 
 - [Monitor Copilot Credit spending](https://learn.microsoft.com/copilot/implement/usage-based-billing-copilot-credits-monitor-spending)

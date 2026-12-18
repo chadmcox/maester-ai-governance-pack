@@ -4,6 +4,7 @@ BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCostManagementSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingLimit.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1026.ps1"
@@ -39,6 +40,40 @@ Describe 'Test-MPAIGOV1026' {
         )
         Test-MPAIGOV1026 | Should -BeTrue
         Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. All 1 enabled spending policy(ies) alert at least two active recipients.' }
+    }
+
+    It 'lists a policy of an undocumented type with no alert settings as not judged, and passes on the documented one' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @($script:Policy, (New-AIGovPolicy -Id 'r1' -Name 'Studio envs' -Kind 'other')))
+            , @('spendingPolicies/r1/emailThresholdSettings$', 'throw:404 Not Found')
+            , @('emailThresholdSettings/recipients$', @([pscustomobject]@{ id = 'u1' }, [pscustomobject]@{ id = 'u2' }))
+            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $true; thresholds = @((New-Threshold 50), (New-Threshold 80), (New-Threshold 100)) })
+            , @('^users/u1$', $script:Alice)
+            , @('^users/u2$', $script:Bob)
+        )
+        Test-MPAIGOV1026 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $Result -cmatch '^Well done\. All 1 enabled spending policy\(ies\) alert at least two active recipients\.' -and
+            $Result -match 'Studio envs \(not judged: policy type undocumentedSpendingPolicy' -and $Result -notmatch 'No email alert'
+        }
+    }
+
+    It 'skips as partial, not passing, when the only enabled policy is of an undocumented type with no alert settings' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'r1' -Name 'Studio envs' -Kind 'other'))
+            , @('emailThresholdSettings$', 'throw:404 Not Found')
+        )
+        Test-MPAIGOV1026 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'Studio envs' }
+    }
+
+    It 'still judges the alert of a policy of an undocumented type when it returns one' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'r1' -Name 'Studio envs' -Kind 'other'))
+            , @('emailThresholdSettings$', [pscustomobject]@{ isEnabled = $false })
+        )
+        Test-MPAIGOV1026 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'No email alert' }
     }
 
     It 'flags thresholds that miss the 50, 80 and 100 percent levels as Low' {

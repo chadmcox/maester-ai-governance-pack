@@ -21,7 +21,10 @@ function Test-MPAIGOV1095 {
     when every one of its groups has rows and they total zero. A policy with a group that has no row in the
     window isn't judged by either rule; it's named, and the check is partial when nothing else is found.
 
-    All-users policies can't be tied to groups and aren't judged; they are counted. A day the report can't
+    All-users policies can't be tied to groups and aren't judged; they are counted. Enabled policies whose
+    @odata.type the API doesn't document (possibly Copilot Studio resource-based policies) have no documented
+    groups and aren't judged; they are listed, and when they are the only enabled policies the check skips
+    as partial. A day the report can't
     return, a policy whose groups can't be read, or a report that returns no rows on any day leaves the check
     partial: it never passes on data it couldn't read.
     .PARAMETER UsageDays
@@ -81,10 +84,21 @@ function Test-MPAIGOV1095 {
     $Enabled = @($Policies | Where-Object { [string]$_.status -eq 'enabled' })
     $GroupPolicies = @($Enabled | Where-Object { [string]$_.'@odata.type' -match '(?i)selectedGroupsSpendingPolicy$' })
     $AllUsersCount = @($Enabled | Where-Object { [string]$_.'@odata.type' -match '(?i)allUsersSpendingPolicy$' }).Count
+    $NotJudged = @($Enabled | ForEach-Object { (Get-AIGovSpendingPolicyKind -Policy $_).Label } | Where-Object { $_ })
+    $NotJudgedText = ''
+    if ($NotJudged.Count -gt 0) {
+        $NotJudgedText = " $($NotJudged.Count) enabled policy(ies) have no documented groups and weren't judged: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
     if ($GroupPolicies.Count -eq 0) {
         if ($AllUsersCount -gt 0) {
             Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-                "No enabled group-scoped spending policy to judge. $AllUsersCount all-users policy(ies) can't be tied to a group's use, so check their use in the Cost management dashboard."
+                "No enabled group-scoped spending policy to judge. $AllUsersCount all-users policy(ies) can't be tied to a group's use, so check their use in the Cost management dashboard.$NotJudgedText"
+            )
+            return $null
+        }
+        if ($NotJudged.Count -gt 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
+                "Partial check: no enabled group-scoped spending policy to judge.$NotJudgedText Check their use in the Cost management dashboard."
             )
             return $null
         }
@@ -221,6 +235,7 @@ function Test-MPAIGOV1095 {
     $Notes = ''
     if ($New -gt 0) { $Notes += " $New policy(ies) created in the last $UsageDays days weren't judged yet." }
     if ($AllUsersCount -gt 0) { $Notes += " $AllUsersCount all-users policy(ies) can't be tied to a group and weren't judged." }
+    $Notes += $NotJudgedText
     $UnreadText = ''
     if ($Unread.Count -gt 0) {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."

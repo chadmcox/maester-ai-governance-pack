@@ -4,6 +4,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/Invoke-AIGovPowerPlatformGet.ps1"
     . "$PSScriptRoot/../pack/helpers/Invoke-AIGovAzureList.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1090.ps1"
 
     function New-FilterPolicy {

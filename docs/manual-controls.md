@@ -17,7 +17,7 @@ These practices matter but Maester can't measure them from configuration, or the
 
 ## Copilot cost controls (MS)
 
-`MP.AIGOV.1088`–`1090` check licenses, environment caps and Azure budgets. These parts of Microsoft's guidance have no read API:
+`MP.AIGOV.1088`–`1090` check licenses, environment caps and Azure budgets. Environments whose Copilot Studio spending a Microsoft 365 resource-based policy manages are listed in `AIGOV.M365ManagedSpendingEnvironments` and reviewed by hand ([below](#copilot-studio-resource-based-spending-policies-rec)). These parts of Microsoft's guidance have no read API:
 
 | Practice | Why it isn't a test | Where to check |
 |---|---|---|
@@ -47,7 +47,7 @@ which check covers it. Where the API can't show it, the row is a manual control:
 |---|---|---|
 | Decide which services each policy covers; don't just accept the defaults | `MP.AIGOV.1094` (enabled service not in `AIGOV.ApprovedSpendingServices`, default `cowork`, `workIQ`, `code`) | `serviceSettings` shows each service's state, not whether someone chose it. Keep the setting to the services you reviewed |
 | Turn off **Auto-apply new services** on governed tiers, so new services and agents are reviewed first | Manual (the toggle); `MP.AIGOV.1094` finds services it added | On by default (MC1470425). No API returns the setting. Admin center > Copilot > Cost management > Configuration, per policy |
-| Keep agent and developer services (code tools; Copilot Studio environments in resource policies) in their own policies | `MP.AIGOV.1094` (`AIGOV.SeparateSpendingServices`, default `code`) | Resource policies have no API; see the manual checks in the README |
+| Keep agent and developer services (code tools; Copilot Studio environments in resource policies) in their own policies | `MP.AIGOV.1094` (`AIGOV.SeparateSpendingServices`, default `code`) | Copilot Studio is governed by a resource-based policy, not a `serviceId`, so such a policy is already separate. Resource policies have no API; see [Copilot Studio resource-based spending policies](#copilot-studio-resource-based-spending-policies-rec) |
 
 **Limits and budgets**
 
@@ -82,6 +82,26 @@ which check covers it. Where the API can't show it, the row is a manual control:
 | Early | One targeted policy, a per-user cap, services chosen on purpose, alerts on | `1025`, `1013`, `1026` |
 | Scaling | Pilots consolidated into standard tiers, plus an exception process | `1094`, `1015`, `1095` |
 | Mature | Chargeback by cost center, monthly forecast-versus-actual reviews, quarterly resizing of tiers | `1095` plus the manual rows above |
+
+## Copilot Studio resource-based spending policies (Rec)
+
+Copilot Studio spending can be managed in the Microsoft 365 admin center with resource-based spending policies, for
+specific agents or for environments ([Manage Copilot Studio costs in the Microsoft 365 admin center](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-studio-costs)).
+The Graph API doesn't document these policies, so none of this can be checked: review it monthly in **Copilot** >
+**Cost Management** > **Configuration** and record who checked. List the environments these policies cover in
+`AIGOV.M365ManagedSpendingEnvironments`, so `MP.AIGOV.1089` and `MP.AIGOV.1090` don't judge them by Power Platform
+settings that no longer apply ([how it works](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies)).
+
+| Practice | Why it isn't a test | Notes |
+|---|---|---|
+| Each resource-based policy has a monthly limit and a per-agent limit | No API returns a resource-based policy's limits | Learn allows **No limit** and makes the per-agent limit optional. Set both, so no single agent can use the whole policy |
+| Alerts at 50%, 80% and 100% of the limit, sent to named recipients | No API returns its alerts | The same levels `MP.AIGOV.1026` checks on identity-based policies |
+| Each policy has a named owner | No API | Record the owner in the policy name or your environment register |
+| Start with **Specific environments**, not **All environments**, unless you retire Power Platform allocations on purpose | No API returns the scope | **All environments** also takes in new environments and replaces their Power Platform allocations and billing plans. Learn recommends starting with specific environments. If you choose it, set `AIGOV.M365ManagedSpendingEnvironments` to `*` |
+| Don't move environments or agents that use AI Builder | No API | Resource-based policies don't cover AI Builder features or their credits, and Learn says not to move them |
+| Keep Copilot Studio policies separate from productivity (identity-based) policies | Covered by design | Start small with targeted environments, then scale. `MP.AIGOV.1094` keeps code tools apart in identity-based policies |
+| Review overlapping resource-based policies (for example an All environments policy and an agent policy) | No API lists what each policy covers | The highest per-agent limit applies, limits don't add up, and an agent that reaches its limit doesn't fall back to the user's identity-based policy |
+| Keep `AIGOV.M365ManagedSpendingEnvironments` in step with the policies | A setting, not a read | Removing an environment from a policy brings back its Power Platform allocations and billing plan; remove it from the setting too |
 
 ## Agent runtime, connector and platform controls (MS)
 

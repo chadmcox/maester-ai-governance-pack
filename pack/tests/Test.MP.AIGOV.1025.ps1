@@ -18,6 +18,12 @@ function Test-MPAIGOV1025 {
                 policy with no per-user limit is High, above.)
     Policies with no overall ceiling (MP.AIGOV.1013), group owners and descriptions (MP.AIGOV.1014) and
     overlapping policies (MP.AIGOV.1015) are covered by those tests, not this one.
+
+    A policy whose @odata.type isn't allUsersSpendingPolicy or selectedGroupsSpendingPolicy (possibly a Copilot
+    Studio resource-based policy, which the API doesn't document) is judged only on its status, when it returns
+    one. The group, per-user and billing-method rules don't apply to it: resource-based policies have no groups
+    or per-user limit, and can use the default billing method. It's listed as not judged; when such policies
+    are the only ones and nothing is found, the check skips as partial.
     .PARAMETER MinPerUserCredits
     The smallest per-user cap that isn't reported. Defaults to 2,000 credits.
     .EXAMPLE
@@ -76,16 +82,29 @@ function Test-MPAIGOV1025 {
     $Findings = [System.Collections.Generic.List[pscustomobject]]::new()
     $Unread = [System.Collections.Generic.List[string]]::new()
     $Provisioning = [System.Collections.Generic.List[string]]::new()
+    $NotJudged = [System.Collections.Generic.List[string]]::new()
+    $Documented = 0
 
     foreach ($Policy in $Policies) {
         $Name = [string]$Policy.displayName
         $Type = [string]$Policy.'@odata.type'
         $Status = [string]$Policy.status
+        $Kind = Get-AIGovSpendingPolicyKind -Policy $Policy
 
         if ($Status -eq 'provisioning') {
             $Provisioning.Add($Name)
             continue
         }
+
+        if (-not $Kind.Documented) {
+            # Status is on every policy type; the other rules are about identity-based policies.
+            if ($Status -and $Status -ne 'enabled') {
+                $Findings.Add([pscustomobject]@{ Policy = $Name; Severity = 'High'; Check = "Status is $Status"; Fix = 'Fix or remove the policy in the Microsoft 365 admin center.' })
+            }
+            $NotJudged.Add($Kind.Label)
+            continue
+        }
+        $Documented++
 
         if ($Type -match '(?i)allUsersSpendingPolicy$') {
             $AllUsersCap = Get-AIGovSpendingLimit -Limit $Policy.perUserLimit
@@ -165,15 +184,18 @@ function Test-MPAIGOV1025 {
     if ($Provisioning.Count -gt 0) {
         $UnreadText += " $($Provisioning.Count) policy(ies) still provisioning weren't evaluated: $(($Provisioning | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
+    if ($NotJudged.Count -gt 0) {
+        $UnreadText += " $($NotJudged.Count) policy(ies) were judged on status only; the group, per-user and billing-method rules don't apply: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
 
-    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or $Provisioning.Count -gt 0)) {
-        # A check never passes on data it couldn't read.
-        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$UnreadText"
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or $Provisioning.Count -gt 0 -or ($NotJudged.Count -gt 0 -and $Documented -eq 0))) {
+        # A check never passes on data it couldn't read, or on policies it couldn't judge when that's all there is.
+        Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read or judged.$UnreadText"
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $($Policies.Count) spending policy(ies) are enabled and fully configured, and group-scoped ones point at existing groups.$UnreadText"
+        Add-MtTestResultDetail -Result "Well done. All $Documented spending policy(ies) are enabled and fully configured, and group-scoped ones point at existing groups.$UnreadText"
         return $true
     }
 

@@ -24,6 +24,14 @@ function Test-MPAIGOV1094 {
     Microsoft allows only letters, digits and spaces in a policy name (10 to 64 characters), so a convention
     such as "Cowork Standard 20K Finance" works and one with dashes doesn't. A policy whose services or
     creation date can't be read leaves the check partial: it never passes on data it couldn't read.
+
+    Every rule applies to any policy type when the property it needs is returned. Copilot Studio isn't
+    governed through a serviceId in an identity-based policy: Microsoft governs it with resource-based
+    policies for environments or agents, which keep it apart from productivity policies by design. A policy
+    whose @odata.type the API doesn't document (possibly such a resource-based policy) and that returns no
+    enabled service, no creation date or no name isn't failed or read as partial for that: the rule is
+    listed as not judged for it. When such policies are the only ones and nothing is found, the check skips
+    as partial.
     .PARAMETER MaxPolicies
     The most spending policies before the tenant is asked to consolidate them.
     .PARAMETER NamePatterns
@@ -123,11 +131,17 @@ function Test-MPAIGOV1094 {
     }
 
     $Enabled = 0
+    $Documented = 0
+    $NotJudged = [System.Collections.Generic.List[string]]::new()
     foreach ($Policy in $Policies) {
         $Name = [string]$Policy.displayName
         $Shown = if ([string]::IsNullOrWhiteSpace($Name)) { [string]$Policy.id } else { $Name }
+        $Kind = Get-AIGovSpendingPolicyKind -Policy $Policy
+        if ($Kind.Documented) { $Documented++ }
 
-        if ((Test-AIGovUnclearName -Name $Name) -or @($PlaceholderPatterns | Where-Object { $Name -match $_ }).Count -gt 0) {
+        if (-not $Kind.Documented -and [string]::IsNullOrWhiteSpace($Name)) {
+            $NotJudged.Add("$Shown name (not judged: $($Kind.NotJudged))")
+        } elseif ((Test-AIGovUnclearName -Name $Name) -or @($PlaceholderPatterns | Where-Object { $Name -match $_ }).Count -gt 0) {
             $Findings.Add([pscustomobject]@{ Policy = $Shown; Severity = 'Low'; Check = 'Generic or placeholder name'; Fix = $NameFix })
         } elseif ($NamePatterns.Count -gt 0 -and @($NamePatterns | Where-Object { $Name -match $_ }).Count -eq 0) {
             $Findings.Add([pscustomobject]@{ Policy = $Shown; Severity = 'Low'; Check = 'Name does not follow the naming convention in AIGOV.SpendingPolicyNamePatterns'; Fix = $NameFix })
@@ -138,7 +152,9 @@ function Test-MPAIGOV1094 {
 
         if ($MaxPilotDays -gt 0 -and $Name -match $PilotPattern) {
             $Created = ConvertTo-AIGovUtcDate -Value $Policy.createdDateTime
-            if ($null -eq $Created) {
+            if ($null -eq $Created -and -not $Kind.Documented) {
+                $NotJudged.Add("$Shown created date (not judged: $($Kind.NotJudged))")
+            } elseif ($null -eq $Created) {
                 $Unread.Add("$Shown (created date)")
             } elseif ($Created -lt $PilotCutoff) {
                 $Findings.Add([pscustomobject]@{
@@ -156,12 +172,13 @@ function Test-MPAIGOV1094 {
             )
         } catch {
             Write-Verbose "Couldn't read serviceSettings for spending policy $($Policy.id): $($_.Exception.Message)"
-            $Unread.Add("$Shown (services)")
+            if ($Kind.Documented) { $Unread.Add("$Shown (services)") } else { $NotJudged.Add("$Shown services (not judged: $($Kind.NotJudged))") }
             continue
         }
         # Learn says at least one service must stay enabled, so none returned means the read was incomplete.
+        # That is documented for the identity-based types only; a resource-based policy may have no services.
         if ($Services.Count -eq 0) {
-            $Unread.Add("$Shown (services)")
+            if ($Kind.Documented) { $Unread.Add("$Shown (services)") } else { $NotJudged.Add("$Shown services (not judged: $($Kind.NotJudged))") }
             continue
         }
         if ($ApprovedServices.Count -gt 0) {
@@ -188,16 +205,19 @@ function Test-MPAIGOV1094 {
     if ($Unread.Count -gt 0) {
         $UnreadText = " $($Unread.Count) item(s) couldn't be read and aren't reflected in this result: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ', ')."
     }
+    if ($NotJudged.Count -gt 0) {
+        $UnreadText += " $($NotJudged.Count) rule(s) weren't judged for policies of an undocumented type: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
     $Summary = " $($Policies.Count) policy(ies), $Enabled enabled; limit $MaxPolicies."
 
-    if ($Findings.Count -eq 0 -and $Unread.Count -gt 0) {
-        # A check never passes on data it couldn't read.
+    if ($Findings.Count -eq 0 -and ($Unread.Count -gt 0 -or ($NotJudged.Count -gt 0 -and $Documented -eq 0))) {
+        # A check never passes on data it couldn't read, or on policies it couldn't judge when that's all there is.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: nothing was found in what could be read, but not everything could be read.$Summary$UnreadText"
         return $null
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. Spending policies are few, clearly named, have no overdue pilots, keep agent and developer services separate and govern only approved services.$Summary"
+        Add-MtTestResultDetail -Result "Well done. Spending policies are few, clearly named, have no overdue pilots, keep agent and developer services separate and govern only approved services.$Summary$UnreadText"
         return $true
     }
 

@@ -4,6 +4,7 @@ BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCostManagementSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovUtcDate.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCopilotLicenseState.ps1"
@@ -164,6 +165,24 @@ Describe 'Test-MPAIGOV1032' {
         Test-MPAIGOV1032 | Should -BeTrue
         Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
         Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No enabled, group-scoped Copilot spending policies were found in the tenant.' }
+    }
+
+    It 'skips as partial, not passing, when the only enabled policy is of an undocumented type' {
+        Set-AIGovGraphRoute @(, @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'r1' -Name 'Studio envs' -Kind 'other')))
+        Test-MPAIGOV1032 | Should -BeNullOrEmpty
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'Studio envs \(not judged: policy type undocumentedSpendingPolicy'
+        }
+    }
+
+    It 'judges members of the group-scoped policy and lists a policy of an undocumented type' {
+        $Routes = Get-Routes @((New-Member 'alice'), (New-Member 'bob'))
+        $Routes[0] = @('^copilot/costManagement/spendingPolicies$', @((New-AIGovPolicy -Id 'p1' -Name 'Cowork Limited'), (New-AIGovPolicy -Id 'r1' -Name 'Studio envs' -Kind 'other')))
+        Set-AIGovGraphRoute $Routes
+        Test-MPAIGOV1032 | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'spendingPolicies/r1/' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'No problems were found among 2 evaluated' -and $Result -match 'Studio envs \(not judged' }
     }
 
     It 'skips with NotAuthorized on a 403' {

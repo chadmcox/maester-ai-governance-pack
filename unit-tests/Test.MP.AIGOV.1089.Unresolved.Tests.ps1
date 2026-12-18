@@ -6,6 +6,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCopilotStudioAgent.ps1"
     . "$PSScriptRoot/../pack/helpers/Invoke-AIGovPowerPlatformGet.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovApproved.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1089.ps1"
 
     if (-not (Get-Command Get-MtTenantContext -ErrorAction SilentlyContinue)) { function Get-MtTenantContext { param($Service, $Environment) } }
@@ -29,7 +30,10 @@ BeforeAll {
 }
 
 Describe 'Test-MPAIGOV1089 unresolved agent environments (issue #160)' {
-    BeforeEach { Mock Add-MtTestResultDetail {} }
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        Mock Invoke-MtGraphRequest { @() }
+    }
     It 'skips as partial instead of passing when an agent names an environment the inventory did not return' {
         Set-UnresolvedInventory -Environments @(New-UEnv 'e1') -Agents @((New-UBot 'a' 'e1'), (New-UBot 'b' 'e9'), (New-UBot 'c' 'E9'))
         Mock Invoke-AIGovPowerPlatformGet { , @(New-UCapped 'e1') }

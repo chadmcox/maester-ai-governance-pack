@@ -1,5 +1,6 @@
 BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingLimit.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCatalogPackage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovPackageCatalogSkipMessage.ps1"
@@ -190,6 +191,46 @@ Describe 'Test-MPAIGOV1013' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No Copilot spending policies were found in the tenant.' }
     }
 
+    It 'judges a policy of an undocumented type by its period limit' {
+        Mock Invoke-MtGraphRequest {
+            $Other = New-AIGovPolicy 'r1' 'Studio envs' -Kind other
+            $Other.perUserLimit = $null
+            $Other
+        }
+        Test-MPAIGOV1013 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -match 'Found 1 enabled' -and $Result -match '\(none returned for type undocumentedSpendingPolicy\)'
+        }
+    }
+
+    It 'skips as partial, not passing, when the only enabled policy is of an undocumented type with no period limit' {
+        Mock Invoke-MtGraphRequest {
+            $Other = New-AIGovPolicy 'r1' 'Studio envs' -Kind other
+            $Other.periodLimit = $null
+            $Other
+        }
+        Test-MPAIGOV1013 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and
+            $SkippedCustomReason -match 'Studio envs \(not judged: policy type undocumentedSpendingPolicy isn&#39;t documented in the Graph API' 
+        }
+    }
+
+    It 'passes and lists an undocumented policy with no period limit when a documented policy was judged' {
+        Mock Invoke-MtGraphRequest {
+            $Limited = New-AIGovPolicy 'limited' 'Capped'
+            $Limited.periodLimit = New-AIGovLimit 100
+            $Limited
+            $Other = New-AIGovPolicy 'r1' 'Studio envs' -Kind other
+            $Other.periodLimit = $null
+            $Other
+        }
+        Test-MPAIGOV1013 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -cmatch '^Well done\. Every enabled Copilot spending policy has a credit ceiling\. 1 enabled policy\(ies\) returned no readable periodLimit and weren''t judged: Studio envs'
+        }
+    }
+
     It 'passes when every enabled policy has a credit ceiling' {
         Mock Invoke-MtGraphRequest {
             $Limited = New-AIGovPolicy 'limited' 'Capped'
@@ -241,6 +282,26 @@ Describe 'Test-MPAIGOV1014' {
         Test-MPAIGOV1014 | Should -BeTrue
         Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
         Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter { $Result -ceq 'Well done. No group-scoped Copilot spending policies were found in the tenant.' }
+    }
+
+    It 'skips as partial, not passing, when the only enabled policy is of an undocumented type' {
+        Mock Invoke-MtGraphRequest { New-AIGovPolicy 'r1' 'Studio envs' -Kind other }
+        Test-MPAIGOV1014 | Should -BeNullOrEmpty
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
+        Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'Studio envs \(not judged: policy type undocumentedSpendingPolicy'
+        }
+    }
+
+    It 'judges group-scoped policies and lists an undocumented policy without reading its groups' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-AIGovPolicy 'p1' 'One'), (New-AIGovPolicy 'r1' 'Studio envs' -Kind other)))
+            , @('/assignedGroups$', @(@{ id = 'g'; displayName = 'Audience'; description = 'Approved spending audience' }))
+            , @('^groups/g/owners$', @(@{ id = 'o1' }, @{ id = 'o2' }))
+        )
+        Test-MPAIGOV1014 | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'spendingPolicies/r1/' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. Every group' -and $Result -match 'Studio envs \(not judged' }
     }
 
     It 'skips NotAuthorized with the cost-management message when the policy list is denied' {

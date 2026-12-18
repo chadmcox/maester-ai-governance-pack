@@ -20,12 +20,27 @@ function Test-MPAIGOV1090 {
     A spending policy marked pay-as-you-go with no billing target recorded is listed as unread. Budgets don't stop
     spending: they only alert. A source or scope that can't be read is listed, and a clean result then skips as
     partial. Never passes on data it couldn't read.
+
+    The spending policy rule applies to any policy type. A policy whose @odata.type the API doesn't document
+    (possibly a Copilot Studio resource-based policy) and that returns no status or billing method is listed as
+    not judged. Copilot Studio spending can be managed in the Microsoft 365 admin center with a resource-based
+    spending policy; for the environments it covers, linked Power Platform billing plans no longer apply. When
+    AIGOV.M365ManagedSpendingEnvironments is set, the check reads the environments linked to each Power Platform
+    billing policy, and a billing policy whose linked environments are all in the setting is left out and
+    listed. The single value '*' means an All environments policy exists: Power Platform billing policies aren't
+    read, and a clean result skips instead of passing. A policy of an undocumented type is named as a possible
+    resource-based policy next to Power Platform findings.
+    .PARAMETER M365ManagedEnvironments
+    Environment IDs or display names whose Copilot Studio spending a Microsoft 365 resource-based spending
+    policy manages. '*' means every environment.
     .EXAMPLE
     Test-MPAIGOV1090
     .LINK
     https://learn.microsoft.com/power-platform/admin/manage-usage-microsoft-copilot-harness
     .LINK
     https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets
+    .LINK
+    https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-studio-costs
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1090',
@@ -42,10 +57,20 @@ function Test-MPAIGOV1090 {
     )]
     [CmdletBinding()]
     [OutputType([bool])]
-    param()
+    param(
+        [MaesterParameter(Setting = 'AIGOV.M365ManagedSpendingEnvironments')]
+        [string[]] $M365ManagedEnvironments = @()
+    )
 
+    $M365ManagedEnvironments = @($M365ManagedEnvironments | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $AllManaged = $M365ManagedEnvironments -contains '*'
     $Targets = @{}
     $Unread = [System.Collections.Generic.List[string]]::new()
+    $NotJudged = [System.Collections.Generic.List[string]]::new()
+    $Possible = [System.Collections.Generic.List[string]]::new()
+    $ManagedPlans = [System.Collections.Generic.List[string]]::new()
+    $Notes = [System.Collections.Generic.List[string]]::new()
+    $PolicyListRead = $false
     $SourcesRead = 0
     $AddTarget = {
         param([string]$Sub, [string]$Rg, [string]$Source)
@@ -63,7 +88,19 @@ function Test-MPAIGOV1090 {
                 -Select @('id', 'displayName', 'status', 'billingMethods', 'billingInstrument')
         )
         $SourcesRead++
-        foreach ($Policy in @($Policies | Where-Object { [string]$_.status -eq 'enabled' -and (@($_.billingMethods) -join ',') -match '(?i)payAsYouGo' })) {
+        $PolicyListRead = $true
+        $Judged = foreach ($Policy in @($Policies | Where-Object { $_ })) {
+            $Kind = Get-AIGovSpendingPolicyKind -Policy $Policy
+            if ($Kind.Kind -eq 'Other' -and [string]$Policy.status -ne 'disabled') {
+                $Possible.Add("$(if ($Policy.displayName) { [string]$Policy.displayName } else { [string]$Policy.id }) ($($Kind.Type))")
+            }
+            if (-not $Kind.Documented -and ([string]::IsNullOrWhiteSpace([string]$Policy.status) -or $null -eq $Policy.billingMethods)) {
+                $NotJudged.Add($Kind.Label)
+                continue
+            }
+            $Policy
+        }
+        foreach ($Policy in @($Judged | Where-Object { [string]$_.status -eq 'enabled' -and (@($_.billingMethods) -join ',') -match '(?i)payAsYouGo' })) {
             $Instrument = $Policy.billingInstrument
             if ($Instrument -and $Instrument.billingSubscriptionId -and $Instrument.billingResourceGroup) {
                 & $AddTarget ([string]$Instrument.billingSubscriptionId) ([string]$Instrument.billingResourceGroup) "Spending policy: $($Policy.displayName)"
@@ -76,30 +113,89 @@ function Test-MPAIGOV1090 {
         $Unread.Add('Microsoft 365 Copilot spending policies (needs CopilotCostManagement-Policy.Read.All)')
     }
 
-    # 2. Power Platform pay-as-you-go billing policies.
-    try {
-        $BillingPolicies = Invoke-AIGovPowerPlatformGet -Path 'licensing/billingPolicies?api-version=2024-10-01'
-    } catch {
-        Write-Verbose "Couldn't read Power Platform billing policies: $($_.Exception.Message)"
-        $BillingPolicies = $null
-    }
-    if ($null -eq $BillingPolicies) {
-        $Unread.Add('Power Platform billing policies (needs the Power Platform administrator role, or Licensing.BillingPolicies.Read)')
+    # 2. Power Platform pay-as-you-go billing policies. Linked billing plans don't apply to environments that a
+    # Microsoft 365 resource-based spending policy covers.
+    if ($AllManaged) {
+        $Notes.Add("AIGOV.M365ManagedSpendingEnvironments is '*': a Microsoft 365 resource-based spending policy covers all environments, so linked Power Platform billing policies don't apply to Copilot Studio and weren't read or judged. Confirm in the Microsoft 365 admin center that the policy has a monthly limit, a per-agent limit and alerts.")
     } else {
-        $SourcesRead++
-        foreach ($Plan in @($BillingPolicies | Where-Object { [string]$_.status -eq 'Enabled' })) {
-            $Instrument = $Plan.billingInstrument
-            if ($Instrument -and $Instrument.subscriptionId -and $Instrument.resourceGroup) {
-                & $AddTarget ([string]$Instrument.subscriptionId) ([string]$Instrument.resourceGroup) "Power Platform billing policy: $($Plan.name)"
-            } else {
-                $Unread.Add("Power Platform billing policy $($Plan.name) (no billing target was returned)")
+        try {
+            $BillingPolicies = Invoke-AIGovPowerPlatformGet -Path 'licensing/billingPolicies?api-version=2024-10-01'
+        } catch {
+            Write-Verbose "Couldn't read Power Platform billing policies: $($_.Exception.Message)"
+            $BillingPolicies = $null
+        }
+        if ($null -eq $BillingPolicies) {
+            $Unread.Add('Power Platform billing policies (needs the Power Platform administrator role, or Licensing.BillingPolicies.Read)')
+        } else {
+            $SourcesRead++
+            # Environment names in the setting are matched through the Power Platform inventory, when it can be read.
+            # Environment IDs are GUIDs (the default environment is Default-<tenant ID>); anything else may be a name.
+            $EnvironmentNames = @{}
+            $HasNames = @($M365ManagedEnvironments | Where-Object { $_ -notmatch '^(?i)(default-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' }).Count -gt 0
+            if ($HasNames) {
+                try {
+                    foreach ($Environment in @((Get-AIGovCopilotStudioAgent).Environments)) {
+                        if ($Environment.environmentId) { $EnvironmentNames[([string]$Environment.environmentId).ToLowerInvariant()] = [string]$Environment.environmentName }
+                    }
+                } catch {
+                    Write-Verbose "Couldn't read the Power Platform inventory: $($_.Exception.Message)"
+                }
+                if ($EnvironmentNames.Count -eq 0) {
+                    $Notes.Add('Environment names in AIGOV.M365ManagedSpendingEnvironments couldn''t be resolved because the Power Platform inventory couldn''t be read, so only environment IDs were matched.')
+                }
+            }
+            foreach ($Plan in @($BillingPolicies | Where-Object { [string]$_.status -eq 'Enabled' })) {
+                if ($M365ManagedEnvironments.Count -gt 0) {
+                    $Linked = $null
+                    try {
+                        $Linked = Invoke-AIGovPowerPlatformGet -Path "licensing/billingPolicies/$($Plan.id)/environments?api-version=2024-10-01"
+                    } catch {
+                        Write-Verbose "Couldn't read the environments of billing policy $($Plan.name): $($_.Exception.Message)"
+                    }
+                    if ($null -eq $Linked) {
+                        $Notes.Add("The environments linked to Power Platform billing policy $($Plan.name) couldn't be read, so it was judged as before.")
+                    } else {
+                        $Ids = @($Linked | ForEach-Object { ([string]$_.environmentId).ToLowerInvariant() } | Where-Object { $_ } | Sort-Object -Unique)
+                        $Covered = @($Ids | Where-Object {
+                                (Test-AIGovApproved -Value $_ -Approved $M365ManagedEnvironments) -or
+                                ($EnvironmentNames.ContainsKey($_) -and (Test-AIGovApproved -Value $EnvironmentNames[$_] -Approved $M365ManagedEnvironments))
+                            })
+                        if ($Ids.Count -gt 0 -and $Covered.Count -eq $Ids.Count) {
+                            $ManagedPlans.Add("$($Plan.name) ($($Ids.Count) environment(s))")
+                            continue
+                        }
+                        if ($Covered.Count -gt 0) {
+                            $Notes.Add("Power Platform billing policy $($Plan.name): $($Covered.Count) of $($Ids.Count) linked environment(s) are managed in the Microsoft 365 admin center; it still bills the others, so it was judged.")
+                        }
+                    }
+                }
+                $Instrument = $Plan.billingInstrument
+                if ($Instrument -and $Instrument.subscriptionId -and $Instrument.resourceGroup) {
+                    & $AddTarget ([string]$Instrument.subscriptionId) ([string]$Instrument.resourceGroup) "Power Platform billing policy: $($Plan.name)"
+                } else {
+                    $Unread.Add("Power Platform billing policy $($Plan.name) (no billing target was returned)")
+                }
             }
         }
     }
+    if ($ManagedPlans.Count -gt 0) {
+        $Notes.Add("$($ManagedPlans.Count) Power Platform billing policy(ies) are linked only to environments managed in the Microsoft 365 admin center (from AIGOV.M365ManagedSpendingEnvironments), so they no longer bill Copilot Studio there and weren't judged: $($ManagedPlans -join ', '). Confirm each resource-based policy has a monthly limit, a per-agent limit and alerts.")
+    }
+    if ($NotJudged.Count -gt 0) {
+        $Notes.Add("$($NotJudged.Count) spending policy(ies) returned no status or billing method and weren't judged: $($NotJudged -join '; ').")
+    }
+    if ($Possible.Count -gt 0) {
+        $Notes.Add("The spending policy list holds $($Possible.Count) policy(ies) of a type the Graph API doesn't document, possibly Copilot Studio resource-based policies: $(($Possible | Sort-Object) -join ', '). Power Platform billing policies don't apply to environments such a policy covers, and the pack can't read which ones those are, so a Power Platform finding below may be covered. Add each covered environment to AIGOV.M365ManagedSpendingEnvironments.")
+    }
+    if (-not $PolicyListRead) {
+        $Notes.Add('Power Platform billing policies don''t apply to environments covered by a Microsoft 365 resource-based spending policy; the spending policy list couldn''t be read, so list any such environment in AIGOV.M365ManagedSpendingEnvironments.')
+    }
+
+    $NoteText = if ($Notes.Count -gt 0) { " $(($Notes | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join ' ')" } else { '' }
 
     if ($SourcesRead -eq 0) {
         Add-MtTestResultDetail -SkippedBecause NotAuthorized -Result (
-            "Couldn't read pay-as-you-go billing from either source: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+            "Couldn't read pay-as-you-go billing from either source: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ').$NoteText"
         )
         return $null
     }
@@ -167,18 +263,27 @@ function Test-MPAIGOV1090 {
 
     if ($Findings.Count -eq 0) {
         if ($Unread.Count -gt 0) {
-            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: $Covered pay-as-you-go billing target(s) have an Azure budget with alerts, but not everything could be read.$UnreadText"
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: $Covered pay-as-you-go billing target(s) have an Azure budget with alerts, but not everything could be read.$UnreadText$NoteText"
+            return $null
+        }
+        # The pack can't read a resource-based policy, so Power Platform billing it replaced isn't a pass.
+        if ($AllManaged -or ($Targets.Count -eq 0 -and $ManagedPlans.Count -gt 0)) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Not fully judged: $Covered pay-as-you-go billing target(s) have an Azure budget with alerts, and Power Platform billing for environments managed in the Microsoft 365 admin center wasn't judged.$NoteText"
+            return $null
+        }
+        if ($NotJudged.Count -gt 0 -and $Targets.Count -eq 0) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no pay-as-you-go billing target was found, but not every spending policy could be judged.$NoteText"
             return $null
         }
         if ($Targets.Count -eq 0) {
-            Add-MtTestResultDetail -Result 'Well done. No enabled pay-as-you-go Copilot or Power Platform billing was found, so no Azure budget is needed.'
+            Add-MtTestResultDetail -Result "Well done. No enabled pay-as-you-go Copilot or Power Platform billing was found, so no Azure budget is needed.$NoteText"
         } else {
-            Add-MtTestResultDetail -Result "Well done. All $Covered pay-as-you-go billing target(s) have an Azure budget that sends alerts."
+            Add-MtTestResultDetail -Result "Well done. All $Covered pay-as-you-go billing target(s) have an Azure budget that sends alerts.$NoteText"
         }
         return $true
     }
 
-    $Result = "Found $($Findings.Count) of $($Targets.Count) pay-as-you-go billing target(s) with no Azure budget that alerts anyone. Budgets don't stop spending, but without one nobody hears about it until the invoice.$UnreadText"
+    $Result = "Found $($Findings.Count) of $($Targets.Count) pay-as-you-go billing target(s) with no Azure budget that alerts anyone. Budgets don't stop spending, but without one nobody hears about it until the invoice.$NoteText$UnreadText"
     $Result += "`n`n| Subscription | Resource group | Billed by | Issue |`n| --- | --- | --- | --- |"
     foreach ($Item in ($Findings | Sort-Object Subscription, ResourceGroup)) {
         $Result += "`n| $(ConvertTo-AIGovMarkdownCell -Text $Item.Subscription) | $(ConvertTo-AIGovMarkdownCell -Text $Item.ResourceGroup) | $(ConvertTo-AIGovMarkdownCell -Text $Item.Billing) | $(ConvertTo-AIGovMarkdownCell -Text $Item.Issue) |"

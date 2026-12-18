@@ -4,6 +4,7 @@ BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCostManagementSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingLimit.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovNotFoundError.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1025.ps1"
@@ -23,6 +24,32 @@ Describe 'Test-MPAIGOV1025' {
             $Result -match 'Well done' -and
             $Result -ceq 'Well done. All 1 spending policy(ies) are enabled and fully configured, and group-scoped ones point at existing groups.'
         }
+    }
+
+    It 'judges a policy of an undocumented type only on status, without group, per-user or billing-method rules' {
+        $Other = New-AIGovPolicy -Id 'r1' -Name 'Studio envs' -Kind 'other' -PerUser 500 -Billing @('notSpecified')
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-AIGovPolicy -Id 'p1' -Name 'Pilot' -PerUser 5000), $Other))
+            , @('spendingPolicies/p1/.*assignedGroups$', @([pscustomobject]@{ id = 'g1'; displayName = 'Pilot users' }))
+            , @('^groups/g1$', [pscustomobject]@{ id = 'g1' })
+        )
+        Test-MPAIGOV1025 | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'spendingPolicies/r1/' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -cmatch '^Well done\. All 1 spending policy\(ies\)' -and $Result -match 'judged on status only' -and $Result -match 'Studio envs \(not judged: policy type undocumentedSpendingPolicy'
+        }
+    }
+
+    It 'fails a policy of an undocumented type that is disabled' {
+        Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'r1' -Name 'Studio envs' -Kind 'other' -Status 'disabled')))
+        Test-MPAIGOV1025 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'High' -and $Result -match 'Status is disabled' -and $Result -notmatch 'Billing method' }
+    }
+
+    It 'skips as partial, not passing, when the only policy is of an undocumented type' {
+        Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'r1' -Name 'Studio envs' -Kind 'other')))
+        Test-MPAIGOV1025 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'Studio envs' }
     }
 
     It 'passes when there are no spending policies' {

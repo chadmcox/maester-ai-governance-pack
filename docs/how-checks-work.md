@@ -457,6 +457,8 @@ alone does not bound total tenant spend under that policy.
 
 **Fixed Dec 14, 2026 (issue #69):** an enabled policy with a missing or unreadable `periodLimit` used to count as having a ceiling. It now makes the check skip as a partial check when nothing else is found.
 
+**Changed Dec 18, 2026:** the rule applies to any policy type. A policy whose `@odata.type` isn't `allUsersSpendingPolicy` or `selectedGroupsSpendingPolicy` (possibly a Copilot Studio resource-based policy, which the Graph API doesn't document) is judged when it returns a readable `periodLimit`. Otherwise it's listed as not judged, and when such policies are the only enabled ones and nothing is found, the check skips as partial. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). Unit tested only.
+
 <a id="mp-aigov-1014"></a>
 
 ## MP.AIGOV.1014: Group backing a spending policy should have owners and a description
@@ -481,6 +483,8 @@ minimum number of owners (default 2) or a blank `description`. Only groups assig
 membership, or no recorded reason for its existence, is itself a governance gap, independent of
 anything about the policy's own settings — this complements MP.AIGOV.1013 and MP.AIGOV.1015, which
 check the policy configuration rather than the audience that configuration applies to.
+
+**Changed Dec 18, 2026:** an enabled policy whose `@odata.type` the Graph API doesn't document (possibly a Copilot Studio resource-based policy) has no documented groups. It isn't judged and is listed; when such policies are the only enabled ones, the check skips as partial instead of passing. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). Unit tested only.
 
 <a id="mp-aigov-1015"></a>
 
@@ -533,6 +537,8 @@ Resource-scoped spending policies (Specific resource / Resource collection) aren
 so overlaps between a resource policy and an identity policy aren't evaluated. Resource policies take
 precedence over identity policies for the agents and environments they cover; review them manually in the
 Microsoft 365 admin center.
+
+**Changed Dec 18, 2026:** an enabled policy whose `@odata.type` the Graph API doesn't document (possibly a Copilot Studio resource-based policy) isn't compared and doesn't count as covering any user. It's listed, and when such policies are the only enabled ones, the check skips as partial instead of passing. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). Unit tested only.
 
 <a id="mp-aigov-1016"></a>
 
@@ -923,6 +929,8 @@ overlapping policies are `MP.AIGOV.1015`.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
+**Changed Dec 18, 2026:** a policy whose `@odata.type` the Graph API doesn't document (possibly a Copilot Studio resource-based policy) is judged only by the status rule, when it returns a status. The group, per-user and billing-method rules don't apply to it: resource-based policies have no groups or per-user limit, and Learn lets them use the default billing method. It's listed; when such policies are the only ones and nothing is found, the check skips as partial. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). Unit tested only.
+
 <a id="mp-aigov-1026"></a>
 
 ## MP.AIGOV.1026: Enabled spending policy should alert at least two active recipients
@@ -950,6 +958,8 @@ Without a working alert, nobody hears about a policy nearing its limit until use
 The check has no fixed severity: a result takes its highest finding (see [Shared rules used by several checks](#shared-rules-used-by-several-checks)).
 
 **Fixed Dec 10, 2026 (issue #81):** an enabled alert whose `thresholds` collection is empty now fails Medium, because it never fires ([costManagementAlertSetting](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/costmanagementalertsetting)). A response without the `thresholds` property isn't judged. A run with no findings but an unread alert, recipient or user now skips as a partial check instead of passing.
+
+**Changed Dec 18, 2026:** the alert rules apply to any policy type. For a policy whose `@odata.type` the Graph API doesn't document (possibly a Copilot Studio resource-based policy), a 404 on `emailThresholdSettings` no longer counts as "no email alert": the policy is listed as not judged. When such policies are the only enabled ones and nothing is found, the check skips as partial. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). Unit tested only.
 
 <a id="mp-aigov-1027"></a>
 
@@ -983,6 +993,8 @@ to put specific users in a spending policy.
 Owners and descriptions are `MP.AIGOV.1014`. A linked group that no longer exists is `MP.AIGOV.1025`.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
+
+**Changed Dec 18, 2026:** an enabled policy whose `@odata.type` the Graph API doesn't document (possibly a Copilot Studio resource-based policy) has no documented groups. It isn't judged and is listed; when such policies are the only enabled ones, the check skips as partial instead of passing. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). Unit tested only.
 
 <a id="mp-aigov-1032"></a>
 
@@ -1051,6 +1063,8 @@ Sign-in reads use filtered collections of at most 15 IDs, with paging handled by
 separate sign-in request for every member.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note. Turning the sign-in check off with `InactiveDays` 0 is a setting, so it still passes.
+
+**Changed Dec 18, 2026:** an enabled policy whose `@odata.type` the Graph API doesn't document (possibly a Copilot Studio resource-based policy) has no documented groups. It isn't judged and is listed; when such policies are the only enabled ones, the check skips as partial instead of passing. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). Unit tested only.
 
 <a id="mp-aigov-1033"></a>
 
@@ -2605,18 +2619,23 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 |---|---|---|
 | Environments and Copilot Studio agents | `PowerPlatformResources` in Azure Resource Graph, through `Get-AIGovCopilotStudioAgent` (same as `MP.AIGOV.1057`–`1067`) | [Power Platform inventory](https://learn.microsoft.com/power-platform/admin/power-platform-inventory) |
 | Copilot Credit allocation and enforcement rules per environment | `GET https://api.powerplatform.com/licensing/allocationsByEnvironment?api-version=2024-10-01`, currency type `MCSMessages`, rule `TenantPool` | [List Allocations By Environment](https://learn.microsoft.com/rest/api/power-platform/licensing/allocations-by-environment/list-allocations-by-environment) |
+| Spending policy types (to spot possible resource-based policies) | `GET /beta/copilot/costManagement/spendingPolicies` (`@odata.type`, `status`) | [List spendingPolicies](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/spendingpolicy-list) |
 
 **Rules**
 
 - In scope: environments that hold at least one Copilot Studio agent in the inventory.
 - **Medium:** the `TenantPool` rule (Draw from the available capacity in my tenant) is on. A missing allocation, or a missing `TenantPool` rule, counts as on, because Microsoft turns the draw on by default for environments with no allocation configuration ([Manage Copilot Credits and capacity](https://learn.microsoft.com/power-platform/admin/manage-copilot-studio-copilot-credits-capacity#overage-management)).
 - Environments in `AIGOV.ApprovedTenantPoolEnvironments` (ID or display name, wildcards allowed) are left out and counted.
+- Environments in `AIGOV.M365ManagedSpendingEnvironments` (ID or display name, wildcards allowed) are left out and listed as managed in the Microsoft 365 admin center, with a reminder to confirm the policy has a monthly limit, a per-agent limit and alerts. When every environment with agents is in it, the check skips. The single value `*` (an All environments policy) makes the check skip without judging any environment.
+- A spending policy whose `@odata.type` isn't one of the two documented identity-based types is named as a possible resource-based policy. Findings stay findings, with a note that such a policy might cover them. If the spending policy list can't be read, the result says that Power Platform settings don't apply to environments a resource-based policy covers.
 - The `PayGo` rule is shown in the result but doesn't change it. Pay-as-you-go spending is checked by `MP.AIGOV.1090`.
 - Skips when the inventory can't be seen, when the allocations return 401 or 403 (as not authorized), or on another error. In US government clouds a clean result skips as partial.
 
 **Why (Microsoft docs):** "To contain prepaid consumption, allocate a defined amount and turn off **Draw from the available capacity in my tenant**" ([Govern Copilot Credit consumption](https://learn.microsoft.com/microsoft-copilot-studio/guidance/govern-credit-consumption)).
 
-**Permissions:** the Power Platform administrator role for a signed-in user, or `Licensing.Allocations.Read` (Power Platform API) for an app registration, plus the Azure read access the inventory needs.
+**Permissions:** the Power Platform administrator role for a signed-in user, or `Licensing.Allocations.Read` (Power Platform API) for an app registration, plus the Azure read access the inventory needs, and `CopilotCostManagement-Policy.Read.All` for the spending policy list (if it can't be read, the check carries on and says so).
+
+**Changed Dec 18, 2026:** Microsoft 365 resource-based spending policies can now manage Copilot Studio spending, and for the environments they cover, Power Platform allocations no longer apply ([Manage Copilot Studio costs in the Microsoft 365 admin center](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-studio-costs#understand-what-happens-to-power-platform-controls)). Judging those environments by the tenant-pool draw gave false findings. The check now reads `AIGOV.M365ManagedSpendingEnvironments` and the spending policy list, as described in the rules above and in [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). `Service` now lists Graph as well as Azure, so Maester skips the check when Graph isn't connected. Unit tested only.
 
 **Limits**
 
@@ -2637,6 +2656,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 |---|---|---|
 | Pay-as-you-go Microsoft 365 Copilot spending policies | `GET /beta/copilot/costManagement/spendingPolicies` (`status`, `billingMethods`, `billingInstrument`) | [spendingPolicy](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicy), [costManagementBillingInstrument](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/costmanagementbillinginstrument) |
 | Power Platform billing policies | `GET https://api.powerplatform.com/licensing/billingPolicies?api-version=2024-10-01`, following `@odata.nextLink` | [List Billing Policies](https://learn.microsoft.com/rest/api/power-platform/licensing/billing-policy/list-billing-policies) |
+| Environments linked to each enabled Power Platform billing policy, only when `AIGOV.M365ManagedSpendingEnvironments` is set and isn't `*` | `GET https://api.powerplatform.com/licensing/billingPolicies/{id}/environments?api-version=2024-10-01`; names through the Power Platform inventory in Azure Resource Graph when it can be read | [List Billing Policy Environments](https://learn.microsoft.com/rest/api/power-platform/licensing/billing-policy-environment/list-billing-policy-environments) |
 | Budgets at the resource group and the subscription | `GET {scope}/providers/Microsoft.Consumption/budgets?api-version=2023-05-01`, following `nextLink` | [Budgets - List](https://learn.microsoft.com/rest/api/consumption/budgets/list) |
 
 **Rules**
@@ -2646,15 +2666,20 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - **Medium:** no budget covers the target.
 - **Medium:** budgets cover it, but none has an enabled notification with at least one email address, action group or role.
 - A pay-as-you-go spending policy with no billing target, a source that can't be read, or budgets that can't be read are listed. A clean result then skips as partial. Skips as not authorized when neither source can be read.
+- A Power Platform billing policy whose linked environments are all in `AIGOV.M365ManagedSpendingEnvironments` isn't judged and is listed: linked billing plans don't apply to environments a Microsoft 365 resource-based policy covers. With `*`, Power Platform billing policies aren't read. When that leaves nothing judged on the Power Platform side, a clean result skips (Custom) instead of passing.
+- A spending policy of a type the Graph API doesn't document is judged like any other when it returns `status` and `billingMethods`, and listed as not judged otherwise. It's also named as a possible resource-based policy next to Power Platform findings. If the spending policy list can't be read, the result says that Power Platform billing policies don't apply to environments such a policy covers.
 
 **Why (Microsoft docs):** "Use Azure Cost Management to create budgets and alerts for the Power Platform account resource associated with the billing plan" ([Manage costs for agents powered by the Microsoft Copilot harness](https://learn.microsoft.com/power-platform/admin/manage-usage-microsoft-copilot-harness#manage-pay-as-you-go-costs)). Budgets alert but don't stop spending.
 
 **Permissions:** `CopilotCostManagement-Policy.Read.All`; the Power Platform administrator role or `Licensing.BillingPolicies.Read`; Reader or Cost Management Reader on the billing subscriptions.
 
+**Changed Dec 18, 2026:** a Power Platform billing policy linked only to environments that a Microsoft 365 resource-based spending policy manages no longer bills Copilot Studio there ([Manage Copilot Studio costs in the Microsoft 365 admin center](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-studio-costs#understand-what-happens-to-power-platform-controls)), so asking for a budget on it gave false findings. The check now reads `AIGOV.M365ManagedSpendingEnvironments` and the environments linked to each billing policy, and handles spending policies of undocumented types, as described above and in [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies). It may still bill other Power Platform meters in those environments; that isn't judged. Unit tested only.
+
 **Limits**
 
 - Budgets in `Microsoft.CostManagement` scopes above the subscription (billing account, management group) aren't read.
 - The amount of a budget isn't judged, only that one exists and alerts someone.
+- Matching environment names in `AIGOV.M365ManagedSpendingEnvironments` reads the Power Platform inventory with the same Azure access as `MP.AIGOV.1089`. It's optional and not declared: without it, only environment IDs match and the result says so.
 - **Maester core overlap:** none (see the search under `MP.AIGOV.1088`).
 
 <a id="mp-aigov-1091"></a>
@@ -2737,6 +2762,8 @@ services) or Low (too many policies, unclear or off-convention names, old pilots
 
 **Permissions:** `CopilotCostManagement-Policy.Read.All`.
 
+**Changed Dec 18, 2026:** policies of a type the Graph API doesn't document (possibly Copilot Studio resource-based policies) are judged by every rule whose property they return; a missing name, creation date or service list is listed as not judged instead of failing or making the check partial. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies).
+
 <a id="mp-aigov-1095"></a>
 
 ## MP.AIGOV.1095: Spending policies should be in use, with limits sized to actual use
@@ -2747,6 +2774,8 @@ whose groups used no Copilot Credits in the window, or whose limit is far above 
 that has no row in the usage report is unknown, not idle, and isn't judged (issue #167).
 
 **Permissions:** `CopilotCostManagement-Policy.Read.All`, `CopilotCostManagement-Assignment.Read.All`, `CopilotCostManagement-UserData.Read.All`.
+
+**Changed Dec 18, 2026:** enabled policies of a type the Graph API doesn't document (possibly Copilot Studio resource-based policies) aren't judged and are listed; when they're the only enabled policies, the check skips as partial. See [Copilot Studio spending](how-spending-checks-work.md#copilot-studio-spending-resource-based-policies).
 
 <a id="mp-aigov-1096"></a>
 

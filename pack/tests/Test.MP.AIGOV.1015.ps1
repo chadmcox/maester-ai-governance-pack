@@ -21,6 +21,12 @@ function Test-MPAIGOV1015 {
     pattern and is not reported. Policies for different services aren't compared. A policy whose services
     or groups can't be read, or that returns no enabled service, or a group whose members can't be read,
     leaves the check partial: it never passes.
+
+    Only the two documented identity-based types are compared. An enabled policy whose @odata.type the API
+    doesn't document (possibly a Copilot Studio resource-based policy) isn't counted as covering any user. It
+    is listed as not judged; when such policies are the only enabled ones, the check skips as partial.
+    Microsoft documents that a resource-based policy takes precedence over a user's identity-based policy
+    for that agent or environment.
     .EXAMPLE
     Test-MPAIGOV1015
     .LINK
@@ -65,6 +71,9 @@ function Test-MPAIGOV1015 {
     $Enabled = @($AllPolicies | Where-Object { [string]$_.status -eq 'enabled' })
     $AllUsersPolicies = @($Enabled | Where-Object { [string]$_.'@odata.type' -match '(?i)allUsersSpendingPolicy$' })
     $GroupPolicies = @($Enabled | Where-Object { [string]$_.'@odata.type' -match '(?i)selectedGroupsSpendingPolicy$' })
+    # Other types aren't identity-based policies Learn documents, so they cover no user here.
+    $NotJudged = @($Enabled | ForEach-Object { (Get-AIGovSpendingPolicyKind -Policy $_).Label } | Where-Object { $_ })
+    $Documented = $AllUsersPolicies.Count + $GroupPolicies.Count
 
     # Services each policy governs. Learn says at least one service must stay enabled, so none returned
     # means the policy wasn't read in full.
@@ -271,9 +280,12 @@ function Test-MPAIGOV1015 {
     if ($UnreadGroups.Count -gt 0) {
         $FailedText += " The members of $($UnreadGroups.Count) group(s) could not be read (GroupMember.Read.All), so overlaps between groups may be missing."
     }
+    if ($NotJudged.Count -gt 0) {
+        $FailedText += " $($NotJudged.Count) enabled policy(ies) weren't compared and cover no user here: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
 
-    if ($Findings.Count -eq 0 -and ($FailedPolicyCount -gt 0 -or $UnreadGroups.Count -gt 0)) {
-        # A check never passes on data it couldn't read.
+    if ($Findings.Count -eq 0 -and ($FailedPolicyCount -gt 0 -or $UnreadGroups.Count -gt 0 -or ($NotJudged.Count -gt 0 -and $Documented -eq 0))) {
+        # A check never passes on data it couldn't read, or on policies it couldn't judge when that's all there is.
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason ("Partial check: no overlap was found in what could be read.$FailedText")
         return $null
     }
@@ -281,7 +293,7 @@ function Test-MPAIGOV1015 {
     if ($Findings.Count -eq 0) {
         Add-MtTestResultDetail -Result (
             "Well done. No enabled spending policy has a per-user cap overridden by another policy for the same " +
-            "service ($($Enabled.Count) enabled policy(ies), $($Audiences.Count) audience(s) checked).$FailedText"
+            "service ($Documented enabled policy(ies), $($Audiences.Count) audience(s) checked).$FailedText"
         )
         return $true
     }

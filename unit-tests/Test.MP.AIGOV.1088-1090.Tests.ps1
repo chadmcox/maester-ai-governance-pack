@@ -7,6 +7,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/helpers/Invoke-AIGovPowerPlatformGet.ps1"
     . "$PSScriptRoot/../pack/helpers/Invoke-AIGovAzureList.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovApproved.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1088.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1089.ps1"
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1090.ps1"
@@ -192,7 +193,10 @@ Describe 'Test-MPAIGOV1089' {
             [pscustomobject]@{ environmentId = $EnvId; currencyAllocations = @([pscustomobject]@{ currencyType = 'MCSMessages'; allocated = $Allocated; enforcementRules = $Rules }) }
         }
     }
-    BeforeEach { Mock Add-MtTestResultDetail {} }
+    BeforeEach {
+        Mock Add-MtTestResultDetail {}
+        Mock Invoke-MtGraphRequest { @() }
+    }
     It 'passes when every environment with agents is capped' {
         Set-Inventory1089 -Environments @((New-Env1089 'e1'), (New-Env1089 'e2')) -Agents @(New-Bot1089 'a' 'e1')
         Mock Invoke-AIGovPowerPlatformGet { , @(New-Alloc 'e1' 5000 $false) }
@@ -261,6 +265,58 @@ Describe 'Test-MPAIGOV1089' {
         Test-MPAIGOV1089 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^Couldn't see the Power Platform inventory" }
     }
+    Context 'Microsoft 365 resource-based spending policies' {
+        It 'skips without reading anything when AIGOV.M365ManagedSpendingEnvironments is *' {
+            Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1')
+            Mock Invoke-AIGovPowerPlatformGet { throw 'should not be called' }
+            Test-MPAIGOV1089 -M365ManagedEnvironments @('*') | Should -BeNullOrEmpty
+            Should -Invoke Invoke-MtAzureResourceGraphRequest -Times 0
+            Should -Invoke Invoke-AIGovPowerPlatformGet -Times 0
+            Should -Invoke Add-MtTestResultDetail -Times 1 -Exactly -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch "^AIGOV\.M365ManagedSpendingEnvironments is '\*'" -and $SkippedCustomReason -match 'per-agent limit'
+            }
+        }
+        It 'leaves out an environment managed in the Microsoft 365 admin center, by ID or name, and still judges the rest' {
+            Set-Inventory1089 -Environments @((New-Env1089 'e1'), (New-Env1089 'e2'), (New-Env1089 'e3')) -Agents @((New-Bot1089 'a' 'e1'), (New-Bot1089 'b' 'e2'), (New-Bot1089 'c' 'e3'))
+            Mock Invoke-AIGovPowerPlatformGet { , @() }
+            Test-MPAIGOV1089 -M365ManagedEnvironments @('E1', 'Env e2') | Should -Be $false
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $Severity -eq 'Medium' -and $Result -match 'Found 1 environment' -and $Result -match '\| Env e3 \|' -and $Result -notmatch '\| Env e1 \|' -and $Result -notmatch '\| Env e2 \|' -and
+                $Result -match '2 environment\(s\) are managed in the Microsoft 365 admin center \(from AIGOV\.M365ManagedSpendingEnvironments\)' -and $Result -match 'Env e1, Env e2' -and
+                $Result -match 'a monthly limit, a per-agent limit and alerts'
+            }
+        }
+        It 'skips instead of passing when every environment with agents is managed, without reading allocations' {
+            Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1')
+            Mock Invoke-AIGovPowerPlatformGet { throw 'should not be called' }
+            Test-MPAIGOV1089 -M365ManagedEnvironments @('e*') | Should -BeNullOrEmpty
+            Should -Invoke Invoke-AIGovPowerPlatformGet -Times 0
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^No environment was judged by Power Platform allocations\.' -and $SkippedCustomReason -match 'Env e1' }
+        }
+        It 'keeps the finding and names a policy of an undocumented type as a possible resource-based policy' {
+            Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1')
+            Mock Invoke-AIGovPowerPlatformGet { , @() }
+            Mock Invoke-MtGraphRequest {
+                [pscustomobject]@{ '@odata.type' = '#microsoft.graph.undocumentedSpendingPolicy'; id = 'r1'; displayName = 'Studio envs'; status = 'enabled' }
+                [pscustomobject]@{ '@odata.type' = '#microsoft.graph.selectedGroupsSpendingPolicy'; id = 'p1'; displayName = 'Cowork'; status = 'enabled' }
+                [pscustomobject]@{ '@odata.type' = '#microsoft.graph.undocumentedSpendingPolicy'; id = 'r2'; displayName = 'Old'; status = 'disabled' }
+            }
+            Test-MPAIGOV1089 | Should -Be $false
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $Severity -eq 'Medium' -and $Result -match '\| Env e1 \|' -and $Result -match '1 policy\(ies\) of a type the Graph API' -and
+                $Result -match 'Studio envs \(undocumentedSpendingPolicy\)' -and $Result -notmatch 'Cowork' -and $Result -notmatch 'Old \(' -and $Result -match 'AIGOV\.M365ManagedSpendingEnvironments'
+            }
+        }
+        It 'says Power Platform settings may not apply when the spending policy list cannot be read' {
+            Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1')
+            Mock Invoke-AIGovPowerPlatformGet { , @(New-Alloc 'e1' 5000 $false) }
+            Mock Invoke-MtGraphRequest { throw '403 Forbidden' }
+            Test-MPAIGOV1089 | Should -Be $true
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $Result -cmatch '^Well done\. Every environment' -and $Result -match "Power Platform allocations don't apply to environments covered by a Microsoft 365 resource-based spending policy"
+            }
+        }
+    }
     It 'skips as partial in GCC when nothing is found' {
         Set-Inventory1089 -Environments @(New-Env1089 'e1') -Agents @(New-Bot1089 'a' 'e1') -Cloud 'GCC'
         Mock Invoke-AIGovPowerPlatformGet { , @(New-Alloc 'e1' 10 $false) }
@@ -300,6 +356,7 @@ Describe 'Test-MPAIGOV1090' {
     BeforeEach {
         Mock Add-MtTestResultDetail {}
         Mock Invoke-AIGovPowerPlatformGet { , @() }
+        Mock Get-AIGovCopilotStudioAgent { $null }
     }
     It 'passes when the billing resource group has a budget with alerts' {
         Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'P1') }
@@ -371,6 +428,106 @@ Describe 'Test-MPAIGOV1090' {
         Test-MPAIGOV1090 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
             $SkippedBecause -eq 'NotAuthorized' -and $Result -cmatch "^Couldn't read pay-as-you-go billing from either source: " -and $Result -cmatch 'CopilotCostManagement-Policy\.Read\.All' -and $Result -cmatch 'Licensing\.BillingPolicies\.Read'
+        }
+    }
+    Context 'Microsoft 365 resource-based spending policies' {
+        BeforeAll {
+            function New-Plan([string]$Id, [string]$Rg) {
+                [pscustomobject]@{ id = $Id; name = "Plan $Id"; status = 'Enabled'; billingInstrument = [pscustomobject]@{ subscriptionId = 's2'; resourceGroup = $Rg } }
+            }
+            function Set-Plans([object[]]$Plans, [hashtable]$Linked) {
+                $script:Plans = $Plans
+                $script:Linked = $Linked
+                Mock Invoke-AIGovPowerPlatformGet {
+                    if ($Path -match '^licensing/billingPolicies/([^/]+)/environments') {
+                        $Value = $script:Linked[$Matches[1]]
+                        if ($null -eq $Value) { return $null }
+                        return , @($Value | ForEach-Object { [pscustomobject]@{ billingPolicyId = 'x'; environmentId = $_ } })
+                    }
+                    if ($Path -match '^licensing/billingPolicies\?') { return , @($script:Plans) }
+                    throw "Unexpected path in test: $Path"
+                }
+            }
+        }
+        It 'does not read Power Platform billing policies and skips instead of passing when the setting is *' {
+            Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'P1') }
+            Set-Azure1090 @{ 'resourceGroups/rg1/' = @(New-Budget); 's1/providers/Microsoft.Consumption/budgets' = @() }
+            Test-MPAIGOV1090 -M365ManagedEnvironments @('*') | Should -BeNullOrEmpty
+            Should -Invoke Invoke-AIGovPowerPlatformGet -Times 0
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Not fully judged: 1 pay-as-you-go billing target' -and $SkippedCustomReason -match 'AIGOV\.M365ManagedSpendingEnvironments is'
+            }
+        }
+        It 'still fails a spending policy target when the setting is *' {
+            Mock Invoke-MtGraphRequest { @(New-SpendPolicy 'P1') }
+            Set-Azure1090 @{ 'resourceGroups/rg1/' = @(); 's1/providers/Microsoft.Consumption/budgets' = @() }
+            Test-MPAIGOV1090 -M365ManagedEnvironments @('*') | Should -Be $false
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'Spending policy: P1' }
+        }
+        It 'leaves out a billing policy linked only to managed environments, and skips when nothing else was judged' {
+            Mock Invoke-MtGraphRequest { @() }
+            Set-Plans @(New-Plan 'b1' 'rgpp') @{ b1 = @('E1', 'e2') }
+            Test-MPAIGOV1090 -M365ManagedEnvironments @('e1', 'e2') | Should -BeNullOrEmpty
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Not fully judged: 0 pay-as-you-go' -and $SkippedCustomReason -match 'Plan b1 \(2 environment\(s\)\)'
+            }
+        }
+        It 'matches environment names through the Power Platform inventory' {
+            Mock Invoke-MtGraphRequest { @() }
+            Mock Get-AIGovCopilotStudioAgent { [pscustomobject]@{ Environments = @([pscustomobject]@{ environmentId = 'e1'; environmentName = 'Studio Finance' }); Agents = @() } }
+            Set-Plans @(New-Plan 'b1' 'rgpp') @{ b1 = @('e1') }
+            Test-MPAIGOV1090 -M365ManagedEnvironments @('Studio *') | Should -BeNullOrEmpty
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedCustomReason -match 'Plan b1' -and $SkippedCustomReason -notmatch "couldn&#39;t be resolved" }
+        }
+        It 'still judges a billing policy that bills other environments too, and says how many are managed' {
+            Mock Invoke-MtGraphRequest { @() }
+            Set-Plans @(New-Plan 'b1' 'rgpp') @{ b1 = @('e1', 'e9') }
+            Set-Azure1090 @{ 'resourceGroups/rgpp/' = @(); 's2/providers/Microsoft.Consumption/budgets' = @() }
+            Test-MPAIGOV1090 -M365ManagedEnvironments @('e1') | Should -Be $false
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $Severity -eq 'Medium' -and $Result -match 'Power Platform billing policy: Plan b1' -and $Result -match '1 of 2 linked environment\(s\) are managed'
+            }
+        }
+        It 'judges a billing policy as before when its linked environments cannot be read' {
+            Mock Invoke-MtGraphRequest { @() }
+            Set-Plans @(New-Plan 'b1' 'rgpp') @{}
+            Set-Azure1090 @{ 'resourceGroups/rgpp/' = @(); 's2/providers/Microsoft.Consumption/budgets' = @() }
+            Test-MPAIGOV1090 -M365ManagedEnvironments @('e1') | Should -Be $false
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Plan b1' -and $Result -match 'judged as before' }
+        }
+        It 'names a policy of an undocumented type next to a Power Platform finding' {
+            Mock Invoke-MtGraphRequest {
+                @([pscustomobject]@{ '@odata.type' = '#microsoft.graph.undocumentedSpendingPolicy'; id = 'r1'; displayName = 'Studio envs'; status = 'enabled'; billingMethods = 'prepaidCredits' })
+            }
+            Set-Plans @(New-Plan 'b1' 'rgpp') @{}
+            Set-Azure1090 @{ 'resourceGroups/rgpp/' = @(); 's2/providers/Microsoft.Consumption/budgets' = @() }
+            Test-MPAIGOV1090 | Should -Be $false
+            Should -Invoke Invoke-AIGovPowerPlatformGet -Times 0 -ParameterFilter { $Path -match '/environments' }
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $Severity -eq 'Medium' -and $Result -match 'Plan b1' -and $Result -match 'possibly Copilot Studio resource-based policies: Studio envs \(undocumentedSpendingPolicy\)'
+            }
+        }
+        It 'judges the pay-as-you-go billing of a policy of an undocumented type' {
+            Mock Invoke-MtGraphRequest { $P = New-SpendPolicy 'Studio envs'; $P | Add-Member -NotePropertyName '@odata.type' -NotePropertyValue '#microsoft.graph.undocumentedSpendingPolicy'; @($P) }
+            Set-Azure1090 @{ 'resourceGroups/rg1/' = @(); 's1/providers/Microsoft.Consumption/budgets' = @() }
+            Test-MPAIGOV1090 | Should -Be $false
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match '\| s1 \| rg1 \| Spending policy: Studio envs \|' }
+        }
+        It 'skips as partial, not passing, when the only policy is of an undocumented type with no billing method' {
+            Mock Invoke-MtGraphRequest { @([pscustomobject]@{ '@odata.type' = '#microsoft.graph.undocumentedSpendingPolicy'; id = 'r1'; displayName = 'Studio envs'; status = 'enabled' }) }
+            Test-MPAIGOV1090 | Should -BeNullOrEmpty
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: no pay-as-you-go billing target was found' -and $SkippedCustomReason -match 'Studio envs \(not judged'
+            }
+        }
+        It 'says Power Platform billing may not apply when the spending policy list cannot be read' {
+            Mock Invoke-MtGraphRequest { throw '403 Forbidden' }
+            Set-Plans @(New-Plan 'b1' 'rgpp') @{}
+            Set-Azure1090 @{ 'resourceGroups/rgpp/' = @(); 's2/providers/Microsoft.Consumption/budgets' = @() }
+            Test-MPAIGOV1090 | Should -Be $false
+            Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+                $Result -match 'Plan b1' -and $Result -match "Power Platform billing policies don&#39;t apply to environments covered by a Microsoft 365 resource-based spending policy"
+            }
         }
     }
     It 'lists a pay-as-you-go policy with no billing target as unread' {

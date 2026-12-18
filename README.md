@@ -169,7 +169,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1086 | There should be no active Microsoft Entra health alerts for Agent ID sign-in failures | Preview | Not yet validated, Graph |
 | MP.AIGOV.1087 | Copilot agent packages should have an active owner | Preview | Not yet validated, Graph |
 | MP.AIGOV.1088 | Microsoft 365 Copilot licenses should be in use | Preview | Not yet validated, Graph |
-| MP.AIGOV.1089 | Copilot Studio environments should not draw Copilot Credits from the tenant pool without a cap | Preview | Not yet validated, Azure |
+| MP.AIGOV.1089 | Copilot Studio environments should not draw Copilot Credits from the tenant pool without a cap | Preview | Not yet validated, Graph and Azure |
 | MP.AIGOV.1090 | Pay-as-you-go Copilot billing should have an Azure budget with alerts | Preview | Not yet validated, Graph and Azure |
 | MP.AIGOV.1091 | Copilot retention should not depend on a legacy 'Teams chats and Copilot interactions' policy | Preview | Not yet validated, Security & Compliance |
 | MP.AIGOV.1094 | Spending policies should be a small set of named tiers that keep agent services separate | Preview | Not yet validated, Graph only |
@@ -211,8 +211,8 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 | MP.AIGOV.1103 | Azure | Project runtime tool controls (`toolControls`) on the same Foundry accounts' projects (api-version `2026-11-15-preview`; the property is preview only). Reader is enough |
 | MP.AIGOV.1104 | Azure | Azure Policy assignments for the allowed hosted agent container images built-in (preview), including inherited ones, on the same accounts' subscriptions. Reader is enough |
 | MP.AIGOV.1057–1067 | Azure (1061 and 1067 also Microsoft Graph; 1066 also the Power Platform API with the Azure sign-in) | Copilot Studio agents and environments from the `PowerPlatformResources` table in Azure Resource Graph. The Power Platform inventory API refuses service principals, so these tests don't use it. Whether a service principal with Azure read access can see the table is **not yet confirmed**; the tests skip (not pass) when no environment is visible |
-| MP.AIGOV.1089 | Azure (and the Power Platform API with the Azure sign-in) | Environments and agents from the `PowerPlatformResources` table, then Copilot Credit allocations from `licensing/allocationsByEnvironment`. Needs the Power Platform administrator role |
-| MP.AIGOV.1090 | Microsoft Graph + Azure (and the Power Platform API with the Azure sign-in) | Pay-as-you-go billing targets from spending policies and Power Platform billing policies, then `Microsoft.Consumption/budgets`. Reader or Cost Management Reader on the billing subscriptions |
+| MP.AIGOV.1089 | Azure + Microsoft Graph (and the Power Platform API with the Azure sign-in) | Environments and agents from the `PowerPlatformResources` table, then Copilot Credit allocations from `licensing/allocationsByEnvironment`. Needs the Power Platform administrator role. Also reads the spending policy list to spot possible resource-based policies |
+| MP.AIGOV.1090 | Microsoft Graph + Azure (and the Power Platform API with the Azure sign-in) | Pay-as-you-go billing targets from spending policies and Power Platform billing policies (and, when `AIGOV.M365ManagedSpendingEnvironments` is set, their linked environments), then `Microsoft.Consumption/budgets`. Reader or Cost Management Reader on the billing subscriptions |
 | MP.AIGOV.1054 | Azure | Microsoft Entra diagnostic settings (`microsoft.aadiam`), read the same way as Maester core's CISA MS.AAD.4.1 |
 | MP.AIGOV.1049–1051 | SharePoint Online | Tenant settings for agents and oversharing controls aren't in Graph. Uses Maester's PnP connection; some settings are preview and newer than older PnP.PowerShell versions |
 
@@ -237,7 +237,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
-**Settings.** 44 tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** 45 tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -279,6 +279,7 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.CopilotServicePlanIds` | the Microsoft 365 Copilot business chat plan ID | MP.AIGOV.1032, MP.AIGOV.1088 |
 | `AIGOV.UnusedCopilotLicenseDays` | `30` days (7 to 180); licenses assigned more recently aren't judged | MP.AIGOV.1088 |
 | `AIGOV.ApprovedTenantPoolEnvironments` | empty; list environment IDs or names (wildcards allowed) allowed to draw from the tenant pool | MP.AIGOV.1089 |
+| `AIGOV.M365ManagedSpendingEnvironments` | empty; list environment IDs or names (wildcards allowed) whose Copilot Studio spending a Microsoft 365 resource-based spending policy manages, or `*` when an All environments policy exists. Power Platform allocations and billing policies aren't judged for them ([how it works](docs/how-spending-checks-work.md#copilot-studio-spending-resource-based-policies)) | MP.AIGOV.1089, MP.AIGOV.1090 |
 | `AIGOV.SpendingAlertPercentages` | `50`, `80`, `100` percent of the policy limit; empty turns the rule off | MP.AIGOV.1026 |
 | `AIGOV.MaxSpendingPolicies` | `15` | MP.AIGOV.1094 |
 | `AIGOV.SpendingPolicyNamePatterns` | empty (convention rule off); list regular expressions for your naming convention | MP.AIGOV.1094 |
@@ -329,7 +330,9 @@ admin center exposes them with no corresponding Graph API (confirmed 2026-11-06;
 G29). Resource-based spending policies ("Resources" scope → Specific resource/Resource collection,
 in the Cost management dashboard) are a case where the Graph beta `spendingPolicy` type documents
 only `allUsersSpendingPolicy` and `selectedGroupsSpendingPolicy` — review these by hand in the admin
-center until Microsoft exposes a resource-scoped type:
+center until Microsoft exposes a resource-scoped type. List the environments such a policy covers in
+`AIGOV.M365ManagedSpendingEnvironments`, so `MP.AIGOV.1089` and `MP.AIGOV.1090` don't judge them by Power Platform
+settings that no longer apply ([Copilot Studio spending](docs/how-spending-checks-work.md#copilot-studio-spending-resource-based-policies)):
 
 | Check | Why it matters |
 | --- | --- |

@@ -7,6 +7,8 @@ instead of leaving it unlimited. Size it to forecast use, not the worst case: st
 expected monthly use and adjust it each month. `MP.AIGOV.1095` reports limits far above what a policy's
 groups use.
 
+A policy of a type the Graph API doesn't document (possibly a Copilot Studio resource-based policy) is judged when it returns the property this check needs, and listed as not judged otherwise.
+
 #### Related links
 
 - [List spendingPolicies](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/spendingpolicy-list)

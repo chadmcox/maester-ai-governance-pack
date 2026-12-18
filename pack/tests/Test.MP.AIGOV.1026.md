@@ -6,6 +6,8 @@ Edit the policy in **Copilot > Cost management > Configuration**, turn on an ema
 50%, 80% and 100% of the policy limit, and add at least two active owners as recipients. Replace recipients
 who have left. Change the levels with the `AIGOV.SpendingAlertPercentages` pack setting.
 
+A policy of a type the Graph API doesn't document (possibly a Copilot Studio resource-based policy) is judged when it returns the property this check needs, and listed as not judged otherwise. A missing alert setting on such a policy isn't read as "no alert".
+
 #### Related links
 
 - [Manage Copilot Credits spending policies](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits)

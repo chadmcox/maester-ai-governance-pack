@@ -12,6 +12,9 @@ function Test-MPAIGOV1027 {
       - Info:   dynamic group (groupTypes contains DynamicMembership). Fine for broad audiences; spend tiers
                 are better managed with access packages so membership is requested and reviewed.
     Owners and descriptions are MP.AIGOV.1014; a linked group that no longer exists is MP.AIGOV.1025.
+    Only group-scoped policies have groups. An enabled policy whose @odata.type the API doesn't document
+    (possibly a Copilot Studio resource-based policy) isn't judged and is listed; when such policies are the
+    only enabled ones, the check skips as partial instead of passing.
     .EXAMPLE
     Test-MPAIGOV1027
     .LINK
@@ -35,10 +38,12 @@ function Test-MPAIGOV1027 {
 
     try {
         Write-Verbose 'Reading enabled, group-scoped Copilot spending policies.'
-        $Policies = @(
+        $Enabled = @(@(
             Invoke-MtGraphRequest -ApiVersion 'beta' -RelativeUri 'copilot/costManagement/spendingPolicies' `
                 -Select @('id', 'displayName', 'status')
-        ) | Where-Object { [string]$_.status -eq 'enabled' -and [string]$_.'@odata.type' -match '(?i)selectedGroupsSpendingPolicy$' }
+        ) | Where-Object { $_ -and [string]$_.status -eq 'enabled' })
+        $Policies = @($Enabled | Where-Object { [string]$_.'@odata.type' -match '(?i)selectedGroupsSpendingPolicy$' })
+        $NotJudged = @($Enabled | ForEach-Object { (Get-AIGovSpendingPolicyKind -Policy $_).Label } | Where-Object { $_ })
     } catch {
         $ErrorRecord = $_
     }
@@ -75,12 +80,21 @@ function Test-MPAIGOV1027 {
         }
     }
 
+    $NotJudgedText = ''
+    if ($NotJudged.Count -gt 0) {
+        $NotJudgedText = " $($NotJudged.Count) enabled spending policy(ies) have no documented groups: $(($NotJudged | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; ')."
+    }
+
     if ($GroupPolicies.Count -eq 0) {
         if ($Unread.Count -gt 0) {
             Add-MtTestResultDetail -SkippedBecause Error -Result "Couldn't read the assigned groups for any enabled group-scoped spending policy."
             return $null
         }
-        Add-MtTestResultDetail -Result 'Well done. No enabled, group-scoped Copilot spending policies were found in the tenant.'
+        if ($NotJudged.Count -gt 0 -and $NotJudged.Count -eq $Enabled.Count) {
+            Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason "Partial check: no group-scoped spending policy was found, and the only enabled policies weren't judged.$NotJudgedText"
+            return $null
+        }
+        Add-MtTestResultDetail -Result "Well done. No enabled, group-scoped Copilot spending policies were found in the tenant.$NotJudgedText"
         return $true
     }
 
@@ -151,13 +165,13 @@ function Test-MPAIGOV1027 {
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. All $CheckedCount group(s) behind enabled spending policies are populated security groups without nesting.$UnreadText"
+        Add-MtTestResultDetail -Result "Well done. All $CheckedCount group(s) behind enabled spending policies are populated security groups without nesting.$UnreadText$NotJudgedText"
         return $true
     }
 
     $Rank = @{ High = 0; Medium = 1; Low = 2; Info = 3 }
     $Ordered = @($Findings | Sort-Object @{ Expression = { $Rank[$_.Severity] } }, Group)
-    $Result = "Found $($Findings.Count) problem(s) with groups behind enabled spending policies.$UnreadText"
+    $Result = "Found $($Findings.Count) problem(s) with groups behind enabled spending policies.$UnreadText$NotJudgedText"
     $Result += "`n`n| Group | Policies | Severity | Check | Fix |"
     $Result += "`n| --- | --- | --- | --- | --- |"
     foreach ($Item in $Ordered) {

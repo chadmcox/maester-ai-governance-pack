@@ -95,6 +95,11 @@
       "Default": [],
       "Description": "Power Platform environment IDs or names, wildcards allowed, that may draw Copilot Credits from the tenant pool (MP.AIGOV.1089)."
     },
+    "AIGOV.M365ManagedSpendingEnvironments": {
+      "Type": "string[]",
+      "Default": [],
+      "Description": "Power Platform environment IDs or names, wildcards allowed, whose Copilot Studio spending a Microsoft 365 resource-based spending policy manages; '*' means an All environments policy exists. Power Platform allocations and billing policies aren't judged for them (MP.AIGOV.1089 and 1090)."
+    },
     "AIGOV.SpendingAlertPercentages": {
       "Type": "string[]",
       "Default": [

@@ -4,6 +4,7 @@ BeforeAll {
     . "$PSScriptRoot/Support/Set-AIGovGraphRoute.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovCostManagementSkipMessage.ps1"
     . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingLimit.ps1"
+    . "$PSScriptRoot/../pack/helpers/Get-AIGovSpendingPolicyKind.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovMarkdownCell.ps1"
     . "$PSScriptRoot/../pack/helpers/ConvertTo-AIGovUtcDate.ps1"
     . "$PSScriptRoot/../pack/helpers/Test-AIGovUnclearName.ps1"
@@ -18,6 +19,11 @@ BeforeAll {
         $Policy
     }
     function New-Service([string]$Id, [string]$State = 'enabled') { [pscustomobject]@{ serviceId = $Id; state = $State } }
+    function New-OtherPolicy([string]$Id = 'r1', [string]$Name = 'Studio Envs Finance') {
+        $Policy = New-TierPolicy $Id $Name
+        $Policy.'@odata.type' = '#microsoft.graph.undocumentedSpendingPolicy'
+        $Policy
+    }
 }
 
 Describe 'Test-MPAIGOV1094' {
@@ -108,6 +114,36 @@ Describe 'Test-MPAIGOV1094' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match 'services' }
     }
 
+    It 'does not fail or go partial on a policy of an undocumented type that returns no services' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-TierPolicy 'p1' 'Cowork Standard 20K Finance'), (New-OtherPolicy)))
+            , @('p1/serviceSettings$', @(New-Service 'cowork'))
+            , @('r1/serviceSettings$', @())
+        )
+        Test-MPAIGOV1094 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Result -cmatch '^Well done\. ' -and $Result -match 'Studio Envs Finance services \(not judged: policy type undocumentedSpendingPolicy'
+        }
+    }
+
+    It 'skips as partial, not passing, when the only policy is of an undocumented type and its services cannot be read' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-OtherPolicy))
+            , @('serviceSettings$', 'throw:404 Not Found')
+        )
+        Test-MPAIGOV1094 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check' -and $SkippedCustomReason -match 'Studio Envs Finance services' }
+    }
+
+    It 'still judges the services of a policy of an undocumented type when it returns them' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @(New-OtherPolicy))
+            , @('serviceSettings$', @(New-Service 'copilotStudio'))
+        )
+        Test-MPAIGOV1094 | Should -BeFalse
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Severity -eq 'Medium' -and $Result -match 'not on the approved list: copilotStudio' }
+    }
+
     It 'skips with NotAuthorized on a 403 and with Error on another failure' {
         Mock Invoke-MtGraphRequest { throw [System.Exception]::new('403 Forbidden') }
         Test-MPAIGOV1094 | Should -BeNullOrEmpty
@@ -123,13 +159,13 @@ Describe 'Test-MPAIGOV1094' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. No Copilot spending policies were found in the tenant.' }
     }
 
-    It 'does not read services for a disabled policy even when both service rules are enabled' {
+    It 'does not read services when AIGOV.SeparateSpendingServices is empty, or for a disabled policy' {
         Set-AIGovGraphRoute @(
-            , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p2' 'Code Power 50K Engineering' -Status 'disabled'))
+            , @('^copilot/costManagement/spendingPolicies$', @((New-TierPolicy 'p1' 'Cowork Standard 20K Finance'), (New-TierPolicy 'p2' 'Code Power 50K Engineering' -Status 'disabled')))
             , @('serviceSettings$', 'throw:should not be read')
         )
-        Test-MPAIGOV1094 | Should -BeTrue
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. ' -and $Result -cmatch '1 policy\(ies\), 0 enabled; limit 15\.$' }
+        Test-MPAIGOV1094 -SeparateServices @() | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. ' -and $Result -cmatch '2 policy\(ies\), 1 enabled; limit 15\.$' }
         Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'serviceSettings$' }
     }
 
@@ -331,6 +367,26 @@ Describe 'Test-MPAIGOV1095' {
         Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-AIGovPolicy -Id 'p1' -Name 'Default' -Kind 'all' -PerUser 5000)))
         Test-MPAIGOV1095 | Should -BeNullOrEmpty
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^No enabled group-scoped spending policy to judge\. 1 all-users policy' }
+    }
+
+    It 'skips as partial, not passing, when only policies of an undocumented type are enabled' {
+        Set-AIGovGraphRoute @( , @('^copilot/costManagement/spendingPolicies$', @(New-OtherPolicy)))
+        Test-MPAIGOV1095 | Should -BeNullOrEmpty
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: no enabled group-scoped spending policy to judge\.' -and $SkippedCustomReason -match 'Studio Envs Finance \(not judged'
+        }
+    }
+
+    It 'judges the group-scoped policy and lists a policy of an undocumented type' {
+        Set-AIGovGraphRoute @(
+            , @('^copilot/costManagement/spendingPolicies$', @((New-TierPolicy 'p1' 'Cowork Standard 6K Finance' -PeriodLimit 6000), (New-OtherPolicy)))
+            , @('p1/microsoft.graph.selectedGroupsSpendingPolicy/assignedGroups$', @([pscustomobject]@{ id = 'g1'; displayName = 'Finance' }))
+            , @('groupUsageRecords$', @([pscustomobject]@{ groupId = 'g1'; consumedQuantity = 100; unit = 'copilotCredit' }))
+        )
+        Test-MPAIGOV1095 | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'spendingPolicies/r1/' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. Every judged spending policy is in use' -and $Result -match 'Studio Envs Finance \(not judged' }
     }
 
     It 'skips with NotAuthorized when the policies return 403' {
