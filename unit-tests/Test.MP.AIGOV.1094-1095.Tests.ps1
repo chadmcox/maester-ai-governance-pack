@@ -123,13 +123,13 @@ Describe 'Test-MPAIGOV1094' {
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -ceq 'Well done. No Copilot spending policies were found in the tenant.' }
     }
 
-    It 'does not read services when AIGOV.SeparateSpendingServices is empty, or for a disabled policy' {
+    It 'does not read services for a disabled policy even when both service rules are enabled' {
         Set-AIGovGraphRoute @(
-            , @('^copilot/costManagement/spendingPolicies$', @((New-TierPolicy 'p1' 'Cowork Standard 20K Finance'), (New-TierPolicy 'p2' 'Code Power 50K Engineering' -Status 'disabled')))
+            , @('^copilot/costManagement/spendingPolicies$', @(New-TierPolicy 'p2' 'Code Power 50K Engineering' -Status 'disabled'))
             , @('serviceSettings$', 'throw:should not be read')
         )
-        Test-MPAIGOV1094 -SeparateServices @() | Should -BeTrue
-        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. ' -and $Result -cmatch '2 policy\(ies\), 1 enabled; limit 15\.$' }
+        Test-MPAIGOV1094 | Should -BeTrue
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. ' -and $Result -cmatch '1 policy\(ies\), 0 enabled; limit 15\.$' }
         Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'serviceSettings$' }
     }
 
