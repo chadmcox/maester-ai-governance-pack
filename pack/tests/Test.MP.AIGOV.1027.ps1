@@ -24,7 +24,6 @@ function Test-MPAIGOV1027 {
         Feature      = 'cost-management',
         Area         = 'ai',
         ResourceType = 'Group',
-        Severity     = 'Medium',
         Permission   = ('Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:Group.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Cost',

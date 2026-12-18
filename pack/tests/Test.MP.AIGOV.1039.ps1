@@ -29,7 +29,6 @@ function Test-MPAIGOV1039 {
         Feature      = 'tools',
         Area         = 'ai',
         ResourceType = 'Agent',
-        Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SI-10',
         Permission   = 'Graph:Scope:CopilotPackages.Read.All',
         Service      = 'Graph',

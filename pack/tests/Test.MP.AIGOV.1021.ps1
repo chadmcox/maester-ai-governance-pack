@@ -26,7 +26,6 @@ function Test-MPAIGOV1021 {
         Feature      = 'agents',
         Area         = 'ai',
         ResourceType = 'Group',
-        Severity     = 'Medium',
         Permission   = ('Graph:Scope:CopilotPackages.Read.All', 'Graph:Scope:Group.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',

@@ -1,13 +1,14 @@
 function Test-MPAIGOV1070 {
     <#
     .SYNOPSIS
-    Finds AI administration roles and agent-related groups that no active access review covers.
+    Finds AI administration roles and agent-related groups that no active access review covers, and agent
+    identities with no access package policy to request access through.
     .DESCRIPTION
     Reads every access review definition (GET identityGovernance/accessReviews/definitions, v1.0) and
     checks that an active one targets:
 
-    - Each of AI Administrator, Agent ID Administrator and Agent Registry Administrator that has at
-      least one active or eligible assignment.
+    - Each of AI Administrator, Agent ID Administrator, Agent ID Developer and Agent Registry
+      Administrator that has at least one active or eligible assignment.
     - Each group that a reachable agent or tool is assigned to (the groups MP.AIGOV.1021 checks).
     - Each group behind an enabled spending policy (the groups MP.AIGOV.1014 checks; beta API).
 
@@ -15,6 +16,13 @@ function Test-MPAIGOV1070 {
     (allowedTargetScope allDirectoryAgentIdentities) whose assignments never expire
     (GET identityGovernance/entitlementManagement/assignmentPolicies, v1.0). Policies that target specific or
     all service principals aren't evaluated.
+
+    When the tenant has agent identities (GET servicePrincipals/microsoft.graph.agentIdentity, v1.0, one
+    item), at least one assignment policy should target all agent identities (allowedTargetScope
+    allDirectoryAgentIdentities), so agent permissions can be requested, approved, time-bound and reviewed
+    instead of granted directly. A policy for all service principals (allDirectoryServicePrincipals)
+    doesn't count: Microsoft Learn describes it as an extra policy for agents that use service principals
+    instead of agent identities.
 
     Active means a status of Initializing, NotStarted, Starting, InProgress, Completing or
     AutoReviewing. Reviews of guests only or inactive users only don't count. The check doesn't judge
@@ -29,17 +37,19 @@ function Test-MPAIGOV1070 {
     https://learn.microsoft.com/graph/api/accessreviewset-list-definitions?view=graph-rest-1.0
     .LINK
     https://learn.microsoft.com/graph/accessreviews-scope-concept
+    .LINK
+    https://learn.microsoft.com/entra/agent-id/agent-access-packages
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1070',
-        Title        = 'AI administration roles and agent access groups should have an active access review',
+        Title        = 'AI administration roles and agent access should be governed by access reviews and access packages',
         Product      = 'entra',
         Feature      = 'access-reviews',
         Area         = 'privileged-access',
         ResourceType = 'DirectoryRole',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-6(7)',
-        Permission   = ('Graph:Scope:AccessReview.Read.All', 'Graph:Scope:RoleManagement.Read.Directory', 'Graph:Scope:Organization.Read.All', 'Graph:Scope:CopilotPackages.Read.All', 'Graph:Scope:CopilotCostManagement-Policy.Read.All', 'Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:Group.Read.All', 'Graph:Scope:EntitlementManagement.Read.All'),
+        Permission   = ('Graph:Scope:AccessReview.Read.All', 'Graph:Scope:RoleManagement.Read.Directory', 'Graph:Scope:Organization.Read.All', 'Graph:Scope:CopilotPackages.Read.All', 'Graph:Scope:CopilotCostManagement-Policy.Read.All', 'Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:Group.Read.All', 'Graph:Scope:EntitlementManagement.Read.All', 'Graph:Scope:AgentIdentity.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',
         Lifecycle    = 'Preview',
@@ -52,6 +62,7 @@ function Test-MPAIGOV1070 {
     $Roles = [ordered]@{
         'd2562ede-74db-457e-a7b6-544e236ebb61' = 'AI Administrator'
         'db506228-d27e-4b7d-95e5-295956d6615f' = 'Agent ID Administrator'
+        'adb2368d-a9be-41b5-8667-d96778e081b0' = 'Agent ID Developer'
         '6b942400-691f-4bf0-9d12-d8a254a2baf5' = 'Agent Registry Administrator'
     }
     $ActiveStatuses = 'Initializing', 'NotStarted', 'Starting', 'InProgress', 'Completing', 'AutoReviewing'
@@ -174,19 +185,54 @@ function Test-MPAIGOV1070 {
         $Unread.Add('spending policy groups')
     }
 
-    $OpenPolicies = @()
+    $AssignmentPolicies = @()
+    $AssignmentPoliciesRead = $false
     try {
-        $OpenPolicies = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'identityGovernance/entitlementManagement/assignmentPolicies' `
-                -QueryParameters @{ '$expand' = 'accessPackage' } -DisableCache |
-                Where-Object { $_ -and [string]$_.allowedTargetScope -eq 'allDirectoryAgentIdentities' -and [string]$_.expiration.type -eq 'noExpiration' })
+        $AssignmentPolicies = @(Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'identityGovernance/entitlementManagement/assignmentPolicies' `
+                -QueryParameters @{ '$expand' = 'accessPackage' } -DisableCache | Where-Object { $_ })
+        $AssignmentPoliciesRead = $true
     } catch {
         Write-Verbose "Couldn't read access package assignment policies: $($_.Exception.Message)"
         $Unread.Add('access package assignment policies')
     }
+    $AgentPolicies = @($AssignmentPolicies | Where-Object { [string]$_.allowedTargetScope -eq 'allDirectoryAgentIdentities' })
+    $OpenPolicies = @($AgentPolicies | Where-Object { [string]$_.expiration.type -eq 'noExpiration' })
+
+    # Agent identities need an access package policy for all agents only when the tenant has any.
+    $MissingAgentPolicy = $false
+    $NoAgentIdentities = $false
+    if ($AssignmentPoliciesRead -and $AgentPolicies.Count -eq 0) {
+        try {
+            # -DisablePaging returns the response body ({ value, @odata.nextLink }); one item is enough.
+            $AgentPage = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'servicePrincipals/microsoft.graph.agentIdentity' `
+                -Select @('id') -QueryParameters @{ '$top' = 1 } -DisablePaging
+            $Agents = @($AgentPage.value | Where-Object { $_ })
+            if ($null -eq $AgentPage.value -or ($Agents.Count -eq 0 -and $AgentPage.'@odata.nextLink')) {
+                $Unread.Add('agent identities')
+            } elseif ($Agents.Count -gt 0) {
+                $MissingAgentPolicy = $true
+            } else {
+                $NoAgentIdentities = $true
+            }
+        } catch {
+            Write-Verbose "Couldn't read agent identities: $($_.Exception.Message)"
+            $Unread.Add('agent identities')
+        }
+    }
+    $AgentPolicyText = if ($AgentPolicies.Count -gt 0) {
+        'Access package policies for all agent identities: ' + (@(
+                $AgentPolicies | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text "$($_.accessPackage.displayName) / $($_.displayName)" }
+            ) -join ', ') + '.'
+    } elseif ($NoAgentIdentities) {
+        'The tenant has no agent identities, so no access package policy for all agent identities is needed.'
+    } else { '' }
 
     $Findings = @(
         foreach ($Policy in $OpenPolicies) {
             [pscustomobject]@{ Item = "$($Policy.accessPackage.displayName) / $($Policy.displayName)"; Type = 'Agent access package policy with no expiration'; 'Used by' = '-' }
+        }
+        if ($MissingAgentPolicy) {
+            [pscustomobject]@{ Item = 'All agent identities'; Type = 'No access package policy for all agent identities'; 'Used by' = '-' }
         }
         foreach ($RoleId in $AssignedRoles) {
             $Covered = @($Queries | Where-Object { $_ -match 'roleManagement' -and $_ -match [regex]::Escape($RoleId) })
@@ -223,8 +269,20 @@ function Test-MPAIGOV1070 {
 
     if ($Findings.Count -gt 0) {
         $Result = @(
-            "Found $($Findings.Count) role(s) or group(s) with no active access review, or agent access package policies with no expiration."
+            "Found $($Findings.Count) item(s) to fix: roles or groups with no active access review, agent access package policies " +
+            'with no expiration, or no access package policy for all agent identities.'
             $Findings | ConvertTo-AIGovMarkdownTable -Property 'Item', 'Type', 'Used by'
+            if ($MissingAgentPolicy) {
+                'The tenant has agent identities, but no access package assignment policy targets all agent identities ' +
+                '(allowedTargetScope allDirectoryAgentIdentities). Without one, agent permissions can only be granted directly, ' +
+                'with no request, approval, expiry or review.'
+                $SpPolicies = @($AssignmentPolicies | Where-Object { [string]$_.allowedTargetScope -eq 'allDirectoryServicePrincipals' })
+                if ($SpPolicies.Count -gt 0) {
+                    "Found $($SpPolicies.Count) policy(ies) for all service principals. They don't count here: Microsoft documents them " +
+                    'for agents that use service principals instead of agent identities.'
+                }
+            }
+            if ($AgentPolicyText) { $AgentPolicyText }
             if ($Findings.Type -contains 'Directory role') {
                 'With a delegated sign-in, Microsoft returns role reviews only to some roles (for example Security Reader). ' +
                 'Global Reader isn''t one of them, so confirm your role before acting on a role finding.'
@@ -236,7 +294,7 @@ function Test-MPAIGOV1070 {
 
     if ($Unread.Count -gt 0) {
         Add-MtTestResultDetail -SkippedBecause Custom -SkippedCustomReason (
-            "Partial check: everything that could be read has an active access review, but these couldn't be read: $($Unread -join '; ')."
+            "Partial check: nothing that could be read needs attention, but these couldn't be read: $($Unread -join '; ')."
         )
         return $null
     }
@@ -244,7 +302,8 @@ function Test-MPAIGOV1070 {
     $GroupCount = @(@($PackageGroups.Keys) + @($PolicyGroups.Keys) | Sort-Object -Unique).Count
     Add-MtTestResultDetail -Result (
         "Well done. $($AssignedRoles.Count) AI administration role(s) with assignments and $GroupCount agent-related group(s) " +
-        'are covered by an active access review, or there are none to cover.'
+        'are covered by an active access review, or there are none to cover.' +
+        $(if ($AgentPolicyText) { "`n`n$AgentPolicyText" } else { '' })
     )
     return $true
 }

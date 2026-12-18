@@ -49,7 +49,6 @@ function Test-MPAIGOV1017 {
         Feature      = 'conditional-access',
         Area         = 'ai',
         ResourceType = 'Tenant',
-        Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-2(12)',
         Permission   = 'Graph:Scope:Policy.Read.All',
         Service      = 'Graph',

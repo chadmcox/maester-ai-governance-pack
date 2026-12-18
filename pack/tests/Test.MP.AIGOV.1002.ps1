@@ -14,6 +14,8 @@ function Test-MPAIGOV1002 {
     A request filter returns only titles that contain an agent unless it also filters on
     AgentConnectors, so a second read adds that filter to see requests for tool-only MCP server packages.
     Packages are de-duplicated by id. If the second read fails and nothing was found, the check skips.
+    Neither read sends $select: Graph rejects $select on a request-filtered list with HTTP 400
+    ("The requested-agent request is invalid"), confirmed live 2026-12-18 (issue #175).
     .EXAMPLE
     Test-MPAIGOV1002
     .LINK
@@ -42,7 +44,7 @@ function Test-MPAIGOV1002 {
         Write-Verbose 'Reading the open package request queue (requestStatus eq pending).'
         $Packages = @(
             Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
-                -Filter "requestStatus eq 'pending'" -Select @('id', 'displayName', 'isBlocked', 'requestStatus', 'requestType')
+                -Filter "requestStatus eq 'pending'"
         )
     } catch {
         $ErrorRecord = $_
@@ -52,8 +54,7 @@ function Test-MPAIGOV1002 {
             Write-Verbose 'Reading pending requests for packages with MCP servers.'
             $McpPackages = @(
                 Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri 'copilot/admin/catalog/packages' `
-                    -Filter "requestStatus eq 'pending' and elementTypes/any(e:e eq 'AgentConnectors')" `
-                    -Select @('id', 'displayName', 'isBlocked', 'requestStatus', 'requestType')
+                    -Filter "requestStatus eq 'pending' and elementTypes/any(e:e eq 'AgentConnectors')"
             )
         } catch {
             Write-Verbose "Couldn't read pending MCP server requests: $($_.Exception.Message)"

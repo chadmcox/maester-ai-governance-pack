@@ -28,7 +28,6 @@ function Test-MPAIGOV1005 {
         Feature      = 'agents-without-agent-id',
         Area         = 'ai',
         ResourceType = 'Agent',
-        Severity     = 'Info',
         Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AgentIdentity.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.IdentityOwnership',

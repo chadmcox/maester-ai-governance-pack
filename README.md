@@ -11,7 +11,7 @@ repo root. [`unit-tests/`](unit-tests/) holds this repo's own Pester unit tests 
 the installed pack -- see the comment in
 [`.github/workflows/test-pack.yml`](.github/workflows/test-pack.yml) for why.
 
-Requires PowerShell 7.4 or later and Maester 3.0 or later. All 87 checks are Preview. After installing and
+Requires PowerShell 7.4 or later and Maester 3.0 or later. All 90 checks are Preview. After installing and
 connecting the services you need, include Preview and long-running checks explicitly:
 
 ```powershell
@@ -35,7 +35,7 @@ $Tests = Invoke-Pester -Path .\unit-tests -PassThru
 if ($Tests.Result -ne 'Passed' -or $Tests.TotalCount -eq 0) { throw 'Repository validation failed.' }
 ```
 
-The suite covers all 87 check functions, shared helpers and all four scripts in `tools/`. It also checks
+The suite covers all 90 check functions, shared helpers and all four scripts in `tools/`. It also checks
 local Markdown links, check-detail anchors, the README check index and manifest settings index. Offline
 coverage does not prove that a live API, tenant permission, license or service connection works. Historical
 tenant results below were not rerun by these tests; remaining live gaps are kept explicit.
@@ -59,6 +59,8 @@ cooldown starts when it is published; otherwise it starts when each computer fir
 ## Tests
 
 [`catalog.csv`](catalog.csv) lists every test in plain language: severity, area, title, why it matters, action, Microsoft Learn link and permissions.
+
+Twenty checks rate each result by its worst finding, so their catalog severity is the usual rating, not a fixed one. A run that selects tests by severity doesn't pick them; see [Shared rules used by several checks](docs/how-checks-work.md#shared-rules-used-by-several-checks).
 
 In the Maester report, each test's page says why the check matters and how to fix it. What each check reads,
 its exact pass and fail rules, its settings and the notes from live test runs are in
@@ -130,7 +132,7 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1067 | Published Copilot Studio agents should have an active Microsoft Entra agent identity | Preview | Pass branch validated (live), Azure + Graph |
 | MP.AIGOV.1068 | Teams apps with a bot in the organization catalog should be reviewed | Preview | Pass branch validated (live), Graph |
 | MP.AIGOV.1069 | Teams apps in the organization catalog should not request application resource-specific permissions | Preview | Pass branch validated (live), Graph |
-| MP.AIGOV.1070 | AI administration roles and agent access groups should have an active access review | Preview | Findings validated live, Graph |
+| MP.AIGOV.1070 | AI administration roles and agent access should be governed by access reviews and access packages | Preview | Findings validated live, Graph |
 | MP.AIGOV.1071 | Blocked or disabled agents should not keep access | Preview | Blocked-package branch validated, Graph |
 | MP.AIGOV.1072 | Admin consent requests should be decided within the review limit | Preview | Only the skip path run live, Graph |
 | MP.AIGOV.1073 | Tenant-built agent packages should match the baseline you approved | Preview | Only the skip path run live, Graph |
@@ -151,8 +153,11 @@ its exact pass and fail rules, its settings and the notes from live test runs ar
 | MP.AIGOV.1088 | Microsoft 365 Copilot licenses should be in use | Preview | Not yet validated, Graph |
 | MP.AIGOV.1089 | Copilot Studio environments should not draw Copilot Credits from the tenant pool without a cap | Preview | Not yet validated, Azure |
 | MP.AIGOV.1090 | Pay-as-you-go Copilot billing should have an Azure budget with alerts | Preview | Not yet validated, Graph and Azure |
+| MP.AIGOV.1091 | Copilot retention should not depend on a legacy 'Teams chats and Copilot interactions' policy | Preview | Not yet validated, Security & Compliance |
 | MP.AIGOV.1094 | Spending policies should be a small set of named tiers that keep agent services separate | Preview | Not yet validated, Graph only |
 | MP.AIGOV.1095 | Spending policies should be in use, with limits sized to actual use | Preview | Not yet validated, Graph only |
+| MP.AIGOV.1096 | Enabled CIMD-backed agent identities should be on your approved client list | Preview | Not yet validated, Graph only |
+| MP.AIGOV.1097 | Enabled agent identities should carry a custom security attribute | Preview | Not yet validated, Graph only |
 
 **Manual controls.** Practices Maester can't measure (data policies, network isolation, Defender real-time protection rules for Copilot Studio, federated connectors that can write, Agent 365 connected platforms, kill-switch drills, ASI06–ASI08 design review, and the spending policy practices with no API, such as chargeback and change logs) are listed in [docs/manual-controls.md](docs/manual-controls.md). Its [spending policy section](docs/manual-controls.md#copilot-spending-policy-practices-rec) maps each FinOps practice to the check or manual control that covers it.
 
@@ -162,7 +167,7 @@ packages users can reach: a package that is blocked (`isBlocked`) or allowed for
 does the same for synced Copilot connectors, covering only connections in the `ready` or
 `limitExceeded` state.
 
-**Connections.** 59 tests need only Microsoft Graph. 28 tests reach other services Maester already
+**Connections.** 61 tests need only Microsoft Graph. 29 tests reach other services Maester already
 connects to; they skip when that service isn't connected:
 
 ```powershell
@@ -173,6 +178,7 @@ Connect-Maester -Service Graph, ExchangeOnline, SecurityCompliance, Azure, Share
 | --- | --- | --- |
 | MP.AIGOV.1043 | Exchange Online + Security & Compliance | DLP rule actions for the Copilot location aren't in Graph |
 | MP.AIGOV.1044 | Security & Compliance | Audit log retention policies aren't in Graph |
+| MP.AIGOV.1091 | Security & Compliance | Retention policies for Copilot and for Teams chats and Copilot interactions aren't in Graph |
 | MP.AIGOV.1045 | Azure | Azure OpenAI and AI Services accounts and Defender plans |
 | MP.AIGOV.1046–1048 | Azure | Model deployments, content filters (RAI policies) and diagnostic settings of those accounts. Reader on the subscriptions is enough |
 | MP.AIGOV.1080 | Azure + Microsoft Graph | Azure role assignments held by agents, from Resource Graph and management groups. Reader at the scopes to check |
@@ -193,7 +199,7 @@ set `"Environment": { "Cloud": "GCC" }` in your Maester config for a GCC tenant 
 MP.AIGOV.1042 reads an API that supports delegated permissions only, so it skips in an app-only run.
 MP.AIGOV.1037 needs Microsoft Defender XDR with Microsoft Agent 365 for the `AgentsInfo` table.
 MP.AIGOV.1070 is Graph only and needs Microsoft Entra ID P2 or ID Governance; it skips without one.
-MP.AIGOV.1085 reads Microsoft Graph beta properties added in November 2026 and skips when they aren't returned. MP.AIGOV.1086 reads Microsoft Entra health monitoring alerts (beta), which need a Microsoft Entra ID P1 or P2 license; it skips without one.
+MP.AIGOV.1085 reads Microsoft Graph beta properties added in November 2026 and skips when they aren't returned. MP.AIGOV.1086 reads Microsoft Entra health monitoring alerts (beta), which need a Microsoft Entra ID P1 or P2 license; it skips without one. MP.AIGOV.1096 reads Client ID Metadata Document (CIMD) properties that are Microsoft Graph beta and preview; it skips with an error when Graph rejects the query. MP.AIGOV.1097 reads custom security attributes, which need `CustomSecAttributeAssignment.Read.All` and, for a signed-in user, the Attribute Assignment Reader role (Global Administrator doesn't have it by default). Without them the attributes come back empty, so the test skips when no agent identity returns one.
 
 **SharePoint on Maester 3.0.** On Nov 19, 2026 (Maester 3.0.0-rc83, PnP.PowerShell 3.5.0, PowerShell 7.7) `Connect-Maester
 -Service SharePointOnline` failed with `Method not found: ...AuthenticationManager.CreateWithInteractiveWebBrowserLogin`:
@@ -205,7 +211,7 @@ Connect-PnPOnline -Url https://<tenant>-admin.sharepoint.com -ClientId '<PnP app
 Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050','MP.AIGOV.1051'
 ```
 
-**Settings.** 41 tests read `GlobalSettings` from `maester-config.json`:
+**Settings.** 43 tests read `GlobalSettings` from `maester-config.json`:
 
 | Setting | Default | Used by |
 | --- | --- | --- |
@@ -254,6 +260,8 @@ Invoke-Maester -Pack AIGOV -SkipBuiltIn -TestId 'MP.AIGOV.1049','MP.AIGOV.1050',
 | `AIGOV.SeparateSpendingServices` | `code`; service IDs that belong in a policy of their own | MP.AIGOV.1094 |
 | `AIGOV.SpendingUsageDays` | `30` days (7 to 31) | MP.AIGOV.1095 |
 | `AIGOV.MaxLimitToUseRatio` | `3` (`0` turns the sizing rule off) | MP.AIGOV.1095 |
+| `AIGOV.ApprovedCimdClientUrls` | empty (test skips and lists enabled CIMD clients); exact canonical CIMD URLs, compared without case and without a trailing slash, no wildcards | MP.AIGOV.1096 |
+| `AIGOV.AgentAttributeSet` | empty (an attribute in any set counts); name one attribute set to count only that set | MP.AIGOV.1097 |
 
 See [`docs/pilot-and-open-questions.md`](docs/pilot-and-open-questions.md) for the full data-source
 and skip-condition rationale behind each test, and [`docs/coverage-matrix.md`](docs/coverage-matrix.md)
@@ -320,7 +328,7 @@ and NIST AI RMF. They are either process controls, or settings with no API that 
 | Pay-as-you-go billing isn't linked to agent environments | MS.SI.13.1 | CISA hasn't published the instructions; confirm what it means |
 | Restricted Content Discovery is applied to unreviewed or high-risk SharePoint sites (Restricted SharePoint Search is retiring: no new enablement after July 31, 2026) | MS.SI.9.1, 9.3, 10.7 | Needs a per-site decision; read with `Get-SPOSite` / `Start-SPORestrictedContentDiscoverabilityReport` |
 | Endpoint DLP covers third-party generative AI sites; unsanctioned AI apps are blocked in Defender for Cloud Apps | MS.SI.10.4 | Rule shape not verified |
-| Retention covers Enterprise AI apps and Other AI apps, not only Microsoft Copilot experiences | MS.SI.11.5 | `MT.1176` covers Copilot; app identifiers for the other locations aren't documented |
+| Retention covers Enterprise AI apps and Other AI apps, not only Microsoft Copilot experiences | MS.SI.11.5 | `MT.1176` covers Copilot and `MP.AIGOV.1091` flags Copilot retention left only on a legacy 'Teams chats and Copilot interactions' policy; app identifiers for the other locations aren't documented |
 | A Communication Compliance policy covers AI interactions, with reviewers and a triage schedule | MS.SI.12.1, 12.2 | Location values not verified |
 | Copilot Studio agent traffic goes through Global Secure Access, with web content filtering and prompt injection protection on the baseline profile | CISA agentic (input filtering, segmentation) | Prompt policy type not documented in Graph |
 | DSPM for AI is on, its recommendations are completed or dismissed on record, and reports are reviewed on a schedule; AI interactions are findable in eDiscovery | MS.SI.11.1–11.3, 11.6 | No documented API |
