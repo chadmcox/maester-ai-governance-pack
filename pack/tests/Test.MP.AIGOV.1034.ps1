@@ -60,7 +60,6 @@ function Test-MPAIGOV1034 {
         Feature      = 'roles',
         Area         = 'privileged-access',
         ResourceType = 'DirectoryRole',
-        Severity     = 'High',
         Control      = 'nist-800-53-r5:AC-6(5)',
         Permission   = ('Graph:Scope:RoleManagement.Read.Directory', 'Graph:Scope:User.Read.All', 'Graph:Scope:GroupMember.Read.All'),
         Service      = 'Graph',

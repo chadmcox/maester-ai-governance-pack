@@ -36,7 +36,6 @@ function Test-MPAIGOV1033 {
         Feature      = 'connectors',
         Area         = 'ai',
         ResourceType = 'Tenant',
-        Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SI-7',
         Permission   = ('Graph:Scope:ExternalConnection.Read.All', 'Graph:Scope:Application.Read.All', 'Graph:Scope:Organization.Read.All'),
         Service      = 'Graph',

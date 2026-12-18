@@ -31,7 +31,6 @@ function Test-MPAIGOV1040 {
         Feature      = 'information-protection',
         Area         = 'data-protection',
         ResourceType = 'Tenant',
-        Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-16',
         Permission   = 'Graph:Scope:SensitivityLabel.Read',
         Service      = 'Graph',

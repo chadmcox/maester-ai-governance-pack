@@ -55,6 +55,13 @@ Describe 'Test-MPAIGOV1002' {
         Test-MPAIGOV1002 | Should -BeTrue
     }
 
+    It 'reads both request queues without $select, which Graph rejects on a request filter (issue #175)' {
+        Mock Invoke-MtGraphRequest { @() }
+        Test-MPAIGOV1002 | Should -BeTrue
+        Should -Invoke Invoke-MtGraphRequest -Times 2 -Exactly
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -Exactly -ParameterFilter { $Select }
+    }
+
     It 'passes an empty request queue' {
         Mock Invoke-MtGraphRequest { @() }
         Test-MPAIGOV1002 | Should -BeTrue

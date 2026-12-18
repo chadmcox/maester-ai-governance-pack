@@ -34,7 +34,6 @@ function Test-MPAIGOV1041 {
         Feature      = 'agent-identities',
         Area         = 'ai',
         ResourceType = 'ServicePrincipal',
-        Severity     = 'Medium',
         Control      = 'nist-800-53-r5:SR-3',
         Permission   = ('Graph:Scope:Application.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',

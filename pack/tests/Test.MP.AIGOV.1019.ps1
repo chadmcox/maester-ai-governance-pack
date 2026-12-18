@@ -38,7 +38,6 @@ function Test-MPAIGOV1019 {
         Feature      = 'agent-identities',
         Area         = 'ai',
         ResourceType = 'Agent',
-        Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AC-6',
         Permission   = ('Graph:Scope:Directory.Read.All', 'Graph:Scope:AgentIdentity.Read.All'),
         Service      = 'Graph',

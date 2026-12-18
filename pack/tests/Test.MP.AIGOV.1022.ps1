@@ -31,7 +31,6 @@ function Test-MPAIGOV1022 {
         Feature      = 'agent-identities',
         Area         = 'ai',
         ResourceType = 'ServicePrincipal',
-        Severity     = 'High',
         Permission   = ('Graph:Scope:Application.Read.All | Graph:Scope:Directory.Read.All', 'Graph:Scope:AgentIdentity.Read.All', 'Graph:Scope:AgentIdentityBlueprintPrincipal.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.AccessControl',

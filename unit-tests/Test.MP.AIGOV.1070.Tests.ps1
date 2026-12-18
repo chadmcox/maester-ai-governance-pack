@@ -9,6 +9,7 @@ BeforeAll {
     . "$PSScriptRoot/../pack/tests/Test.MP.AIGOV.1070.ps1"
 
     $script:AiAdmin = 'd2562ede-74db-457e-a7b6-544e236ebb61'
+    $script:AgentIdDeveloper = 'adb2368d-a9be-41b5-8667-d96778e081b0'
     $script:AgentGroup = '11111111-1111-1111-1111-111111111111'
     $script:PolicyGroup = '22222222-2222-2222-2222-222222222222'
 
@@ -16,7 +17,7 @@ BeforeAll {
         @{ id = [guid]::NewGuid().Guid; status = $Status; scope = @{ query = $Query } }
     }
 
-    # AI Administrator has one holder; one agent group and one spending policy group exist.
+    # AI Administrator has one holder; one agent group and one spending policy group exist; no agent identities.
     function Set-ReviewRoute([object[]]$Reviews, [object[]]$Extra = @()) {
         Set-AIGovGraphRoute ($Extra + @(
                 , @('^identityGovernance/accessReviews/definitions$', $Reviews)
@@ -29,6 +30,7 @@ BeforeAll {
                 , @('^copilot/costManagement/spendingPolicies$', @(@{ '@odata.type' = '#microsoft.graph.selectedGroupsSpendingPolicy'; id = 's1'; displayName = 'Pilot budget'; status = 'enabled' }))
                 , @('assignedGroups$', @(@{ id = $PolicyGroup; displayName = 'Budget users' }))
                 , @('^groups/', @{ displayName = 'HR agent users' })
+                , @('^servicePrincipals/microsoft\.graph\.agentIdentity$', @{ value = @() })
             ))
     }
 
@@ -71,6 +73,58 @@ Describe 'Test-MPAIGOV1070' {
         )
         Test-MPAIGOV1070 | Should -Be $false
         Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'Data access / Agents' }
+    }
+
+    It 'reports an access package policy for all agent identities without reading agent identities (issue #121)' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(
+            , @('assignmentPolicies$', @(@{ displayName = 'Agents'; allowedTargetScope = 'allDirectoryAgentIdentities'; expiration = @{ type = 'afterDuration' }; accessPackage = @{ displayName = 'Data access' } }))
+            , @('agentIdentity$', 'throw:agent identities should not be read')
+        )
+        Test-MPAIGOV1070 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match 'policies for all agent identities: Data access / Agents' }
+    }
+
+    It 'fails when agent identities exist and no policy targets all agent identities (issue #121)' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(
+            , @('assignmentPolicies$', @(@{ displayName = 'Apps'; allowedTargetScope = 'allDirectoryServicePrincipals'; expiration = @{ type = 'afterDuration' }; accessPackage = @{ displayName = 'Data access' } }))
+            , @('agentIdentity$', @{ value = @(@{ id = 'agent1' }) })
+        )
+        Test-MPAIGOV1070 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -match 'All agent identities \| No access package policy for all agent identities' -and
+            $Result -match '1 policy\(ies\) for all service principals'
+        }
+    }
+
+    It 'does not require the policy when the tenant has no agent identities (issue #121)' {
+        Set-ReviewRoute @(Get-CoveringReview)
+        Test-MPAIGOV1070 | Should -Be $true
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -match '^Well done' -and $Result -match 'The tenant has no agent identities' }
+    }
+
+    It 'skips as partial when agent identities cannot be read (issue #121)' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(, @('agentIdentity$', 'throw:403 Forbidden'))
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check.*agent identities'
+        }
+    }
+
+    It 'skips as partial when access package policies cannot be read (issue #121)' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(, @('assignmentPolicies$', 'throw:403 Forbidden'))
+        Test-MPAIGOV1070 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -match '^Partial check.*access package assignment policies'
+        }
+        Should -Invoke Invoke-MtGraphRequest -Times 0 -ParameterFilter { [string]$RelativeUri[0] -match 'agentIdentity' }
+    }
+
+    It 'requires a review for Agent ID Developer when someone holds it (issue #66)' {
+        Set-ReviewRoute @(Get-CoveringReview) -Extra @(, @('roleEligibilityScheduleInstances$', @(@{ id = 'e1' }), $AgentIdDeveloper))
+        Test-MPAIGOV1070 | Should -Be $false
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter {
+            $Severity -eq 'Medium' -and $Result -match 'Agent ID Developer \| Directory role' -and $Result -notmatch 'AI Administrator \|'
+        }
     }
 
     It 'ignores completed reviews and guest-only reviews' {

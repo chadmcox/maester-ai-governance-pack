@@ -36,7 +36,6 @@ function Test-MPAIGOV1025 {
         Feature      = 'cost-management',
         Area         = 'ai',
         ResourceType = 'Tenant',
-        Severity     = 'High',
         Permission   = ('Graph:Scope:CopilotCostManagement-Policy.Read.All', 'Graph:Scope:CopilotCostManagement-Assignment.Read.All', 'Graph:Scope:Group.Read.All'),
         Service      = 'Graph',
         Tag          = 'AIGOV.Cost',
