@@ -3100,6 +3100,8 @@ The subject set types are listed in [subjectSet](https://learn.microsoft.com/gra
 - Policy priority, notification recipients, grace periods and the enforcement action aren't judged. Which policy wins for an identity in several scopes isn't computed.
 - **Maester core overlap:** none. Searched Maester core main on GitHub on Dec 18, 2026 for `lifecyclePolicies`. No core test reads lifecycle policies. [`MT.1206`](https://maester.dev/docs/tests/MT.1206) checks agent identity sign-in activity and [`MT.1286`](https://maester.dev/docs/tests/MT.1286) checks sponsors' managers; neither reads the policy.
 
+**Changed Dec 18, 2026 (live run):** on a test tenant the list left out each policy's `rules` and `policySource`, while a GET of one policy returned both (the default policy came back `systemDefault`, disabled, with one enabled inactivity rule). The check now reads a policy on its own when either is missing, and judges the listed copy as before if that read fails. Without this, an enabled policy whose rules the list leaves out could only give a partial result.
+
 <a id="mp-aigov-1099"></a>
 
 ## MP.AIGOV.1099: Conditional Access should cover agent user accounts

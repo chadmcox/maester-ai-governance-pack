@@ -44,6 +44,25 @@ Describe 'Test-MPAIGOV1098' {
         }
     }
 
+    It 'reads a policy on its own when the list leaves out its rules and source (live run, Dec 18, 2026)' {
+        Set-AIGovGraphRoute @(
+            , @($script:Uri, @((New-LifecyclePolicy 'Default' -Source '' -NoRules)))
+            , @('^identityGovernance/lifecycleWorkflows/lifecyclePolicies/id-Default$', (New-LifecyclePolicy 'Default' -Source 'systemDefault'))
+        )
+        Test-MPAIGOV1098 | Should -Be $true
+        Should -Invoke Invoke-MtGraphRequest -Times 1 -Exactly -ParameterFilter { [string]$RelativeUri[0] -ceq 'identityGovernance/lifecycleWorkflows/lifecyclePolicies/id-Default' }
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $Result -cmatch '^Well done\. ' -and $Result -cmatch 'Default \| systemDefault \| Yes \| All agent identities \| 1 \|' }
+    }
+
+    It 'keeps the listed policy and skips as partial when reading it on its own fails' {
+        Set-AIGovGraphRoute @(
+            , @($script:Uri, @((New-LifecyclePolicy 'Custom' -NoRules)))
+            , @('^identityGovernance/lifecycleWorkflows/lifecyclePolicies/id-Custom$', 'throw:500 Internal Server Error')
+        )
+        Test-MPAIGOV1098 | Should -BeNullOrEmpty
+        Should -Invoke Add-MtTestResultDetail -Times 1 -ParameterFilter { $SkippedBecause -eq 'Custom' -and $SkippedCustomReason -cmatch '^Partial check: ' }
+    }
+
     It 'passes for the enabled default policy with exclusions when it returns no rules' {
         Set-AIGovGraphRoute @(, @($script:Uri, @((New-LifecyclePolicy 'Default' -Source 'systemDefault' -ScopeType 'allExcludingSpecificObjectsSubjectSet' -NoRules))))
         Test-MPAIGOV1098 | Should -Be $true

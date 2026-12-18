@@ -21,6 +21,9 @@ function Test-MPAIGOV1098 {
       its rules weren't returned or its scope type isn't documented. Also skips when no policy is typed as an
       agent identity lifecycle policy but some returned no @odata.type.
 
+    The list leaves out rules and policySource (live run, Dec 18, 2026), so a policy missing either is read on
+    its own with GET .../lifecyclePolicies/{id}; if that read fails, the listed copy is judged as before.
+
     MP.AIGOV.1085 reads the per-identity result of these policies. This test reads the policies
     themselves. Lifecycle policies are preview. The list API is available in the global service only.
     .EXAMPLE
@@ -83,6 +86,20 @@ function Test-MPAIGOV1098 {
         )
         return $false
     }
+
+    # A live run (Dec 18, 2026) showed the list leaves out rules and policySource, while a GET of one policy
+    # returns both. Read each policy that's missing either on its own; if that read fails, keep the listed copy.
+    $AgentPolicies = @(foreach ($Policy in $AgentPolicies) {
+            if ($null -ne $Policy.rules -and -not [string]::IsNullOrWhiteSpace([string]$Policy.policySource)) { $Policy; continue }
+            try {
+                Write-Verbose "Reading lifecycle policy $($Policy.id) on its own for its rules and source."
+                $Detail = Invoke-MtGraphRequest -ApiVersion 'v1.0' -RelativeUri "identityGovernance/lifecycleWorkflows/lifecyclePolicies/$($Policy.id)"
+                if ($null -ne $Detail -and @($Detail).Count -eq 1) { $Detail } else { $Policy }
+            } catch {
+                Write-Verbose "Couldn't read lifecycle policy $($Policy.id) on its own: $($_.Exception.Message)"
+                $Policy
+            }
+        })
 
     $Rows = foreach ($Policy in $AgentPolicies) {
         $ScopeType = ([string]$Policy.scope.'@odata.type') -replace '^#?(microsoft\.graph\.)?(identityGovernance\.)?', ''
