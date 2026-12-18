@@ -521,7 +521,7 @@ classifying anything, so an unexpected or newly introduced value is visible rath
 bucketed.
 
 Classification: `None` is **High**, because the server declares no authentication at all. A missing or empty
-`authorization` object is reported as **Unspecified**: **Medium** on a package Microsoft didn't publish, and not a
+`authorization` object is reported as **Unspecified**: **Low** on a package Microsoft didn't publish, and not a
 finding on a Microsoft-published one. `ApiKeyPluginVault` and `AzureKeyVault` are **Medium**, because both use a
 stored static secret rather than an identity-based token flow. `OAuthPluginVault` and `DynamicClientRegistration`
 pass. Since pack 0.21.0, `ConnectionVault` (developer preview) is listed for information and isn't a finding:
@@ -534,6 +534,12 @@ Dec 14, 2026, issue #64: this page used to say it did). Only the MCP server's sc
 and host are ever reported, never the full `mcpServerUrl`, matching `MP.AIGOV.1008`. Detail-call and
 definition-parse failures are counted the same way as those tests: a partial failure is noted in
 the result, and a total failure skips with `Error` instead of reporting a false pass.
+
+**Changed Dec 17, 2026 (issue #64):** a missing `authorization` object on a custom or external package is now **Low**,
+not Medium. Microsoft documents that a Cowork connector can [omit the authorization configuration](https://learn.microsoft.com/copilot/cowork/cowork-plugin-development#dynamic-client-registration)
+when its MCP server supports Dynamic Client Registration; Cowork then creates the OAuth client itself. A missing block
+is therefore not evidence of an anonymous server, but it still needs a look: omitting it isn't supported in Copilot Chat.
+The documented literal `None` stays High.
 
 > [!NOTE]
 > **Validated** 2026-11-10 against a real Microsoft 365 test tenant (F7-licensed), after fixing a
@@ -1066,6 +1072,21 @@ and skips if user type still cannot be established. It reports:
 - **Guest holder**, active or eligible, direct or through a group. (High)
 - **Service principal holder.** `MT.1209` covers agent identities with privileged roles; this catches other apps. (High)
 - **More distinct holders than `MaxHoldersPerRole`** (default 3, setting `AIGOV.MaxAiAdminRoleHolders`). (Medium)
+- **No holder:** a role with no active or eligible principal. A group counts only if it has at least one member. (Low)
+
+The reported severity is the highest finding.
+
+**Changed Dec 17, 2026 (issue #122):** a role that no one holds used to pass. It now fails (Low) and is listed with
+the reason: no active or eligible assignment, or only groups with no members. Microsoft's
+[Zero Trust assessment](https://learn.microsoft.com/security/zero-trust/assessment/ai-pillar) checks that every AI
+admin role has at least one assigned principal, because a role no one holds has no accountable operator. The check
+uses the same reads and permissions as before; `RoleManagement.Read.Directory` is listed by Learn for the eligibility
+read. If eligible assignments can't be read and a role has no active holder, an eligible holder may exist, so the role
+isn't reported; with no other finding the check skips as partial and names the role. A group whose members can't be
+read still counts as a holder; the run is partial as before. Other outcomes are unchanged. Only Microsoft Entra
+directory role assignments are read: workload-native administrators (Microsoft Purview role groups, Microsoft Defender
+custom roles, Power Platform admins) are outside the check, as the Zero Trust assessment also notes. Unit-tested only;
+not run live since this change.
 
 **Fixed Dec 14, 2026 (issue #117):** eligible holders and members of role-holding groups used to be left out. Both are now checked and counted. If [eligible assignments](https://learn.microsoft.com/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0) (needs Entra ID P2) or a group's members can't be read and nothing else is found, the check skips as partial. Permissions: `RoleManagement.Read.Directory` (accepted by Learn for both schedule reads), `User.Read.All`, `GroupMember.Read.All`. Users who are only eligible for a group through PIM for Groups still aren't read. Unit-tested only; not run live since this change.
 
