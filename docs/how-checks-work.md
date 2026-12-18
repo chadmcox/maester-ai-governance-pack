@@ -24,6 +24,17 @@ Each check lists what it needs in its `Permission` metadata as `Service:Kind:Nam
 
 **Fixed Dec 14, 2026 (issue #133):** permissions that are all required were joined with `|`, which reads as "any one of these", and the kind was `Application`, which Maester doesn't define. No check asks for a different permission than before.
 
+**Changed Dec 18, 2026:** the checks that read other services now declare the roles they need, using the kinds in Maester 3.0.0's service registry: `Azure:Role` (an Azure RBAC role), `SecurityCompliance:Role` (a Microsoft Purview role or role group) and `SharePointOnline:Role`. `Graph:Role` is a Microsoft Entra role by display name. The Power Platform API isn't in Maester's registry, so its permissions keep the pack's own `PowerPlatform:Delegated` form, which Maester records as written for a pack. The roles are the ones `catalog.csv` already listed (see the table below), now also in the metadata:
+
+- `MP.AIGOV.1045`–`1048`, `1056`, `1080`, `1082`–`1084`: `Azure:Role:Reader`. `1103` and `1104` (added Dec 18, 2026) declare it too.
+- `MP.AIGOV.1043`, `1044`, `1091`: the Purview roles in the table below.
+- `MP.AIGOV.1049`–`1051`: `SharePointOnline:Role:SharePoint Administrator`.
+- `MP.AIGOV.1054`: Security Reader or Global Reader (Entra), or Azure Reader on `/providers/Microsoft.aadiam` for a service principal.
+- `MP.AIGOV.1089`: AI Reader or Global Reader for the inventory, as the other Power Platform inventory checks declare, and `Licensing.Allocations.Read` or the Power Platform Administrator role.
+- `MP.AIGOV.1090`: `Licensing.BillingPolicies.Read` or the Power Platform Administrator role, and Cost Management Reader or Reader on the billing subscriptions.
+
+Maester records `Permission` and doesn't enforce it, so no check reads anything new. Least privilege for these roles hasn't been tested in a live tenant.
+
 ## Shared rules used by several checks
 
 **Fixed Dec 14, 2026 (issue #62):**
@@ -38,7 +49,7 @@ Each check lists what it needs in its `Permission` metadata as `Service:Kind:Nam
 `Severity` in the check's `[MaesterTest]` attribute, and only then from the `-Severity` the check passes to
 `Add-MtTestResultDetail`. Checks that rate each run by its worst finding were showing their fixed severity instead,
 too high or too low (for example High for a Low-only 1016 result, or Medium for a High 1015 finding). These checks no longer declare a fixed severity,
-so the result shows the highest finding the run reported: `MP.AIGOV.1005`, `1015`, `1016`, `1017`, `1019`, `1021`, `1022`, `1024`, `1025`, `1026`, `1027`, `1033`, `1034`, `1039`, `1040`, `1041`, `1043`, `1071`, `1079` and `1094`. A repository test keeps a check from
+so the result shows the highest finding the run reported: `MP.AIGOV.1005`, `1015`, `1016`, `1017`, `1019`, `1021`, `1022`, `1024`, `1025`, `1026`, `1027`, `1033`, `1034`, `1039`, `1040`, `1041`, `1043`, `1071`, `1079`, `1094`, `1098` and `1099`. A repository test keeps a check from
 declaring one severity and reporting another.
 
 - A passed or skipped result from these checks has no severity. Their `catalog.csv` severity is the usual rating, not a fixed one.
@@ -66,7 +77,7 @@ Learn gives `cowork` and `workIQ` as examples of a spending policy `serviceId` (
 | 1091 | View-Only Retention Management (Purview role) | [Learn names it as the read-only role for retention policies](https://learn.microsoft.com/purview/get-started-with-data-lifecycle-management#permissions-for-retention-policies-and-retention-labels) |
 | 1045–1048, 1056 | Reader on subscriptions | What the checks' skip messages ask for |
 | 1049–1051 | SharePoint Administrator | [Get-SPOTenant](https://learn.microsoft.com/powershell/module/microsoft.online.sharepoint.powershell/get-spotenant?view=sharepoint-ps) requires it |
-| 1054 | Security Reader or Global Reader | What the check's skip message asks for. A service principal needs Reader on `/providers/Microsoft.aadiam`, as in [Maester's setup](https://maester.dev/docs/sections/create-entra-app#optional-grant-permissions-to-azure) |
+| 1054 | Security Reader or Global Reader, or Reader (Azure role) | What the check's skip message asks for. A service principal needs Reader on `/providers/Microsoft.aadiam`, as in [Maester's setup](https://maester.dev/docs/sections/create-entra-app#optional-grant-permissions-to-azure) |
 
 <a id="agent-id-permissions"></a>
 
@@ -139,7 +150,9 @@ to audit membership through and no single place to see who has access.
 
 <a id="mp-aigov-1004"></a>
 
-## MP.AIGOV.1004: Agent identity, blueprint, or blueprint principal has exactly one sponsor and zero owners (Preview)
+## MP.AIGOV.1004: Agent identity, blueprint, or blueprint principal has exactly one sponsor and zero owners
+
+**Changed Dec 18, 2026:** the title no longer ends in "(Preview)"; `Lifecycle = 'Preview'` already says so.
 
 > [!NOTE]
 > **Validated** 2026-11-05 against a real Microsoft 365 test tenant (Graph only, no Agent 365
@@ -159,7 +172,9 @@ Graph only — this test does not need a Microsoft Agent 365 license.
 
 <a id="mp-aigov-1005"></a>
 
-## MP.AIGOV.1005: Classic Copilot Studio service principal has no corresponding Agent ID registration (Preview)
+## MP.AIGOV.1005: Classic Copilot Studio service principal has no corresponding Agent ID registration
+
+**Changed Dec 18, 2026:** the title no longer ends in "(Preview)"; `Lifecycle = 'Preview'` already says so.
 
 > [!NOTE]
 > **Validated** 2026-11-05 against a real Microsoft 365 test tenant (Graph only, no Agent 365
@@ -232,6 +247,8 @@ Packages that aren't an agent or a tool by `elementTypes` (Office add-ins and ta
 kind) are out of scope and excluded before the custom/external check runs. A custom or external
 agent going out to the whole tenant by default skips the deliberate, scoped rollout that kind of
 agent should get.
+
+**Changed Dec 18, 2026 (issue #66):** [`MP.AIGOV.1100`](#mp-aigov-1100) fails the tenant-wide packages that Agent 365 classifies as `Unmanaged`, any publisher type. A tenant-wide unmanaged custom package shows up in both checks; start with those.
 
 <a id="mp-aigov-1008"></a>
 
@@ -611,8 +628,7 @@ Reports three independent outcomes:
 
 **Limits:** a static list that names agent identity blueprint principals covers every agent created from
 those blueprints, but the check can't tell a blueprint principal ID from an agent identity ID without
-another read, so such a policy still reports Partial coverage. Agent users (`AllAgentIdUsers`) and agent
-resources aren't checked.
+another read, so such a policy still reports Partial coverage. Agent users (`AllAgentIdUsers`) aren't checked here. **Changed Dec 18, 2026 (issue #66):** [`MP.AIGOV.1099`](#mp-aigov-1099) checks that agent user accounts are covered, as a separate check because Microsoft says a policy that targets agent identities doesn't apply to the agent's user account. Policies that target agent resources (`AllAgentIdResources`) aren't checked; see [manual controls](manual-controls.md).
 
 **Fixed Dec 10, 2026 (issues #71 and #42):** the check wrapped the agent properties in `@()` before
 counting them. In PowerShell `@($null).Count` is 1, so every enabled policy with no agent settings
@@ -898,6 +914,9 @@ Checks that every Copilot spending policy is enabled, scoped and fully configure
 | High | A group linked to the policy no longer exists. |
 | Medium | The billing method isn't set. |
 | Medium | The per-user limit is a cap below `MinPerUserCredits` (default 2,000). |
+| Medium | An enabled group-scoped policy has no per-user limit ([added Dec 16, 2026](how-spending-checks-work.md#mp-aigov-1025-per-user-cap)). |
+
+The check has no fixed severity: a result takes its highest finding (see [Shared rules used by several checks](#shared-rules-used-by-several-checks)).
 
 A policy with no overall ceiling is `MP.AIGOV.1013`; group owners and descriptions are `MP.AIGOV.1014`;
 overlapping policies are `MP.AIGOV.1015`.
@@ -923,8 +942,12 @@ Without a working alert, nobody hears about a policy nearing its limit until use
 | Severity | Condition |
 | --- | --- |
 | Medium | The policy has no email alert. |
+| Medium | The alert is on but its `thresholds` collection is empty, so it never fires. |
 | Medium | An alert recipient is disabled or no longer exists. |
 | Low | The alert has only one recipient. |
+| Low | The thresholds miss a level in `AIGOV.SpendingAlertPercentages` (default 50, 80 and 100 percent of the period limit; [added Dec 16, 2026](how-spending-checks-work.md#mp-aigov-1026-alert-levels)). |
+
+The check has no fixed severity: a result takes its highest finding (see [Shared rules used by several checks](#shared-rules-used-by-several-checks)).
 
 **Fixed Dec 10, 2026 (issue #81):** an enabled alert whose `thresholds` collection is empty now fails Medium, because it never fires ([costManagementAlertSetting](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/costmanagementalertsetting)). A response without the `thresholds` property isn't judged. A run with no findings but an unread alert, recipient or user now skips as a partial check instead of passing.
 
@@ -1402,6 +1425,8 @@ origin); NIST 800-53 SR-3, SA-9; AI RMF GOVERN 6.1.
 
 **Added Dec 8, 2026 (run live by calling the test directly: a non-matching list failed High, a wildcard list fell back to the publisher result):** `AIGOV.ApprovedForeignBlueprints` fails (High) any other-organization blueprint that is not listed, even when publisher data is missing.
 
+The check has no fixed severity. A result is High when a blueprint isn't on `AIGOV.ApprovedForeignBlueprints`, and Medium when the only findings are unverified publishers (see [Shared rules used by several checks](#shared-rules-used-by-several-checks)).
+
 <a id="mp-aigov-1042"></a>
 
 ## MP.AIGOV.1042: Web search in Copilot should be off, or limited to Web mode
@@ -1820,6 +1845,8 @@ correctly not flagged because the agent isn't published). The fail branches are 
 
 **Fixed Dec 14, 2026 (issue #69):** an endpoint without a URL scheme (other than stdio) used to show as `(none)` and pass. It now shows as `(no scheme)` and makes the check skip as a partial check when nothing else is found.
 
+**Changed Dec 18, 2026 (issue #66):** the query now also expands the local MCP servers in `RawAgentInfo.localAgentMetadata.localMcps`, which [Discover local AI agents](https://learn.microsoft.com/defender-endpoint/discover-local-ai-agents) says are reported only in `AgentsInfo`. A local MCP server runs as a program on the device, started by a local agent, so it has a name, a transport type and a command but no endpoint. **Medium:** a local MCP server whose name or command matches no entry in the new `AIGOV.ApprovedLocalMcpServers` setting (default empty, wildcards allowed), so every local MCP server is listed until you approve it. The HTTPS, host and approval rules don't apply to local servers, and they don't count as endpoints without a scheme. The result shows only the program name of the command (for example `(local) npx`), never its arguments, which can hold paths or keys. The server name comes from the user's own configuration, so an approval by name isn't proof of what runs; approving by command (for example `*@modelcontextprotocol/server-filesystem*`) is stricter. Learn notes that on Linux, MCP server configuration discovery needs the Insiders-Slow update channel. Unit tested only; a live run should confirm the shape of `localMcps` (`name`, `transportType`, `commandName`, as in Learn's sample query).
+
 <a id="mp-aigov-1054"></a>
 
 ## MP.AIGOV.1054: Microsoft Entra diagnostic settings should export the agent risk logs
@@ -2057,6 +2084,8 @@ Joins each published agent's `environmentId` to its environment record and flags
 
 ## MP.AIGOV.1061: Published Copilot Studio agents should have an active owner
 
+**Changed Dec 18, 2026:** `Service` now lists Graph as well as Azure, because the check reads each owner from Microsoft Graph (`users/{id}`, and `directoryObjects/{id}` after a 404). Maester now skips it up front when Graph isn't connected. `Directory.Read.All` stays optional and undeclared: without it an owner that isn't a user counts as deleted, as before.
+
 Looks up each distinct `ownerId` of published agents in Microsoft Graph (`users/{id}`, `accountEnabled`). Fails for an owner that is disabled, deleted (404) or missing from the inventory. Owners Graph can't be read for are listed for information; if none can be read the test skips. Needs `User.Read.All`. Microsoft documents a Power Platform API call to [reassign ownership of orphaned agents](https://learn.microsoft.com/microsoft-copilot-studio/admin-api-reassign-ownership-orphaned-agent).
 
 **Compared with MT.1122:** the same finding. Core checks every owner UPN recorded in Dataverse and fails when none is active; this test checks the single `ownerId` in the inventory.
@@ -2078,6 +2107,8 @@ Compares each published agent's `channels` (preview field, display names) with `
 
 > [!NOTE]
 > Validated live Dec 1, 2026: failed for one agent published to `Direct Line Channels`.
+
+**Changed Dec 18, 2026 (issue #66):** no rule change. The [MCP client and A2A client channels](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/publication-channels-mcp-agent-to-agent) (preview, early release cycle environments only) expose an agent to outside apps. If the inventory's `channels` field lists them, they fail this check unless you add them to `AIGOV.ApprovedAgentChannels`; their inventory names haven't been seen live. The client apps that can call agents through them are in Microsoft Entra, not in the inventory, so `MP.AIGOV.1102` reviews those.
 
 <a id="mp-aigov-1063"></a>
 
@@ -2133,6 +2164,8 @@ Reads each environment's settings from the [Copilot Settings API](https://learn.
 <a id="mp-aigov-1067"></a>
 
 ## MP.AIGOV.1067: Published Copilot Studio agents should have an active Microsoft Entra agent identity
+
+**Changed Dec 18, 2026:** `Service` now lists Graph as well as Azure, because the check reads each identity from Microsoft Graph (`servicePrincipals/{id}`). The `Permission` metadata now names `Application.Read.All | Directory.Read.All`, matching the skip message: [Get servicePrincipal](https://learn.microsoft.com/graph/api/serviceprincipal-get?view=graph-rest-1.0) lists `Application.Read.All` as least privileged and `Directory.Read.All` as a higher one.
 
 Looks up each published agent's `entraAgentId` as a service principal in Microsoft Graph (`servicePrincipals/{id}`, `accountEnabled`). Fails when it is empty, deleted or disabled. In the test tenant `entraAgentId` resolved to an `agentIdentity` object. Needs `Application.Read.All` or `Directory.Read.All`. Broad Graph write permissions and blueprint secrets on agent identities are already covered by the existing agent identity checks (broad Graph write permissions, blueprint client secrets, credential expiry), so they are not repeated here.
 
@@ -2415,13 +2448,15 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 **Limits**
 
 - Which values are allowed or denied isn't judged. An empty allow list counts (nothing is allowed); an empty denied list on a direct assignment doesn't (Microsoft says it restricts nothing). Inside an initiative, parameter values aren't read.
-- Two Microsoft policies on this page (hosted agent container images, and hosted agent egress) aren't checked here; egress is `MP.AIGOV.1056`.
+- Hosted agent container images are checked by `MP.AIGOV.1104`, and egress by `MP.AIGOV.1056`.
 - Policies are preview and may not be offered in every region or cloud. Policy exemptions aren't read.
 - **Maester core overlap:** none. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026, same terms as `MP.AIGOV.1083`. No core test reads Foundry agent kind or tool policies. Open core PRs weren't checked.
 
 **Fixed Dec 10, 2026 (issue #78):** when part of the data couldn't be read and nothing was found in the rest, the check now skips as a partial check instead of passing with a note.
 
 **Fixed Dec 14, 2026:** when no AI account is visible the check now skips instead of passing. Azure Resource Graph returns an empty list, not an error, to an identity without Reader.
+
+**Changed Dec 18, 2026 (issue #66):** no rule change. The allowed container images built-in on the same Microsoft page is now checked by `MP.AIGOV.1104`. Project runtime tool controls (`toolControls`), which act when an agent runs rather than when it's saved, are checked by `MP.AIGOV.1103`.
 
 <a id="mp-aigov-1085"></a>
 
@@ -2449,7 +2484,7 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 **Limits**
 
 - Beta API, subject to change. The values listed in this pack come from Microsoft's documentation (`compliant`, `warning`, `warningNotify`, `nonCompliant`); other values are treated as not a finding.
-- The lifecycle policy itself isn't read, so the test can't say whether one exists, how long its grace period is, or whether it disables identities. Microsoft documents the policy under [agentIdentityLifecyclePolicy](https://learn.microsoft.com/graph/api/resources/identitygovernance-agentidentitylifecyclepolicy?view=graph-rest-1.0) and a policy-level check is a candidate for later.
+- The lifecycle policy itself isn't read here. **Changed Dec 18, 2026 (issue #66):** [`MP.AIGOV.1098`](#mp-aigov-1098) now checks that an enabled agent identity lifecycle policy covers all agent identities with an enabled rule.
 - Agent identity blueprint principals have the same properties and aren't read.
 - Maester core's `MT.1204`–`MT.1206` and `MP.AIGOV.1036` check owners, sponsors and sign-in activity, not the lifecycle compliance state. Searched Maester core main (commit `be5e35c`, Dec 9, 2026) on Dec 10, 2026 for agent identity lifecycle, compliance and attest terms. No core test reads the lifecycle compliance state. Related: [`MT.1205`](https://maester.dev/docs/tests/MT.1205) and [`MT.1206`](https://maester.dev/docs/tests/MT.1206). Open core PRs weren't checked.
 
@@ -2501,17 +2536,18 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 | Each user owner, once | `GET /users/{id}?$select=id,accountEnabled` | [Get user](https://learn.microsoft.com/graph/api/user-get?view=graph-rest-1.0) |
 | Each group owner, once | `GET /groups/{id}?$select=id` | [Get group](https://learn.microsoft.com/graph/api/group-get?view=graph-rest-1.0) |
 
-**Scope:** tenant-built packages (`type` custom or shared) that users can reach. Packages from Microsoft or other vendors are left out. Blocked packages and packages allowed for no one are skipped, and the result says how many.
+**Scope:** tenant-built packages that users can reach: any `type` other than `firstParty`, `microsoft`, `thirdParty` or `external` (the shared rule in `Test-AIGovTenantPackage`). Packages from Microsoft or other vendors are left out. Blocked packages and packages allowed for no one are skipped, and the result says how many.
 
 **Rules**
 
 - An owner is active when it is a user that exists and whose `accountEnabled` isn't false, or a group that exists. A 404 counts as deleted.
-- **Medium:** a package with an empty `owners` list ("no owner listed").
+- **Medium:** a `custom` or `shared` package with an empty `owners` list ("no owner listed").
+- **Not judged:** a package of any other tenant-built type, such as `lob`, with an empty `owners` list. The result counts and names these. If no package in scope can be judged, the check skips.
 - **Medium:** a package whose owners are all disabled or deleted.
 - A package counts as unread when its detail call fails, when the detail doesn't return the `owners` property at all, or when an owner can't be read and no other owner is active. An owner with a `resourceType` other than user or group counts as unread.
 - Skips as not authorized on a 403 from the catalog, with an error when no package can be read, and as a partial check when nothing is found but some packages or owners couldn't be read. It never passes on data it couldn't read.
 
-**Permissions:** `CopilotPackages.Read.All`, `User.Read.All`, `GroupMember.Read.All`. The package catalog may need a Microsoft Agent 365 license.
+**Permissions:** `CopilotPackages.Read.All`, `User.Read.All`, `GroupMember.Read.All`. Microsoft Learn says the package catalog requires a Microsoft Agent 365 license (see [Copilot package catalog license](#copilot-package-catalog-license)).
 
 **Limits**
 
@@ -2519,6 +2555,8 @@ Frameworks: MCSB v2 AI-2 (multi-layered content filtering); OWASP ASI01 (agent g
 - A group owner counts as active if the group exists, even with no members.
 - The admin center's **Agents without owners** view counts owners who were deleted. This check also counts owners who are disabled and not yet deleted.
 - **Maester core overlap:** none. Searched Maester core main on GitHub on Dec 14, 2026 for `catalog/packages`, `copilot/admin/catalog`, `copilotPackage` and package owners. No core test reads the package catalog; the only hit was the Zero Trust Assessment pack's permission list. [`MT.1122`](https://maester.dev/docs/tests/MT.1122) checks orphaned owners of Copilot Studio agents in Dataverse, as does `MP.AIGOV.1061` in this pack. This check covers the package catalog, which also holds Agent Builder agents and MCP server and skill packages. Open core PRs couldn't be read.
+
+**Changed Dec 18, 2026:** an empty `owners` list is a finding only on `custom` and `shared` packages. Microsoft's [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) page lists `microsoft`, `external`, `shared` and `custom` as `packageType` values and describes `owners` as the accountable users and groups, but doesn't document `lob`. On one test tenant (Dec 4, 2026) `owners` was filled on 3 of 3 `shared` packages and empty on 5 of 5 `lob` packages ([open items](pilot-and-open-questions.md#open-items-dec-4-2026)). Without this change, every reachable `lob` package would have been reported as having no owner. A `lob` package that lists owners who are all disabled or deleted still fails. Unit-tested only (`unit-tests/Test.MP.AIGOV.1087.Audit.Tests.ps1`).
 
 <a id="mp-aigov-1088"></a>
 
@@ -2686,6 +2724,29 @@ Microsoft 365 Copilot interactions
   apps aren't judged.
 - **Maester core overlap:** `MT.1176` (any Copilot retention policy on either surface). Read in Maester core main,
   Dec 17, 2026. Both read through `Get-MtExo`, which caches, so the policies are read once per run.
+
+<a id="mp-aigov-1094"></a>
+
+## MP.AIGOV.1094: Spending policies should be a small set of named tiers that keep agent services separate
+
+Reads, rules, skip behavior and limits are in
+[how the spending policy practice checks work](how-spending-checks-work.md#mp-aigov-1094). The check has no fixed
+severity: a result takes its highest finding, Medium (an agent or developer service shares a policy with other
+services) or Low (too many policies, unclear or off-convention names, old pilots). See
+[Shared rules used by several checks](#shared-rules-used-by-several-checks).
+
+**Permissions:** `CopilotCostManagement-Policy.Read.All`.
+
+<a id="mp-aigov-1095"></a>
+
+## MP.AIGOV.1095: Spending policies should be in use, with limits sized to actual use
+
+Reads, rules, skip behavior and limits are in
+[how the spending policy practice checks work](how-spending-checks-work.md#mp-aigov-1095). Findings are Low: a policy
+whose groups used no Copilot Credits in the window, or whose limit is far above its groups' use. A policy with a group
+that has no row in the usage report is unknown, not idle, and isn't judged (issue #167).
+
+**Permissions:** `CopilotCostManagement-Policy.Read.All`, `CopilotCostManagement-Assignment.Read.All`, `CopilotCostManagement-UserData.Read.All`.
 
 <a id="mp-aigov-1096"></a>
 
@@ -2962,3 +3023,226 @@ Permissions: `User.Read.All`.
 - The test doesn't judge attribute values (for example whether an agent is `New` or approved), and doesn't read whether a Conditional Access policy uses the attributes. `MP.AIGOV.1017` reads Conditional Access coverage of agent identities.
 - Agent users (`agentUser`) can carry attributes too and aren't read.
 - **Maester core overlap:** issue #120 searched Maester core for `customSecurityAttributes` with agent terms on Dec 10, 2026 and found no match. Not searched again for this change.
+
+<a id="mp-aigov-1098"></a>
+
+## MP.AIGOV.1098: An enabled agent identity lifecycle policy should cover all agent identities
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Agent ID lifecycle policies are preview. Validate on a tenant where the default inactivity policy is turned off, then on, and with a custom policy scoped to selected agents.
+
+Added Dec 18, 2026 (issue #66). [`MP.AIGOV.1085`](#mp-aigov-1085) reads each agent identity's compliance result. This check reads the policies that produce it: whether one exists, is enabled, covers all agent identities and has an enabled rule. Microsoft's [lifecycle policy guidance](https://learn.microsoft.com/entra/id-governance/agent-lifecycle-policies) says identities without lifecycle controls can persist beyond their usefulness and keep access with no clear accountability.
+
+**Reads** (`v1.0`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Lifecycle policies, kept when `@odata.type` is `#microsoft.graph.identityGovernance.agentIdentityLifecyclePolicy` (guest policies come from the same list and are ignored). The list doesn't support `$select`, so whole policies are read | `GET identityGovernance/lifecycleWorkflows/lifecyclePolicies` | [List lifecyclePolicies](https://learn.microsoft.com/graph/api/identitygovernance-lifecycleworkflowscontainer-list-lifecyclepolicies?view=graph-rest-1.0), [lifecyclePolicy](https://learn.microsoft.com/graph/api/resources/identitygovernance-lifecyclepolicy?view=graph-rest-1.0), [agentIdentityLifecyclePolicy](https://learn.microsoft.com/graph/api/resources/identitygovernance-agentidentitylifecyclepolicy?view=graph-rest-1.0) |
+
+**Rules**
+
+A policy counts when `isEnabled` is `true`, its `scope` covers all agent identities, and at least one of its `rules` has `isEnabled` `true` ([lifecyclePolicyRule](https://learn.microsoft.com/graph/api/resources/identitygovernance-lifecyclepolicyrule?view=graph-rest-1.0): each enabled rule is evaluated).
+
+| `scope` (`@odata.type`) | Read as |
+|---|---|
+| `null` (as in Microsoft's [Get example](https://learn.microsoft.com/graph/api/identitygovernance-lifecyclepolicy-get?view=graph-rest-1.0)) | All agent identities |
+| `allExcludingSpecificObjectsSubjectSet`, `allExcludingGroupsSubjectSet`, `allExcludingAgentBuilderPlatformsSubjectSet` | All agent identities, with exclusions (shown in the result) |
+| `selectedObjectsSubjectSet`, `selectedAgentBuilderPlatformsSubjectSet` | Only the selected identities or builder platforms |
+| Any other type | Undocumented; not judged |
+
+The subject set types are listed in [subjectSet](https://learn.microsoft.com/graph/api/resources/subjectset?view=graph-rest-1.0).
+
+- **Pass:** at least one enabled policy covers all agent identities and has an enabled rule. The result lists every agent identity lifecycle policy with its source, scope, enabled rule count and enforcement action.
+- **High:** no agent identity lifecycle policy exists, or none is enabled. Microsoft provides a [default inactivity policy](https://learn.microsoft.com/entra/id-governance/agent-default-inactivity-policy) to all tenants with no license required, but it has to be turned on.
+- **Medium:** enabled policies exist, but each covers only selected identities or platforms, or has no enabled rule.
+- **Skip (partial):** no enabled policy passes, and an enabled policy couldn't be judged: it covers all agent identities but its `rules` weren't returned, or its scope type isn't documented.
+- **Skip (partial):** no policy is typed as an agent identity lifecycle policy, but some returned no `@odata.type`, so they couldn't be told apart from guest policies.
+- The default policy (`policySource` `systemDefault`) counts as having one enabled rule when no rules come back, because Microsoft fixes its inactivity behavior (notify at 60 days, disable at 90, delete at 455).
+- Skips as not authorized on a 403, and with an error on any other failure.
+
+**Permissions:** `LifecyclePolicies-AgentId.Read.All` (least privileged for both delegated and application access). Agent identity and guest policy permissions aren't interchangeable.
+
+**Limits**
+
+- Preview. The list API is available in the global service only, not in US Government or China clouds; there it skips with an error.
+- `rules` is a relationship. Microsoft's List and Get examples return it inline, but that isn't promised. When it's missing for a custom policy, the check skips rather than passes.
+- Learn doesn't say what a `null` scope means. The check reads it as all agent identities, matching the "All Agent IDs" option of the default policy. Confirm on a live tenant.
+- Excluded identities, groups and platforms are named only by type. `inScopeObjects`, `excludedObjects` and `excludedGroups` are relationships and aren't read.
+- Policy priority, notification recipients, grace periods and the enforcement action aren't judged. Which policy wins for an identity in several scopes isn't computed.
+- **Maester core overlap:** none. Searched Maester core main on GitHub on Dec 18, 2026 for `lifecyclePolicies`. No core test reads lifecycle policies. [`MT.1206`](https://maester.dev/docs/tests/MT.1206) checks agent identity sign-in activity and [`MT.1286`](https://maester.dev/docs/tests/MT.1286) checks sponsors' managers; neither reads the policy.
+
+<a id="mp-aigov-1099"></a>
+
+## MP.AIGOV.1099: Conditional Access should cover agent user accounts
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Agent user targeting in Conditional Access is preview. Validate on a tenant with at least one agent user, first with no agent user policy, then with a report-only and an enabled **All agent users** policy, and record which JSON shape Graph returns for it.
+
+Added Dec 18, 2026 (issue #66). An agent user account is the agent's own user identity, used for a mailbox, chat or team work. Microsoft says [policies that target all users don't include agent user accounts](https://learn.microsoft.com/entra/identity/conditional-access/policy-agent-user), and a policy that targets an agent identity doesn't apply to the agent's user account. [`MP.AIGOV.1017`](#mp-aigov-1017) checks agent identities only. Without a policy that targets agent users, nothing in Conditional Access can block a risky agent user or require a compliant device.
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Agent users (`id`, `displayName`, `userPrincipalName`, `accountEnabled`) | `GET /v1.0/users/microsoft.graph.agentUser` | [List agentUser objects](https://learn.microsoft.com/graph/api/agentuser-list?view=graph-rest-1.0) |
+| Conditional Access policies (`id`, `displayName`, `state`, `conditions`) | `GET /beta/identity/conditionalAccess/policies` | [conditionalAccessUsers (beta)](https://learn.microsoft.com/graph/api/resources/conditionalaccessusers?view=graph-rest-beta) |
+
+**Rules**
+
+- A policy targets **all agent users** when `conditions.users.includeUsers` contains `AllAgentIdUsers`, the value in Microsoft's "Block agent's user account authentication" example in [Disable agent identities](https://learn.microsoft.com/entra/agent-id/disable-agent-identities). It also counts `conditions.agents.includeAgentUsers` containing `All` or `AllAgentIdUsers`: Maester core's `MT.1036` and `MT.1005` read that shape, but Learn doesn't document it. Accepting it avoids a false finding if Graph returns it.
+- An agent user's object ID in either include list targets that agent user. An ID in `conditions.users.excludeUsers` or `conditions.agents.excludeAgentUsers` excludes it.
+- An enabled agent user (`accountEnabled` not `false`) is covered when a policy with `state` `enabled` targets it and doesn't exclude it. Report-only and disabled policies don't count, and are named in a note.
+- **Pass:** no agent users, every agent user is disabled, or every enabled agent user is covered. Enabled agent user policies whose target resources aren't All resources are named in a note.
+- **High:** no enabled policy covers any enabled agent user. The result lists the agent users.
+- **Medium:** some enabled agent users are covered and others aren't. The result lists the ones that aren't.
+- Skips as not authorized on a 403 from either read, and with an error on any other failure.
+
+**Permissions:** `Policy.Read.All` and `User.Read.All`. `User.ReadBasic.All` is the least privileged scope for listing agent users, but the pack already requests `User.Read.All`, which also returns `accountEnabled`.
+
+**Limits**
+
+- Target resources, conditions (agent risk, execution environment, device platforms) and grant controls aren't judged. A policy that blocks only high-risk agent users on one app still counts as coverage.
+- Agent users selected by a custom security attribute filter aren't evaluated, because Learn doesn't document how that filter appears in the policy. Such an agent user is reported as uncovered unless another policy covers it.
+- Agent users in `users.includeUsers` look like any user ID. The check recognises them by matching the IDs from the agent user list.
+- **Not built from issue #66:** a check for a policy that blocks high-risk agents. Maester core's [`MT.1181`](https://maester.dev/docs/tests/MT.1181) already fails when no enabled policy with `agentIdRiskLevels` `high` blocks access, whatever the policy targets. A check for policies that target **All agent resources** (`AllAgentIdResources`) wasn't built either: Learn shows that target only in a template that stops people from signing in to agents, not as a baseline. See [manual controls](manual-controls.md).
+- **Maester core overlap:** none for coverage. Searched Maester core main on GitHub on Dec 18, 2026 for `AllAgentIdUsers`, `AllAgentIdResources` and `includeAgentUsers`. `MT.1036` reads agent user exclusions to find exclusions with no fallback policy, and `MT.1005` leaves agent policies out of its emergency access check. Neither checks that agent users are covered.
+
+<a id="mp-aigov-1100"></a>
+
+## MP.AIGOV.1100: Unmanaged agent packages should not be available or deployed tenant-wide
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). A live run should confirm that `$select=governanceMetadata` is accepted on v1.0 and which values come back for Microsoft, external and tenant-built packages.
+
+Added Dec 18, 2026 (issue #66). Microsoft documents `governanceMetadata` on [copilotPackage](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/resources/copilotpackage) as the agentic classification of the agent: `PromptAgent`, `HostedAgent`, `WorkflowAgent`, `ManagedAgent`, `Unmanaged` or `AIApp`. The [agent registry](https://learn.microsoft.com/microsoft-agent-365/admin/agent-registry-overview#agent-registry-summary) counts unmanaged agents as created or managed outside Agent 365, without its risk protection and observability.
+
+**Reads** (`v1.0`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Catalog packages (`id`, `displayName`, `type`, `publisher`, `availableTo`, `deployedTo`, `elementTypes`, `isBlocked`, `governanceMetadata`), unfiltered and filtered to tool element types through `Get-AIGovCatalogPackage` | `GET copilot/admin/catalog/packages` | [List packages](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/package/copilotpackages-list) |
+
+**Rules**
+
+- **Medium:** `governanceMetadata` is `Unmanaged`, users can reach the package (not blocked, not `allowedForNone`, `Test-AIGovPackageUserAccessible`), and it is tenant-wide: `availableTo` `allowedForAll` or `deployedTo` `acquiredForAll`, the rule [`MP.AIGOV.1007`](#mp-aigov-1007) and [`MP.AIGOV.1011`](#mp-aigov-1011) use. Every publisher type is checked, Microsoft's included.
+- **Pass:** no reachable tenant-wide package is `Unmanaged`, or the catalog is empty.
+- **Skip:** no package returns a classification (the property may not be available yet).
+- **Skip (partial):** nothing is found, but a reachable tenant-wide agent or tool package returned no classification. Office add-ins and tabs (`App` kind in `Get-AIGovPackageKind`) without one don't cause this. With findings, unclassified packages are counted in a note.
+- Skips as not authorized on a 403 (shared package catalog message), and with an error on any other failure.
+
+**Permissions:** `CopilotPackages.Read.All`. Microsoft says the Package Management API requires a Microsoft Agent 365 license.
+
+**Limits**
+
+- Learn describes `governanceMetadata` in one line. That `Unmanaged` here means the same as the registry's **Unmanaged agents** count is this pack's reading, not a Microsoft statement. Medium, not High, for that reason.
+- Overlaps [`MP.AIGOV.1007`](#mp-aigov-1007) on purpose: 1007 fails every tenant-wide custom or external package, and this check narrows to the unmanaged ones, as 1011 narrows to packages with high-impact MCP tools. A tenant-wide unmanaged custom package shows up in both.
+- **Maester core overlap:** none. Searched Maester core main on GitHub on Dec 18, 2026 for `governanceMetadata`. No core test reads the Copilot package catalog. [`MP.AIGOV.1063`](#mp-aigov-1063) checks Power Platform's `isManaged` for Copilot Studio agents, a different property.
+
+<a id="mp-aigov-1102"></a>
+
+## MP.AIGOV.1102: Only approved client apps should call Copilot Studio agents through the MCP or A2A channel
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). The MCP client and A2A client channels are preview and available only in early release cycle environments. A live run should confirm that the API's service principal appears only after a maker opens one of the channels, and that the grants carry the scope values `MCS.InvokeAsMCP` and `MCS.InvokeAsA2A`. Added Dec 18, 2026 (issue #66, idea 5).
+
+**Why (Microsoft docs):** the [MCP client and A2A client channels](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/publication-channels-mcp-agent-to-agent) expose a published Copilot Studio agent to apps outside Copilot Studio, as a remote MCP server or as an Agent2Agent agent. A client app calls the agent on behalf of a signed-in user, with the delegated permission `MCS.InvokeAsMCP` or `MCS.InvokeAsA2A` of the API **Microsoft Copilot Studio Agent as MCP channel** (app ID `6f46e6ed-07bf-4616-80f0-47546850f654`). Copilot Studio still checks that the user has access to the agent, but the client app decides what happens to the answers. A delegated grant to that API is the record of which apps can do this, so the check reviews the grants against an approved list. NIST 800-53 AC-3 is mapped because the grant is the access decision being enforced.
+
+**Reads** (`v1.0`)
+
+| What | Call | Documentation |
+|---|---|---|
+| Service principal of the channel API | `GET /servicePrincipals?$filter=appId eq '6f46e6ed-07bf-4616-80f0-47546850f654'` (`id`, `appId`, `displayName`) | [Connect clients to your agent with the MCP and A2A channels](https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/publication-channels-mcp-agent-to-agent) |
+| Delegated grants to that API | `GET /oauth2PermissionGrants?$filter=resourceId eq '{id}'` (`clientId`, `consentType`, `principalId`, `scope`) | [List oauth2PermissionGrants](https://learn.microsoft.com/graph/api/oauth2permissiongrant-list?view=graph-rest-1.0), [oAuth2PermissionGrant](https://learn.microsoft.com/graph/api/resources/oauth2permissiongrant?view=graph-rest-1.0) (`resourceId` supports `$filter` with `eq`) |
+| Each client app's name and app ID | `GET /servicePrincipals/{clientId}` | [Get servicePrincipal](https://learn.microsoft.com/graph/api/serviceprincipal-get?view=graph-rest-1.0) |
+
+**Setting:** `AIGOV.ApprovedAgentProtocolClients` (default empty): app IDs of client apps you allow, wildcards allowed.
+
+**Rules**
+
+- A grant counts when its `scope` holds `MCS.InvokeAsMCP` or `MCS.InvokeAsA2A`. Grants are grouped by client app; the result shows the protocols and the consent: **admin, for all users** (`consentType` `AllPrincipals`) and/or how many users consented for themselves (`Principal`).
+- **Medium:** a client app whose app ID isn't in `AIGOV.ApprovedAgentProtocolClients`.
+- **Pass:** the API has no service principal in the tenant (Learn says opening a channel provisions it), no grant holds an MCP or A2A permission, or every client app is approved.
+- **Skip (Custom):** the approved list is empty and client apps hold grants. The result lists them, because the check can't judge them without a list (as `MP.AIGOV.1078` and `1096` do).
+- **Skip (Custom), partial:** a client service principal can't be read and nothing else is found. Unread clients are named by object ID in a failing result too.
+- **Skip (NotAuthorized):** a 403. Other errors skip with an error.
+
+**Permissions:** `Application.Read.All` (service principals) and `Directory.Read.All`, the least privileged permission Learn lists for [List oauth2PermissionGrants](https://learn.microsoft.com/graph/api/oauth2permissiongrant-list?view=graph-rest-1.0). Both are already in the manifest.
+
+**Limits**
+
+- The check reads grants, not use. It doesn't show which agents a client called, or whether an agent has the MCP or A2A channel turned on. `MP.AIGOV.1062` lists published channels from the Power Platform inventory, if the inventory reports these two.
+- Learn says the scope URIs use `api.powerplatform.com` for production environments and another host for other environments. Only the API with app ID `6f46e6ed-…` is read.
+- Microsoft recommends allowing user consent only for apps from verified publishers ([Configure how users consent to applications](https://learn.microsoft.com/entra/identity/enterprise-apps/configure-user-consent)). The consent setting itself isn't read here.
+- **Maester core overlap:** none found. Searched maester365/maester (default branch) on Dec 18, 2026 for `InvokeAsMCP`, `6f46e6ed-07bf-4616-80f0-47546850f654`, `McpServers` and `toolControls`: no match. Core reads `oauth2PermissionGrants` in other checks (for example `MT.1280` and `MT.1287`), but none of the matches names this API or its scopes.
+
+<a id="mp-aigov-1103"></a>
+
+## MP.AIGOV.1103: Foundry projects should deny tools by default at run time
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). `toolControls` is returned only by preview API versions of `Microsoft.CognitiveServices/accounts/projects` (`2026-09-15-preview`, `2026-11-15-preview`; the stable `2026-11-01` removes it). A live run should confirm that the project list returns `toolControls` and that `name` is the project name or `account/project`. Added Dec 18, 2026 (issue #66, idea 6).
+
+**Why (Microsoft docs):** [Govern tools in Microsoft Foundry](https://learn.microsoft.com/azure/foundry/control-plane/govern-tools) describes two separate controls. Azure Policy checks agents and toolboxes when they're saved (`MP.AIGOV.1084`). Project tool controls, in the project's `properties.toolControls`, restrict tool use at run time: set `defaultAction` to `Deny` and list the permitted tools in `allowedTools`. Runtime uses the stored controls for inline tools and for agent versions saved earlier, and a policy assignment doesn't change them. Microsoft says that when `toolControls` is absent, the feature doesn't restrict the project's runtime tool use. For hosted agents, Microsoft says to restrict runtime tool use through the toolbox with project `toolControls`.
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Foundry accounts (kind `AIServices`) | Azure Resource Graph, `Microsoft.CognitiveServices/accounts` | As `MP.AIGOV.1046`–`1048` |
+| Projects of each account, with `properties.toolControls` | `GET {account}/projects`, api-version `2026-11-15-preview`, following `nextLink` | [accounts/projects template reference](https://learn.microsoft.com/azure/templates/microsoft.cognitiveservices/accounts/projects), [change log](https://learn.microsoft.com/azure/templates/microsoft.cognitiveservices/change-log/accounts/projects) |
+
+**Rules**
+
+- **Low:** a project with no `toolControls` (the template reference says responses omit it when no policy is configured).
+- **Low:** `toolControls.defaultAction` isn't `Deny`, or is missing. Microsoft's SDK reference says only `Deny` is supported today.
+- **Low:** an `allowedTools` entry of type `mcp` whose `serverUrl` host is only `*` (for example `https://*`), which allows every MCP server. Learn asks for the narrowest URL or pattern, and for concrete MCP targets rather than broad MCP access. A pattern such as `https://*.contoso.com/mcp` isn't flagged.
+- **Pass:** every project denies by default; or no Foundry account, or Foundry accounts with no project.
+- **Skip:** no visible AI account (Resource Graph returns nothing without Reader), Resource Graph fails, or no account's projects can be read. With an unread account and no finding, skips as partial; with findings, fails and names the unread accounts.
+
+**Permissions:** Reader on the subscriptions (Azure).
+
+**Limits**
+
+- The tools in `allowedTools` aren't judged, beyond the MCP wildcard. Whether a project's agents need each tool is a review for the project owner.
+- Tool controls restrict tools that Foundry runs for an agent. Microsoft says they aren't a network firewall and don't govern outbound calls from hosted agent code; see `MP.AIGOV.1056` for egress rules.
+- A project that hosts no agent is still checked, because agents can't be listed from Azure Resource Manager.
+- The preview API version may change or retire.
+- **Maester core overlap:** none found (`toolControls` search on Dec 18, 2026, see `MP.AIGOV.1102`).
+
+<a id="mp-aigov-1104"></a>
+
+## MP.AIGOV.1104: Foundry accounts should allow only approved container images for hosted agents with Azure Policy
+
+> [!NOTE]
+> **Not yet validated** against a live tenant. Unit-tested only (Pester, mocked data). Validate on a subscription with a Foundry account: with no assignment (expect Fail), then with the allowed container images policy assigned in `Audit` (expect Pass). Added Dec 18, 2026 (issue #66, idea 6). Round 6 of the [coverage matrix](coverage-matrix.md) listed this built-in as seen and not checked.
+
+**Why (Microsoft docs):** [Govern agent kinds and hosted agent container images](https://learn.microsoft.com/azure/foundry/how-to/agent-deployment-policy) describes the built-in **[Preview]: Microsoft Foundry hosted agents should only use allowed container images** (`d0d9ac6c-628b-46c1-a177-eb22b12ce588`). It applies when `agentKind` is `hosted` and `hostedAgent.sourceType` is `container`, and rejects (with `Deny`) an image that matches no approved entry. Without it, anyone who can deploy a hosted agent can run any image they can pull. NIST 800-53 CM-7(5) (authorized software, allow by exception) is mapped.
+
+**Reads**
+
+| What | Call | Documentation |
+|---|---|---|
+| Foundry accounts (kind `AIServices`) | Azure Resource Graph, `Microsoft.CognitiveServices/accounts` | As `MP.AIGOV.1046`–`1048` |
+| Policy assignments of those subscriptions, including inherited ones | `GET /subscriptions/{id}/providers/Microsoft.Authorization/policyAssignments`, api-version `2023-04-01` (shared helper `Get-AIGovPolicyCoverage`, as `MP.AIGOV.1083` and `1084`) | [Policy Assignments - List](https://learn.microsoft.com/rest/api/policy/policy-assignments/list) |
+
+**Rules**
+
+- An account is covered when an enforced assignment of the allowed container images built-in applies to all of it, at management group, subscription, resource group or account scope, directly or in an initiative. The same exclusions as `MP.AIGOV.1084`: `DoNotEnforce`, a `Disabled` effect, `notScopes`, scope inside the account, resource selectors or a location override (reported as not evaluated). `Audit` counts.
+- An empty `allowedContainerImages` counts: Learn says it matches no image, so with `Deny` it rejects every container-based hosted agent. That suits a tenant that doesn't use them.
+- The deny-list built-in (**...should not use denied container images**, `215c2c77-3afb-4f55-be2f-709b60dc8d53`) doesn't count: it lets through every image it doesn't list.
+- **Low:** a Foundry account with no covering assignment. Plain Azure OpenAI accounts aren't counted.
+- **Pass:** every Foundry account is covered, or there are visible AI accounts but no Foundry account.
+- **Skip:** no visible AI account, Resource Graph fails, or no subscription's assignments can be read. With an unreadable subscription and no finding, skips as partial.
+
+**Permissions:** Reader on the subscriptions (Azure).
+
+**Limits**
+
+- The approved images aren't judged. Learn notes that a mutable tag can point to different content and recommends a digest when one specific image is approved, and that approval doesn't check signatures or scan images.
+- Hosted agents can't be read from Azure Resource Manager, so an account without hosted agents is still reported.
+- The policy is preview and rolling out by region. Policy exemptions aren't read.
+- **Maester core overlap:** none found (search for `d0d9ac6c-628b-46c1-a177-eb22b12ce588` on Dec 18, 2026).
+
+
+
+

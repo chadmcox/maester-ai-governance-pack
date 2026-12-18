@@ -5,9 +5,8 @@ function Test-MPAIGOV1002 {
     .DESCRIPTION
     A package the tenant has blocked (isBlocked) should have no live path to installation. A pending
     request against it means a user can still be waiting on, or an admin
-    can still approve, an install the tenant already decided to block. Reading this endpoint may
-    require a Microsoft Agent 365 license depending on tenant -- validated 2026-11-05 against an
-    F7-licensed test tenant where CopilotPackages.Read.All alone was sufficient.
+    can still approve, an install the tenant already decided to block. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
+    An F7-licensed test tenant read it with CopilotPackages.Read.All on 2026-11-05.
     Reads the request queue with $filter=requestStatus eq 'pending'. The List packages page says only
     a requestStatus or requestType filter returns the packages users requested, and the documented
     requestStatus values are pending, approved and rejected.

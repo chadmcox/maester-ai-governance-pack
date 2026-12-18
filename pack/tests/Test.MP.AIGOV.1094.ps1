@@ -1,8 +1,8 @@
 function Test-MPAIGOV1094 {
     <#
     .SYNOPSIS
-    Finds Copilot spending policies that have sprawled, have generic names, are pilots past their end date, or
-    mix agent and developer services with productivity services.
+    Finds Copilot spending policies that have sprawled, have generic names, are pilots past their end date, mix
+    agent and developer services with productivity services, or govern a service you haven't approved.
     .DESCRIPTION
     Reads every spendingPolicy (beta Cost Management API, displayName, status and createdDateTime) and, for
     enabled policies, its serviceSettings. A small set of standard, well-named tiers is easier to govern,
@@ -10,6 +10,11 @@ function Test-MPAIGOV1094 {
       - Medium: an enabled policy governs a service in SeparateServices (default `code`) together with any
                 other service. Agent and developer services should be in their own policy, so their cost can
                 be tracked and capped on its own.
+      - Medium: an enabled policy governs a service that matches no entry in ApprovedServices (default
+                `cowork`, `workIQ` and `code`; wildcards allowed; empty turns the rule off). With Auto-apply
+                new services on, which is the default, Microsoft adds newly supported services and agents to
+                the policy, so users can reach and spend on them before anyone reviews them. The toggle itself
+                has no read API; this rule finds its effect.
       - Low:    there are more than MaxPolicies policies (default 15). Consolidate them into tiers.
       - Low:    a policy has a generic or placeholder name (the shared unclear-name rule plus
                 AIGOV.PlaceholderNamePatterns), or, when AIGOV.SpendingPolicyNamePatterns is set, a name that
@@ -29,12 +34,16 @@ function Test-MPAIGOV1094 {
     Days a pilot policy may stay enabled. 0 turns the rule off.
     .PARAMETER SeparateServices
     Spending-policy service IDs that should be governed in a policy of their own.
+    .PARAMETER ApprovedServices
+    Spending-policy service IDs you've reviewed and allow in a policy. Wildcards allowed. Empty turns the rule off.
     .EXAMPLE
     Test-MPAIGOV1094
     .LINK
     https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicy
     .LINK
     https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits
+    .LINK
+    https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicyservicesetting
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1094',
@@ -66,7 +75,10 @@ function Test-MPAIGOV1094 {
         [int] $MaxPilotDays = 90,
 
         [MaesterParameter(Setting = 'AIGOV.SeparateSpendingServices')]
-        [string[]] $SeparateServices = @('code')
+        [string[]] $SeparateServices = @('code'),
+
+        [MaesterParameter(Setting = 'AIGOV.ApprovedSpendingServices')]
+        [string[]] $ApprovedServices = @('cowork', 'workIQ', 'code')
     )
 
     try {
@@ -95,6 +107,7 @@ function Test-MPAIGOV1094 {
     $NamePatterns = @($NamePatterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $PlaceholderPatterns = @($PlaceholderPatterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $SeparateServices = @($SeparateServices | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $ApprovedServices = @($ApprovedServices | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $PilotPattern = '(?i)\b(pilot|trial|poc|proof of concept)\b'
     $PilotCutoff = [datetime]::UtcNow.AddDays(-$MaxPilotDays)
 
@@ -135,7 +148,7 @@ function Test-MPAIGOV1094 {
             }
         }
 
-        if ($SeparateServices.Count -eq 0) { continue }
+        if ($SeparateServices.Count -eq 0 -and $ApprovedServices.Count -eq 0) { continue }
         try {
             $Services = @(
                 Invoke-MtGraphRequest -ApiVersion 'beta' -RelativeUri "copilot/costManagement/spendingPolicies/$($Policy.id)/serviceSettings" |
@@ -151,6 +164,16 @@ function Test-MPAIGOV1094 {
             $Unread.Add("$Shown (services)")
             continue
         }
+        if ($ApprovedServices.Count -gt 0) {
+            $Unapproved = @($Services | Where-Object { -not (Test-AIGovApproved -Value $_ -Approved $ApprovedServices) } | Sort-Object -Unique)
+            if ($Unapproved.Count -gt 0) {
+                $Findings.Add([pscustomobject]@{
+                        Policy = $Shown; Severity = 'Medium'; Check = "Governs service(s) not on the approved list: $($Unapproved -join ', ')"
+                        Fix    = 'Review each service. Add the ones you approve to AIGOV.ApprovedSpendingServices; turn the rest off in the policy. Turn off Auto-apply new services on policies whose services should be reviewed first.'
+                    })
+            }
+        }
+        if ($SeparateServices.Count -eq 0) { continue }
         $Separate = @($Services | Where-Object { $SeparateServices -contains $_ } | Sort-Object -Unique)
         $Others = @($Services | Where-Object { $SeparateServices -notcontains $_ } | Sort-Object -Unique)
         if ($Separate.Count -gt 0 -and $Others.Count -gt 0) {
@@ -174,7 +197,7 @@ function Test-MPAIGOV1094 {
     }
 
     if ($Findings.Count -eq 0) {
-        Add-MtTestResultDetail -Result "Well done. Spending policies are few, clearly named, have no overdue pilots and keep agent and developer services separate.$Summary"
+        Add-MtTestResultDetail -Result "Well done. Spending policies are few, clearly named, have no overdue pilots, keep agent and developer services separate and govern only approved services.$Summary"
         return $true
     }
 

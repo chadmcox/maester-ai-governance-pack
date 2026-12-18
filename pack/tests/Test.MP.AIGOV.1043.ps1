@@ -44,6 +44,7 @@ function Test-MPAIGOV1043 {
         Area         = 'data-protection',
         ResourceType = 'Policy',
         Control      = 'nist-800-53-r5:AC-4',
+        Permission   = 'SecurityCompliance:Role:View-Only DLP Compliance Management',
         Service      = ('ExchangeOnline', 'SecurityCompliance'),
         Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'

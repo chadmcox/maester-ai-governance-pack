@@ -141,7 +141,7 @@ function Test-MPAIGOV1073 {
             "Found $($Drift.Count) tenant-built package(s) that changed or were added since the baseline was approved. Review each one before updating the baseline."
             $Drift | Sort-Object Status, Package | ConvertTo-AIGovMarkdownTable -Property 'Package', 'Package ID', 'Status', 'Change'
         ) -join "`n`n"
-        Add-MtTestResultDetail -Result ($Result + $Notes)
+        Add-MtTestResultDetail -Result ($Result + $Notes) -Severity 'Medium'
         return $false
     }
 

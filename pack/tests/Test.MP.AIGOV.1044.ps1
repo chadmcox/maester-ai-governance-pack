@@ -39,6 +39,7 @@ function Test-MPAIGOV1044 {
         ResourceType = 'Policy',
         Severity     = 'Medium',
         Control      = 'nist-800-53-r5:AU-11',
+        Permission   = 'SecurityCompliance:Role:Organization Configuration',
         Service      = 'SecurityCompliance',
         Tag          = 'AIGOV.ComplianceAudit',
         Lifecycle    = 'Preview'

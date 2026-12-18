@@ -7,9 +7,8 @@ function Test-MPAIGOV1003 {
     are only returned by the per-package detail call, GET /copilot/admin/catalog/packages/{id} -- the list call does not
     return them, so every package in the catalog needs its own detail request. Flags entries where
     resourceType eq 'user' (blocked packages and packages allowed for no one are skipped): a direct user assignment has no group to audit membership through and no
-    single place to see who has access. Reading this endpoint may require a Microsoft Agent 365
-    license depending on tenant -- validated 2026-11-05 against an F7-licensed test tenant where
-    CopilotPackages.Read.All alone was sufficient.
+    single place to see who has access. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
+    An F7-licensed test tenant read it with CopilotPackages.Read.All on 2026-11-05.
     .EXAMPLE
     Test-MPAIGOV1003
     .LINK

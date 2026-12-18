@@ -31,6 +31,7 @@ function Test-MPAIGOV1050 {
         ResourceType = 'Tenant',
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:AC-6',
+        Permission   = 'SharePointOnline:Role:SharePoint Administrator',
         Service      = 'SharePointOnline',
         Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'

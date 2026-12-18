@@ -8,9 +8,8 @@ function Test-MPAIGOV1006 {
     unclear-name rule (Test-AIGovUnclearName) or AIGOV.PlaceholderNamePatterns; a description when both the
     short and long text are under 20 characters or repeat the name (Test-AIGovPoorDescription). Only packages built in this tenant are
     checked (Test-AIGovTenantPackage): Microsoft's and third-party vendors' names and descriptions are
-    theirs to fix, and flagging them filled a live tenant's results with catalog entries it couldn't change. Reading this endpoint may require
-    a Microsoft Agent 365 license depending on tenant -- validated 2026-11-05 against an F7-licensed
-    test tenant where CopilotPackages.Read.All alone was sufficient.
+    theirs to fix, and flagging them filled a live tenant's results with catalog entries it couldn't change. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
+    An F7-licensed test tenant read it with CopilotPackages.Read.All on 2026-11-05.
     .EXAMPLE
     Test-MPAIGOV1006
     .LINK

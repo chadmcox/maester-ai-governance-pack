@@ -19,5 +19,5 @@ function ConvertTo-AIGovMarkdownCell {
     )
 
     $Encoded = [System.Net.WebUtility]::HtmlEncode([string]$Text) -replace '([\\`*\[\]])', '\$1' -replace '\|', '&#124;'
-    return ($Encoded -replace "`r?`n", ' ')
+    return ($Encoded -replace "`r`n|`r|`n", ' ')
 }

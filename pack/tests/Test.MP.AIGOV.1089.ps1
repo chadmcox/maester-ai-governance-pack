@@ -39,7 +39,7 @@ function Test-MPAIGOV1089 {
         ResourceType = 'Tenant',
         Severity     = 'Medium',
         Service      = 'Azure',
-        Permission   = ('PowerPlatform:Delegated:Licensing.Allocations.Read'),
+        Permission   = ('Graph:Role:AI Reader | Graph:Role:Global Reader', 'PowerPlatform:Delegated:Licensing.Allocations.Read | Graph:Role:Power Platform Administrator'),
         Tag          = ('AIGOV.Cost', 'AIGOV.Environments'),
         Lifecycle    = 'Preview'
     )]

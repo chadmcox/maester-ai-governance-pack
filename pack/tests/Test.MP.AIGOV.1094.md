@@ -1,4 +1,4 @@
-A handful of standard spending tiers is easier to govern, forecast and charge back than one policy per team or pilot. Generic names hide who a policy is for, pilots that never end keep spending, and agent or developer services mixed into a productivity policy can't be tracked or capped on their own.
+A handful of standard spending tiers is easier to govern, forecast and charge back than one policy per team or pilot. Generic names hide who a policy is for, pilots that never end keep spending, and agent or developer services mixed into a productivity policy can't be tracked or capped on their own. With **Auto-apply new services** on, which is the default, Microsoft adds newly supported services and agents to a policy, so users can reach and spend on them before anyone reviews them.
 
 #### Remediation action
 
@@ -7,8 +7,9 @@ A handful of standard spending tiers is easier to govern, forecast and charge ba
 3. Name every policy by purpose, tier, allowance and owner, for example **Cowork Standard 20K Finance**. Policy names allow only letters, digits and spaces.
 4. Close pilots on their end date: move their users to a standard tier, or disable the policy.
 5. Put agent and developer services (such as `code`) in policies of their own, separate from productivity services.
+6. Review every service a policy governs. Add the ones you approve to the `AIGOV.ApprovedSpendingServices` setting, turn the rest off in the policy, and turn off **Auto-apply new services** on policies whose services should be reviewed first.
 
-Change the limits with the `AIGOV.MaxSpendingPolicies`, `AIGOV.SpendingPolicyNamePatterns`, `AIGOV.MaxPilotPolicyDays` and `AIGOV.SeparateSpendingServices` pack settings.
+Change the limits with the `AIGOV.MaxSpendingPolicies`, `AIGOV.SpendingPolicyNamePatterns`, `AIGOV.MaxPilotPolicyDays`, `AIGOV.SeparateSpendingServices` and `AIGOV.ApprovedSpendingServices` pack settings.
 
 #### Related links
 

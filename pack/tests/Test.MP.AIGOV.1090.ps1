@@ -36,7 +36,7 @@ function Test-MPAIGOV1090 {
         ResourceType = 'AzureResource',
         Severity     = 'Medium',
         Service      = ('Graph', 'Azure'),
-        Permission   = ('Graph:Scope:CopilotCostManagement-Policy.Read.All', 'PowerPlatform:Delegated:Licensing.BillingPolicies.Read'),
+        Permission   = ('Graph:Scope:CopilotCostManagement-Policy.Read.All', 'PowerPlatform:Delegated:Licensing.BillingPolicies.Read | Graph:Role:Power Platform Administrator', 'Azure:Role:Cost Management Reader | Azure:Role:Reader'),
         Tag          = 'AIGOV.Cost',
         Lifecycle    = 'Preview'
     )]

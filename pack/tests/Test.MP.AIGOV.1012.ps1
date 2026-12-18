@@ -19,8 +19,7 @@ function Test-MPAIGOV1012 {
     reachable by everyone by default, should get the same deliberate, scoped rollout review as any
     other tenant-wide tool. The description rule applies only to packages Microsoft didn't publish, because
     only the publisher can rewrite a description; the exposure rule applies to every package. Blocked
-    packages and packages allowed for no one are skipped. Reading this endpoint may require a Microsoft Agent 365 license depending
-    on tenant.
+    packages and packages allowed for no one are skipped. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
     .EXAMPLE
     Test-MPAIGOV1012
     .EXAMPLE

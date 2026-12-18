@@ -106,7 +106,7 @@ function Test-MPAIGOV1072 {
         if ($Unread.Count -gt 0) {
             $Result += "`n`nCouldn't read: $(($Unread | ForEach-Object { ConvertTo-AIGovMarkdownCell -Text $_ }) -join '; '). These aren't reflected in this result."
         }
-        Add-MtTestResultDetail -Result $Result
+        Add-MtTestResultDetail -Result $Result -Severity 'Low'
         return $false
     }
 

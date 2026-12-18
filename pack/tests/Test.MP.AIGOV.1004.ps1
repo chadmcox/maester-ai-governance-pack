@@ -23,7 +23,7 @@ function Test-MPAIGOV1004 {
     #>
     [MaesterTest(
         Id           = 'MP.AIGOV.1004',
-        Title        = 'Agent identity, blueprint, or blueprint principal has exactly one sponsor and zero owners (Preview)',
+        Title        = 'Agent identity, blueprint, or blueprint principal has exactly one sponsor and zero owners',
         Product      = 'entra',
         Feature      = 'agent-identities',
         Area         = 'ai',

@@ -16,8 +16,7 @@ function Test-MPAIGOV1010 {
     bug: the allowlist is meant to be curated per tenant as vendors are reviewed and approved, after
     which only genuinely new or unreviewed hosts should surface. An MCP server hosted somewhere
     outside the reviewed set is a supply-chain exposure that broader tool-review findings (like
-    MP.AIGOV.1011) don't catch on their own. Reading this endpoint may require a Microsoft Agent 365
-    license depending on tenant.
+    MP.AIGOV.1011) don't catch on their own. Microsoft Learn says access to the Package Management API requires a Microsoft Agent 365 license.
     .EXAMPLE
     Test-MPAIGOV1010
     .EXAMPLE

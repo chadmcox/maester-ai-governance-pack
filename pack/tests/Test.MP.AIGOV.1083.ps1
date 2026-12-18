@@ -39,6 +39,7 @@ function Test-MPAIGOV1083 {
         ResourceType = 'AzureResource',
         Severity     = 'Low',
         Control      = 'nist-800-53-r5:CM-6',
+        Permission   = 'Azure:Role:Reader',
         Service      = 'Azure',
         Tag          = 'AIGOV.DataProtection',
         Lifecycle    = 'Preview'

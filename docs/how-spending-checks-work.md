@@ -47,6 +47,7 @@ The other rules are in [how-checks-work.md](how-checks-work.md#mp-aigov-1026).
 | Severity | Condition |
 | --- | --- |
 | Medium | An enabled policy governs a service in `AIGOV.SeparateSpendingServices` (default `code`) together with any other enabled service. |
+| Medium | An enabled policy governs a service whose ID matches no entry in `AIGOV.ApprovedSpendingServices` (default `cowork`, `workIQ` and `code`; wildcards allowed; empty turns the rule off). |
 | Low | There are more than `AIGOV.MaxSpendingPolicies` policies (default 15). Disabled policies count: they still need review. |
 | Low | A policy name is generic or a placeholder: the shared unclear-name rule (`Test-AIGovUnclearName`) or `AIGOV.PlaceholderNamePatterns`. |
 | Low | `AIGOV.SpendingPolicyNamePatterns` is set and a name matches none of its patterns. |
@@ -54,13 +55,17 @@ The other rules are in [how-checks-work.md](how-checks-work.md#mp-aigov-1026).
 
 A policy whose services or creation date can't be read, or that returns no enabled service, leaves the check partial: it never passes.
 
+**Changed Dec 18, 2026 (issue #66):** the services each enabled policy governs (`serviceSettings` with `state` `enabled`) are now compared with an approved list. Microsoft says that with **Auto-apply new services** on, which is the default, newly supported services and agents are added to the policy as they become available, and that when it's off, admins must review and add them ([Managing AI experiences enabled by usage-based billing](https://learn.microsoft.com/copilot/implement/usage-based-billing-manage-copilot-credits#select-agents-and-services)). The services a policy covers are the ones its users can access and spend credits on. The toggle has no read API, but a service it added shows up in `serviceSettings`, so this rule finds the effect: any enabled service you haven't approved. The default list holds the three service IDs confirmed in Microsoft's documentation or earlier live runs; Microsoft's list of [services managed by usage-based billing](https://learn.microsoft.com/copilot/plan/usage-based-billing-overview-copilot-credits#services-managed-by-usage-based-billing) is longer, but their service IDs aren't documented, so a tenant that uses others adds them after review. `serviceSettings` is now read when either `AIGOV.SeparateSpendingServices` or `AIGOV.ApprovedSpendingServices` is set. Unit tested only.
+
+The check declares no fixed severity: a result takes its highest finding (issue #174, see [Shared rules used by several checks](how-checks-work.md#shared-rules-used-by-several-checks)).
+
 **Why:** a few standard tiers are easier to govern, forecast and charge back than one policy per team or pilot, and agent and developer services in their own policy can be tracked and capped on their own (this pack's recommendation from field experience; see [manual controls](manual-controls.md#copilot-spending-policy-practices-rec)). Microsoft allows only letters, digits and spaces in a policy name, 10 to 64 characters ([spendingPolicy](https://learn.microsoft.com/microsoft-365/copilot/extensibility/api/admin-settings/cost-management/resources/spendingpolicy)), so a convention such as **Cowork Standard 20K Finance** fits and one with dashes doesn't.
 
 **Permissions:** `CopilotCostManagement-Policy.Read.All`.
 
 **Limits**
 
-- **Auto-apply new services** has no read API, so whether it's off on governed tiers stays a manual control.
+- **Auto-apply new services** has no read API, so the toggle stays a manual control; the approved-services rule finds services it added.
 - Only names recognize a pilot. A pilot named like a tier isn't found.
 - **Maester core overlap:** none (see the search under `MP.AIGOV.1088`).
 
